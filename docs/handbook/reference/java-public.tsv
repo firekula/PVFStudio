@@ -1,0 +1,287 @@
+path	line	kind	first_line
+pvf-cli/src/main/java/studio/pvf/cli/Main.java	20	type	public final class Main {
+pvf-cli/src/main/java/studio/pvf/cli/Main.java	23	member/declaration	public static void main(String[] args) {
+pvf-cli/src/main/java/studio/pvf/cli/Main.java	29	member/declaration	public static int run(String[] args, PrintStream out, PrintStream err) {
+pvf-core/src/main/java/studio/pvf/core/ProgressListener.java	5	type	public interface ProgressListener {
+pvf-core/src/main/java/studio/pvf/core/PvfArchive.java	27	type	public final class PvfArchive implements AutoCloseable {
+pvf-core/src/main/java/studio/pvf/core/PvfArchive.java	197	member/declaration	public static PvfArchive open(Path path) throws IOException {
+pvf-core/src/main/java/studio/pvf/core/PvfArchive.java	201	member/declaration	public static PvfArchive open(Path path, ProgressListener progress) throws IOException {
+pvf-core/src/main/java/studio/pvf/core/PvfArchive.java	214	member/declaration	public Path sourcePath() { return sourcePath; }
+pvf-core/src/main/java/studio/pvf/core/PvfArchive.java	215	member/declaration	public long archiveSize() { return archiveSize; }
+pvf-core/src/main/java/studio/pvf/core/PvfArchive.java	216	member/declaration	public int fileCount() { return entries.size(); }
+pvf-core/src/main/java/studio/pvf/core/PvfArchive.java	217	member/declaration	public List<PvfEntry> entries() { return entries; }
+pvf-core/src/main/java/studio/pvf/core/PvfArchive.java	218	member/declaration	public String sha256() { return sha256; }
+pvf-core/src/main/java/studio/pvf/core/PvfArchive.java	219	member/declaration	public PvfFormat format() { return format; }
+pvf-core/src/main/java/studio/pvf/core/PvfArchive.java	221	member/declaration	public PvfEntry entry(String virtualPath) throws IOException {
+pvf-core/src/main/java/studio/pvf/core/PvfArchive.java	229	member/declaration	public byte[] readBytes(String virtualPath) throws IOException { return readBytes(entry(virtualPath)); }
+pvf-core/src/main/java/studio/pvf/core/PvfArchive.java	231	member/declaration	public byte[] readBytes(PvfEntry entry) throws IOException {
+pvf-core/src/main/java/studio/pvf/core/PvfArchive.java	237	member/declaration	public void verifyUnchanged() throws IOException {
+pvf-core/src/main/java/studio/pvf/core/PvfArchive.java	275	member/declaration	public static String normalizePath(String path) throws IOException {
+pvf-core/src/main/java/studio/pvf/core/PvfArchive.java	290	member/declaration	public static byte[] encodeNewPath(String path) throws IOException {
+pvf-core/src/main/java/studio/pvf/core/PvfEntry.java	4	type	public final class PvfEntry {
+pvf-core/src/main/java/studio/pvf/core/PvfEntry.java	35	member/declaration	public int index() { return index; }
+pvf-core/src/main/java/studio/pvf/core/PvfEntry.java	36	member/declaration	public long fileNumber() { return fileNumber; }
+pvf-core/src/main/java/studio/pvf/core/PvfEntry.java	37	member/declaration	public long offset() { return offset; }
+pvf-core/src/main/java/studio/pvf/core/PvfEntry.java	38	member/declaration	public int length() { return length; }
+pvf-core/src/main/java/studio/pvf/core/PvfEntry.java	39	member/declaration	public int key() { return key; }
+pvf-core/src/main/java/studio/pvf/core/PvfEntry.java	40	member/declaration	public String path() { return path; }
+pvf-core/src/main/java/studio/pvf/core/PvfEntry.java	41	member/declaration	public long paddedLength() { return legacy ? length : PvfIo.align4(length); }
+pvf-core/src/main/java/studio/pvf/core/PvfFormat.java	4	type	public enum PvfFormat {
+pvf-core/src/main/java/studio/pvf/core/PvfFormat.java	11	member/declaration	public String description() { return description; }
+pvf-core/src/main/java/studio/pvf/core/PvfWriter.java	17	type	public final class PvfWriter {
+pvf-core/src/main/java/studio/pvf/core/PvfWriter.java	22	member/declaration	public static void exportStructure(PvfArchive archive, Map<String, String> origins, Map<String, byte[]> changes, Path output) throws IOException {
+pvf-core/src/main/java/studio/pvf/core/PvfWriter.java	38	member/declaration	public static void export(PvfArchive archive, Map<String, byte[]> changes, Path output) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/ActionScript.java	7	type	public final class ActionScript {
+pvf-preview/src/main/java/studio/pvf/preview/ActionScript.java	9	type	public record Part(String path, int startFrame, int layer, int x, int y, int z) {}
+pvf-preview/src/main/java/studio/pvf/preview/ActionScript.java	10	type	public record Motion(String base, List<Part> parts, List<String> warnings) {}
+pvf-preview/src/main/java/studio/pvf/preview/ActionScript.java	11	member/declaration	public static Motion motion(String text) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/AnimationTimeline.java	7	type	public final class AnimationTimeline {
+pvf-preview/src/main/java/studio/pvf/preview/AnimationTimeline.java	11	member/declaration	public AnimationTimeline(ResourceScript.Animation animation) {
+pvf-preview/src/main/java/studio/pvf/preview/AnimationTimeline.java	16	member/declaration	public long duration() { return ends.length == 0 ? 0 : ends[ends.length - 1]; }
+pvf-preview/src/main/java/studio/pvf/preview/AnimationTimeline.java	17	member/declaration	public int frameAt(long milliseconds, boolean forceLoop) {
+pvf-preview/src/main/java/studio/pvf/preview/AnimationTimeline.java	28	member/declaration	public ResourceScript.Frame sample(long milliseconds, boolean forceLoop) {
+pvf-preview/src/main/java/studio/pvf/preview/AnimationTimeline.java	42	type	public static final class Clock {
+pvf-preview/src/main/java/studio/pvf/preview/AnimationTimeline.java	47	member/declaration	public Clock() { this(System::nanoTime); }
+pvf-preview/src/main/java/studio/pvf/preview/AnimationTimeline.java	48	member/declaration	public Clock(LongSupplier nanos) { this.nanos = nanos; }
+pvf-preview/src/main/java/studio/pvf/preview/AnimationTimeline.java	49	member/declaration	public long milliseconds() { return (long) Math.min(Long.MAX_VALUE, Math.max(0, current())); }
+pvf-preview/src/main/java/studio/pvf/preview/AnimationTimeline.java	51	member/declaration	public void play() { if (!playing) { started = nanos.getAsLong(); playing = true; } }
+pvf-preview/src/main/java/studio/pvf/preview/AnimationTimeline.java	52	member/declaration	public void pause() { position = current(); playing = false; }
+pvf-preview/src/main/java/studio/pvf/preview/AnimationTimeline.java	53	member/declaration	public void seek(long milliseconds) { position = Math.max(0, milliseconds); started = nanos.getAsLong(); }
+pvf-preview/src/main/java/studio/pvf/preview/AnimationTimeline.java	54	member/declaration	public void speed(double value) {
+pvf-preview/src/main/java/studio/pvf/preview/DungeonPreview.java	8	type	public final class DungeonPreview {
+pvf-preview/src/main/java/studio/pvf/preview/DungeonPreview.java	9	type	"public record MapChoice(int id, String path, MapInfo info) { @Override public String toString() { return id + "" · "" + path; } }"
+pvf-preview/src/main/java/studio/pvf/preview/DungeonPreview.java	10	type	public record Room(Position position, int mask, boolean start, boolean boss, List<MapChoice> choices, int selected) {
+pvf-preview/src/main/java/studio/pvf/preview/DungeonPreview.java	11	member/declaration	public MapChoice map() { return choices.isEmpty() ? null : choices.get(selected); }
+pvf-preview/src/main/java/studio/pvf/preview/DungeonPreview.java	13	type	public record Layout(Maze maze, Position start, Position boss, List<Room> rooms, List<String> warnings) {
+pvf-preview/src/main/java/studio/pvf/preview/DungeonPreview.java	14	member/declaration	public Room room(Position position) { return rooms.stream().filter(r -> r.position.equals(position)).findFirst().orElse(null); }
+pvf-preview/src/main/java/studio/pvf/preview/DungeonPreview.java	16	type	public enum GateKind { NORMAL, BOSS, WALL }
+pvf-preview/src/main/java/studio/pvf/preview/DungeonPreview.java	17	type	public record Gate(Direction direction, int objectId, GateKind kind, Position position, boolean open) {}
+pvf-preview/src/main/java/studio/pvf/preview/DungeonPreview.java	30	member/declaration	public Definition definition() { return definition; }
+pvf-preview/src/main/java/studio/pvf/preview/DungeonPreview.java	32	member/declaration	public static DungeonPreview load(String path, String text, ScenePreview.TextLookup lookup) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/DungeonPreview.java	63	member/declaration	public Layout arrange(int mazeIndex, Position start, Position boss, long seed) {
+pvf-preview/src/main/java/studio/pvf/preview/DungeonPreview.java	91	member/declaration	public List<Gate> gates(Layout layout, Room room, MapChoice map, boolean cleared, boolean bossCondition) {
+pvf-preview/src/main/java/studio/pvf/preview/DungeonScript.java	7	type	public final class DungeonScript {
+pvf-preview/src/main/java/studio/pvf/preview/DungeonScript.java	9	type	public enum Direction {
+pvf-preview/src/main/java/studio/pvf/preview/DungeonScript.java	11	member/declaration	public final String label; public final int dx, dy, bit;
+pvf-preview/src/main/java/studio/pvf/preview/DungeonScript.java	13	member/declaration	public Direction opposite() { return values()[ordinal() ^ 1]; }
+pvf-preview/src/main/java/studio/pvf/preview/DungeonScript.java	15	type	"public record Position(int x, int y) { @Override public String toString() { return ""("" + x + "","" + y + "")""; } }"
+pvf-preview/src/main/java/studio/pvf/preview/DungeonScript.java	16	type	public record Maze(int width, int height, List<Integer> masks, List<Position> starts, List<Position> bosses,
+pvf-preview/src/main/java/studio/pvf/preview/DungeonScript.java	18	member/declaration	public int mask(Position p) { return p.x >= 0 && p.y >= 0 && p.x < width && p.y < height ? masks.get(p.x + p.y * width) : 0; }
+pvf-preview/src/main/java/studio/pvf/preview/DungeonScript.java	19	member/declaration	public Position neighbor(Position p, Direction d) { return new Position(p.x + d.dx, p.y + d.dy); }
+pvf-preview/src/main/java/studio/pvf/preview/DungeonScript.java	20	member/declaration	public boolean connected(Position p, Direction d) { return (mask(p) & d.bit) != 0 && (mask(neighbor(p, d)) & d.opposite().bit) != 0; }
+pvf-preview/src/main/java/studio/pvf/preview/DungeonScript.java	23	type	public record Definition(List<Maze> mazes, List<Integer> gateObjects, boolean bossCondition) {}
+pvf-preview/src/main/java/studio/pvf/preview/DungeonScript.java	24	type	public record MapInfo(List<Integer> dungeons, String type, Map<Integer, Integer> shapes, List<Position> gates) {
+pvf-preview/src/main/java/studio/pvf/preview/DungeonScript.java	25	member/declaration	public boolean supports(int mask) { return shapes.isEmpty() || shapes.containsKey(mask); }
+pvf-preview/src/main/java/studio/pvf/preview/DungeonScript.java	27	type	public record GatePart(String path, int state, int variation) {}
+pvf-preview/src/main/java/studio/pvf/preview/DungeonScript.java	28	type	public record GateObject(String layer, List<GatePart> parts) {}
+pvf-preview/src/main/java/studio/pvf/preview/DungeonScript.java	30	member/declaration	public static Definition parse(String text) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/DungeonScript.java	72	member/declaration	public static MapInfo map(String text) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/DungeonScript.java	88	member/declaration	public static GateObject gateObject(String text) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	7	type	public final class EntityScript {
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	9	type	public enum Kind {
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	15	member/declaration	public String label() { return label; }
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	16	member/declaration	public String list() { return list; }
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	17	member/declaration	public String motion() { return motion; }
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	18	member/declaration	public String action() { return action; }
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	21	member/declaration	public static Layout placements(String text) {
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	133	member/declaration	public static Map<Integer, String> catalog(String text) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	146	member/declaration	public static Definition definition(String text, Kind kind) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	179	member/declaration	public static Part equipment(String text) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	200	member/declaration	public static Factory particleFactory(String text, int id) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	213	member/declaration	public static int sceneryPeriod(String text, int id) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	233	type	public record Spawn(Kind kind, int id, double x, double y, double z, boolean mirrored, boolean conditional,
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	235	member/declaration	"public String label() { return kind.label() + "" #"" + id; }"
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	237	type	public record Layout(List<Spawn> spawns, List<String> warnings) {}
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	238	type	public record Definition(String idle, String layer, List<String> equipment, List<String> effects, double width, double depth, int pass, String action) {}
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	239	type	public record Motion(String path, int layer) {}
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	240	type	public record Part(String idle, int layer, String slot, List<Integer> variation, List<Motion> motions, List<Integer> hidden) {}
+pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java	241	type	public record Factory(String path, long initialTime, boolean fillMap) {}
+pvf-preview/src/main/java/studio/pvf/preview/NpkResources.java	20	type	public final class NpkResources implements ScenePreview.SpriteLookup {
+pvf-preview/src/main/java/studio/pvf/preview/NpkResources.java	42	member/declaration	public static NpkResources scan(Path selected) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/NpkResources.java	47	type	public interface ProgressListener { void update(String stage, long completed, long total, String detail); }
+pvf-preview/src/main/java/studio/pvf/preview/NpkResources.java	49	member/declaration	public static NpkResources scan(Path selected, ProgressListener progress) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/NpkResources.java	141	member/declaration	public static String normalize(String path) {
+pvf-preview/src/main/java/studio/pvf/preview/NpkResources.java	150	member/declaration	public static String substitute(String path, int... values) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/NpkResources.java	165	member/declaration	public synchronized Sprite sprite(String path, int frame) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/NpkResources.java	179	member/declaration	public synchronized Info info(String path, int frame) throws IOException { return album(resolve(path)).info(frame); }
+pvf-preview/src/main/java/studio/pvf/preview/NpkResources.java	217	member/declaration	public Path directory() { return directory; }
+pvf-preview/src/main/java/studio/pvf/preview/NpkResources.java	218	member/declaration	public int packCount() { return packCount; }
+pvf-preview/src/main/java/studio/pvf/preview/NpkResources.java	219	member/declaration	public int looseImageCount() { return looseImageCount; }
+pvf-preview/src/main/java/studio/pvf/preview/NpkResources.java	220	member/declaration	public int imageCount() { return entries.size(); }
+pvf-preview/src/main/java/studio/pvf/preview/NpkResources.java	221	member/declaration	public List<String> warnings() { return warnings; }
+pvf-preview/src/main/java/studio/pvf/preview/NpkResources.java	225	type	public record Info(int width, int height, int x, int y, int canvasWidth, int canvasHeight) {}
+pvf-preview/src/main/java/studio/pvf/preview/NpkResources.java	226	type	public record Sprite(BufferedImage image, int x, int y, int canvasWidth, int canvasHeight,
+pvf-preview/src/main/java/studio/pvf/preview/ParticleScript.java	7	type	public record ParticleScript(Vec position, List<Axis> axes, double term, String changing, double gravity,
+pvf-preview/src/main/java/studio/pvf/preview/ParticleScript.java	13	type	public record Vec(double x, double y, double z) {
+pvf-preview/src/main/java/studio/pvf/preview/ParticleScript.java	16	type	public record Axis(String type, double start, double end, double periodStart, double periodEnd) {}
+pvf-preview/src/main/java/studio/pvf/preview/ParticleScript.java	17	type	public record ObjectRef(String path, int index) {}
+pvf-preview/src/main/java/studio/pvf/preview/ParticleScript.java	19	member/declaration	public static ParticleScript parse(String text) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/ParticleScript.java	83	member/declaration	public ParticleScript fillWidth(double width) {
+pvf-preview/src/main/java/studio/pvf/preview/ParticleTimeline.java	6	type	public final class ParticleTimeline {
+pvf-preview/src/main/java/studio/pvf/preview/ParticleTimeline.java	7	member/declaration	public static final int LIMIT = 1024;
+pvf-preview/src/main/java/studio/pvf/preview/ParticleTimeline.java	13	member/declaration	public ParticleTimeline(ParticleScript script, long seed, long initialTime) {
+pvf-preview/src/main/java/studio/pvf/preview/ParticleTimeline.java	17	type	public record Particle(long sequence, long age, double x, double y, double z, double alpha, int object) {}
+pvf-preview/src/main/java/studio/pvf/preview/ParticleTimeline.java	18	type	public record Sample(List<Particle> particles, boolean limited) {}
+pvf-preview/src/main/java/studio/pvf/preview/ParticleTimeline.java	20	member/declaration	public Sample sample(long milliseconds, double rootX, double rootY, double rootZ, boolean mirrored) {
+pvf-preview/src/main/java/studio/pvf/preview/PreviewRenderer.java	9	type	public final class PreviewRenderer {
+pvf-preview/src/main/java/studio/pvf/preview/PreviewRenderer.java	11	member/declaration	public static Prepared prepare(ResourceScript.Frame frame, NpkResources.Sprite sprite) {
+pvf-preview/src/main/java/studio/pvf/preview/PreviewRenderer.java	31	member/declaration	public static AffineTransform transform(ResourceScript.Frame frame, int width, int height, int trimX, int trimY) {
+pvf-preview/src/main/java/studio/pvf/preview/PreviewRenderer.java	43	type	public record Prepared(BufferedImage image, AffineTransform transform, Rectangle2D bounds, NpkResources.Sprite source, String effect,
+pvf-preview/src/main/java/studio/pvf/preview/PreviewRenderer.java	45	member/declaration	public Rectangle2D bounds(boolean mirrored) { return mirrored ? mirroredBounds : bounds; }
+pvf-preview/src/main/java/studio/pvf/preview/PreviewRenderer.java	46	member/declaration	public Prepared positioned(ResourceScript.Frame frame) {
+pvf-preview/src/main/java/studio/pvf/preview/PreviewRenderer.java	53	member/declaration	public void paint(Graphics2D graphics, double originX, double originY, double zoom) {
+pvf-preview/src/main/java/studio/pvf/preview/PreviewRenderer.java	56	member/declaration	public void paint(Graphics2D graphics, double originX, double originY, double zoom, boolean mirrored) {
+pvf-preview/src/main/java/studio/pvf/preview/PreviewRenderer.java	59	member/declaration	public void paint(Graphics2D graphics, double originX, double originY, double zoom, boolean mirrored, double opacity) {
+pvf-preview/src/main/java/studio/pvf/preview/ResourceScript.java	9	type	public final class ResourceScript {
+pvf-preview/src/main/java/studio/pvf/preview/ResourceScript.java	50	member/declaration	public static List<Reference> references(String text) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/ResourceScript.java	66	member/declaration	public static Animation animation(String text) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/ResourceScript.java	130	member/declaration	public static List<String> animationCandidates(String source, String reference) {
+pvf-preview/src/main/java/studio/pvf/preview/ResourceScript.java	185	type	public record Reference(String tag, String path, int index, int line) {
+pvf-preview/src/main/java/studio/pvf/preview/ResourceScript.java	186	member/declaration	"public boolean animation() { return path.toLowerCase(Locale.ROOT).endsWith("".ani""); }"
+pvf-preview/src/main/java/studio/pvf/preview/ResourceScript.java	187	member/declaration	"public boolean particle() { return path.toLowerCase(Locale.ROOT).endsWith("".ptl""); }"
+pvf-preview/src/main/java/studio/pvf/preview/ResourceScript.java	190	type	public record Animation(boolean loop, List<Frame> frames, List<String> warnings) {}
+pvf-preview/src/main/java/studio/pvf/preview/ResourceScript.java	191	type	public record Frame(String image, int index, double x, double y, double scaleX, double scaleY,
+pvf-preview/src/main/java/studio/pvf/preview/ResourceScript.java	193	member/declaration	public Frame(String image, int index, double x, double y, double scaleX, double scaleY,
+pvf-preview/src/main/java/studio/pvf/preview/ResourceScript.java	197	member/declaration	public Frame(String image, int index, double x, double y, double scaleX, double scaleY,
+pvf-preview/src/main/java/studio/pvf/preview/ResourceScript.java	201	member/declaration	public static Frame still(String path, int index) { return new Frame(path, index, 0, 0, 1, 1, 0, 255, 255, 255, 255, 100, 1); }
+pvf-preview/src/main/java/studio/pvf/preview/ResourceScript.java	202	member/declaration	public Frame withImage(String path) { return new Frame(path, index, x, y, scaleX, scaleY, rotation, r, g, b, a, delay, line, effect, interpolation); }
+pvf-preview/src/main/java/studio/pvf/preview/SceneCamera.java	6	type	public final class SceneCamera {
+pvf-preview/src/main/java/studio/pvf/preview/SceneCamera.java	7	member/declaration	public static final int WIDTH = 640, HEIGHT = 480;
+pvf-preview/src/main/java/studio/pvf/preview/SceneCamera.java	11	member/declaration	public SceneCamera(Limits limits) { this.limits = limits; reset(); }
+pvf-preview/src/main/java/studio/pvf/preview/SceneCamera.java	12	member/declaration	public Limits limits() { return limits; }
+pvf-preview/src/main/java/studio/pvf/preview/SceneCamera.java	13	member/declaration	public Point position() { return limits.clamp(x, y); }
+pvf-preview/src/main/java/studio/pvf/preview/SceneCamera.java	14	member/declaration	public void reset() { set(limits.maxX() / 2.0, limits.maxY() / 2.0); }
+pvf-preview/src/main/java/studio/pvf/preview/SceneCamera.java	15	member/declaration	public void move(double dx, double dy) { set(x + dx, y + dy); }
+pvf-preview/src/main/java/studio/pvf/preview/SceneCamera.java	16	member/declaration	public void set(double nextX, double nextY) {
+pvf-preview/src/main/java/studio/pvf/preview/SceneCamera.java	22	member/declaration	public static int layerOffset(int camera, double scroll) { return (int) ((long) camera * Math.round(scroll * 100) / 100); }
+pvf-preview/src/main/java/studio/pvf/preview/SceneCamera.java	23	type	public record Limits(int maxX, int maxY) {
+pvf-preview/src/main/java/studio/pvf/preview/SceneCamera.java	24	member/declaration	"public Limits { if (maxX < 0 || maxY < 0) throw new IllegalArgumentException(""Negative camera range""); }"
+pvf-preview/src/main/java/studio/pvf/preview/SceneCamera.java	25	member/declaration	public static Limits forMap(int baseTiles, int extendedTiles) {
+pvf-preview/src/main/java/studio/pvf/preview/SceneCamera.java	30	member/declaration	public Point clamp(double x, double y) {
+pvf-preview/src/main/java/studio/pvf/preview/SceneCoordinates.java	4	type	public final class SceneCoordinates {
+pvf-preview/src/main/java/studio/pvf/preview/SceneCoordinates.java	5	member/declaration	public static final int CELL_WIDTH = 16, CELL_HEIGHT = 12, ORIGIN_Y = 120;
+pvf-preview/src/main/java/studio/pvf/preview/SceneCoordinates.java	6	member/declaration	public static final int BASIC_ROWS = 30, EXTENDED_ROWS = 10;
+pvf-preview/src/main/java/studio/pvf/preview/SceneCoordinates.java	7	member/declaration	public static final int EXTENDED_HEIGHT = EXTENDED_ROWS * CELL_HEIGHT;
+pvf-preview/src/main/java/studio/pvf/preview/SceneCoordinates.java	10	member/declaration	public static double screenY(double y, double z) { return y - z + ORIGIN_Y; }
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	12	type	public final class ScenePreview {
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	13	member/declaration	public static final Color BLOCKED = new Color(245, 70, 78, 95), FLOAT_ONLY = new Color(255, 170, 35, 110);
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	47	member/declaration	public static ScenePreview load(String path, String text, TextLookup lookup, SpriteLookup sprites, int... variants) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	110	member/declaration	public static ScenePreview loadRoom(String path, String text, TextLookup lookup, SpriteLookup sprites,
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	379	member/declaration	public Rendered render(long milliseconds, boolean forceLoop) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	382	member/declaration	public Rendered render(long milliseconds, boolean forceLoop, boolean includeConditional) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	490	type	public record Rendered(List<Draw> draws, List<Collision> collisions, List<Rectangle2D.Double> movable,
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	495	member/declaration	public Rectangle2D overviewBounds() {
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	507	member/declaration	public void paintClient(Graphics2D graphics, Rectangle viewport, double zoom, Point requestedCamera, boolean overlay, boolean markers) {
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	524	member/declaration	public void paint(Graphics2D graphics, Rectangle viewport, double ox, double oy, double zoom,
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	528	member/declaration	public void paint(Graphics2D graphics, Rectangle viewport, double ox, double oy, double zoom,
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	564	member/declaration	public String entityAt(double x, double y) {
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	574	member/declaration	public void paintCollisions(Graphics2D graphics, Rectangle viewport, double ox, double oy, double zoom) {
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	605	member/declaration	public String collisionAt(double x, double y) {
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	641	type	public record Collision(String path, double x, double y, SceneScript.Tile tile) {}
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	642	type	public record ObjectCollision(int entity, String path, EntityScript.Spawn spawn, double width, double depth, int pass) {
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	643	member/declaration	public Rectangle2D.Double bounds() { return new Rectangle2D.Double(spawn.x() - width / 2, SceneCoordinates.screenY(spawn.y(), 0) - depth / 2, width, depth); }
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	645	type	public record Draw(PreviewRenderer.Prepared prepared, double x, double y, double scroll,
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	647	member/declaration	public Draw(PreviewRenderer.Prepared prepared, double x, double y, double scroll, boolean repeat, double scaleX, double scaleY,
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	651	member/declaration	public Draw(PreviewRenderer.Prepared prepared, double x, double y, double scroll, boolean repeat, double scaleX, double scaleY, boolean mirrored) {
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	655	type	public record EntityInfo(EntityScript.Spawn spawn, String definition, List<String> animations, String problem) {}
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	656	type	public record EntityView(EntityInfo info, Rectangle2D bounds, String problem) {}
+pvf-preview/src/main/java/studio/pvf/preview/ScenePreview.java	668	type	public interface SpriteLookup {
+pvf-preview/src/main/java/studio/pvf/preview/SceneScript.java	10	type	public final class SceneScript {
+pvf-preview/src/main/java/studio/pvf/preview/SceneScript.java	11	member/declaration	public static final int CELL = 16, COLUMNS = 14, TILE_WIDTH = CELL * COLUMNS;
+pvf-preview/src/main/java/studio/pvf/preview/SceneScript.java	12	member/declaration	public static final int FLOOR_STAGE = 7;
+pvf-preview/src/main/java/studio/pvf/preview/SceneScript.java	15	member/declaration	public static Tile tile(String text) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/SceneScript.java	53	member/declaration	public static MapLayout map(String text) throws IOException {
+pvf-preview/src/main/java/studio/pvf/preview/SceneScript.java	105	member/declaration	public static int stage(Placement placement) {
+pvf-preview/src/main/java/studio/pvf/preview/SceneScript.java	121	member/declaration	public static double sortDepth(int stage, double y) { return stage == 15 ? y : 0; }
+pvf-preview/src/main/java/studio/pvf/preview/SceneScript.java	157	member/declaration	public static String flag(String value) { return ScriptDialect.flag(value); }
+pvf-preview/src/main/java/studio/pvf/preview/SceneScript.java	176	type	public record Tile(List<ResourceScript.Frame> images, List<Integer> passes, boolean extended, List<String> warnings, int imageOffset) {
+pvf-preview/src/main/java/studio/pvf/preview/SceneScript.java	179	member/declaration	public int imageY() { return extended ? 0 : -imageOffset; }
+pvf-preview/src/main/java/studio/pvf/preview/SceneScript.java	180	member/declaration	public int height() { return worldHeight() + (extended ? 0 : SceneCoordinates.ORIGIN_Y); }
+pvf-preview/src/main/java/studio/pvf/preview/SceneScript.java	181	member/declaration	public int worldHeight() { return (passes.isEmpty() ? (extended ? 10 : 30) : rows()) * SceneCoordinates.CELL_HEIGHT; }
+pvf-preview/src/main/java/studio/pvf/preview/SceneScript.java	182	member/declaration	public int rows() { return Math.min(extended ? 10 : 30, passes.size() / COLUMNS); }
+pvf-preview/src/main/java/studio/pvf/preview/SceneScript.java	183	member/declaration	public int pass(int column, int row) { return passes.get(row * COLUMNS + column); }
+pvf-preview/src/main/java/studio/pvf/preview/SceneScript.java	185	type	public record Placement(String path, String layer, boolean repeat, boolean upper, double x, double y, double z) {}
+pvf-preview/src/main/java/studio/pvf/preview/SceneScript.java	186	type	public record MapLayout(List<String> tiles, List<String> extended, List<Placement> animations,
+pvf-preview/src/test/java/studio/pvf/preview/DungeonPreviewTest.java	93	member/declaration	public NpkResources.Info info(String path, int i) { return new NpkResources.Info(8, 8, 0, 0, 8, 8); }
+pvf-preview/src/test/java/studio/pvf/preview/DungeonPreviewTest.java	94	member/declaration	public NpkResources.Sprite sprite(String path, int i) {
+pvf-preview/src/test/java/studio/pvf/preview/DungeonPreviewTest.java	122	member/declaration	public NpkResources.Info info(String path, int i) { return new NpkResources.Info(8, 8, 0, 0, 8, 8); }
+pvf-preview/src/test/java/studio/pvf/preview/DungeonPreviewTest.java	123	member/declaration	public NpkResources.Sprite sprite(String path, int i) {
+pvf-preview/src/test/java/studio/pvf/preview/ParticlePreviewTest.java	166	member/declaration	"public NpkResources.Sprite sprite(String path, int index) { return new NpkResources.Sprite(image, 0, 0, 2, 2, Path.of(""test.npk""), path, index, index); }"
+pvf-preview/src/test/java/studio/pvf/preview/ParticlePreviewTest.java	167	member/declaration	public NpkResources.Info info(String path, int index) { return new NpkResources.Info(2, 2, 0, 0, 2, 2); }
+pvf-workspace/src/main/java/studio/pvf/workspace/BinaryAniCodec.java	12	type	public final class BinaryAniCodec {
+pvf-workspace/src/main/java/studio/pvf/workspace/BinaryAniCodec.java	36	type	public static final class FormatException extends IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/BinaryAniCodec.java	37	member/declaration	public FormatException(String message) { super(message); }
+pvf-workspace/src/main/java/studio/pvf/workspace/BinaryAniCodec.java	40	member/declaration	public static boolean isBinary(String path, byte[] bytes) {
+pvf-workspace/src/main/java/studio/pvf/workspace/BinaryAniCodec.java	126	member/declaration	public static String decode(byte[] bytes, Charset charset) throws FormatException {
+pvf-workspace/src/main/java/studio/pvf/workspace/BinaryAniCodec.java	187	member/declaration	public static byte[] encode(String text, byte[] original, Charset charset) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/BinaryScriptCodec.java	16	type	public final class BinaryScriptCodec {
+pvf-workspace/src/main/java/studio/pvf/workspace/BinaryScriptCodec.java	18	member/declaration	public static boolean isScript(byte[] bytes) {
+pvf-workspace/src/main/java/studio/pvf/workspace/BinaryScriptCodec.java	22	type	public static final class StringTable {
+pvf-workspace/src/main/java/studio/pvf/workspace/BinaryScriptCodec.java	29	member/declaration	public StringTable(byte[] bytes, Charset charset) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/BinaryScriptCodec.java	110	member/declaration	public static String decode(byte[] bytes, StringTable strings) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/BinaryScriptCodec.java	122	type	public record Compiled(byte[] script, byte[] stringTable) {}
+pvf-workspace/src/main/java/studio/pvf/workspace/BinaryScriptCodec.java	123	member/declaration	public static Compiled encode(String text, byte[] original, StringTable strings) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/BinaryView.java	4	type	public final class BinaryView {
+pvf-workspace/src/main/java/studio/pvf/workspace/BinaryView.java	7	member/declaration	public static boolean isView(String text) { return text.startsWith(PREFIX); }
+pvf-workspace/src/main/java/studio/pvf/workspace/BinaryView.java	8	member/declaration	public static String render(byte[] bytes) {
+pvf-workspace/src/main/java/studio/pvf/workspace/BinaryView.java	11	member/declaration	public static String render(byte[] bytes, String reason) {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfBackupExport.java	20	type	public final class PvfBackupExport {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfBackupExport.java	24	type	public record Result(Path output, Path backup) {}
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfBackupExport.java	26	member/declaration	public static Result export(PvfWorkspace workspace, Path output) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfTextEncoding.java	9	type	public final class PvfTextEncoding {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfTextEncoding.java	13	member/declaration	public static Charset defaultCharset(PvfFormat format) {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfTextEncoding.java	16	member/declaration	public static Charset restoredCharset(PvfFormat format, byte[] bytes, Charset saved) {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfTextSearch.java	11	type	public final class PvfTextSearch {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfTextSearch.java	13	member/declaration	public static Result scan(List<String> paths, Reader reader, String query, String pathFilter,
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfTextSearch.java	44	type	public record Hit(String path, int start, int end, int line, int column, String excerpt) {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfTextSearch.java	47	type	public record Result(List<Hit> hits, int scanned, int skipped, boolean cancelled, boolean limited) {}
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	32	type	public final class PvfWorkspace implements AutoCloseable {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	57	member/declaration	public static PvfWorkspace open(Path source, Path directory) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	61	member/declaration	public static PvfWorkspace open(Path source, Path directory, ProgressListener progress) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	84	member/declaration	public synchronized PvfArchive archive() { ensureOpen(); return archive; }
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	85	member/declaration	public Path directory() { return directory; }
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	87	member/declaration	public synchronized Set<String> dirtyPaths() {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	95	member/declaration	public synchronized Set<String> paths() { ensureOpen(); return new LinkedHashSet<>(origins.keySet()); }
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	96	member/declaration	public synchronized Set<String> folders() { ensureOpen(); return new LinkedHashSet<>(folders); }
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	97	member/declaration	public synchronized boolean contains(String path) throws IOException { ensureOpen(); return origins.containsKey(PvfArchive.normalizePath(path)); }
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	98	member/declaration	public synchronized int length(String path) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	108	member/declaration	public synchronized byte[] readBytes(String path) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	115	member/declaration	public synchronized String readText(String path, Charset charset) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	122	member/declaration	public synchronized String readOriginalText(String path, Charset charset) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	128	member/declaration	public synchronized byte[] readOriginalBytes(String path) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	143	member/declaration	public synchronized void stageText(String path, String text, Charset charset) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	152	member/declaration	public synchronized void stageBytes(String path, byte[] content) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	190	member/declaration	public synchronized void revert(String path) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	205	member/declaration	public synchronized void createFile(String path, byte[] content) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	211	member/declaration	public synchronized void createTextFile(String path, Charset charset) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	222	member/declaration	public synchronized void createDirectory(String path) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	228	member/declaration	public synchronized void rename(String path, String destination) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	251	member/declaration	public synchronized void delete(String path) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/PvfWorkspace.java	265	member/declaration	public void export(Path output) throws IOException {
+pvf-workspace/src/main/java/studio/pvf/workspace/TextCodec.java	11	type	public final class TextCodec {
+pvf-workspace/src/main/java/studio/pvf/workspace/TextCodec.java	14	member/declaration	public static String decode(byte[] bytes, Charset charset) throws CharacterCodingException {
+pvf-workspace/src/main/java/studio/pvf/workspace/TextCodec.java	25	member/declaration	public static byte[] encode(String text, Charset charset) throws CharacterCodingException {
+validation/BinaryAniAudit.java	12	type	public class BinaryAniAudit {
+validation/BinaryAniAudit.java	13	member/declaration	public static void main(String[] args) throws Exception {
+validation/CoordinateProbe.java	15	type	public final class CoordinateProbe {
+validation/CoordinateProbe.java	16	member/declaration	public static void main(String[] args) throws Exception {
+validation/DungeonCompatibilityAudit.java	8	type	public class DungeonCompatibilityAudit {
+validation/DungeonCompatibilityAudit.java	9	member/declaration	public static void main(String[] args) throws Exception {
+validation/DungeonRegressionProbe.java	12	type	public final class DungeonRegressionProbe {
+validation/DungeonRegressionProbe.java	13	member/declaration	public static void main(String[] args) throws Exception {
+validation/EntityCompatibilityAudit.java	8	type	public class EntityCompatibilityAudit {
+validation/EntityCompatibilityAudit.java	9	member/declaration	public static void main(String[] args) throws Exception {
+validation/MapAlignmentAudit.java	12	type	public class MapAlignmentAudit {
+validation/MapAlignmentAudit.java	13	member/declaration	public static void main(String[] args) throws Exception {
+validation/MapRegressionProbe.java	11	type	public final class MapRegressionProbe {
+validation/MapRegressionProbe.java	12	member/declaration	public static void main(String[] args) throws Exception {
+validation/MultipartProbe.java	13	type	public final class MultipartProbe {
+validation/MultipartProbe.java	14	member/declaration	public static void main(String[] args) throws Exception {
+validation/ParticleProbe.java	12	type	public final class ParticleProbe {
+validation/ParticleProbe.java	13	member/declaration	public static void main(String[] args) throws Exception {
+validation/PreviewProbe.java	16	type	public final class PreviewProbe {
+validation/PreviewProbe.java	17	member/declaration	public static void main(String[] args) throws Exception {
+validation/SceneProbe.java	17	type	public final class SceneProbe {
+validation/SceneProbe.java	18	member/declaration	public static void main(String[] args) throws Exception {
+validation/StructureAudit.java	6	type	public class StructureAudit {
+validation/StructureAudit.java	7	member/declaration	public static void main(String[] args) throws Exception {

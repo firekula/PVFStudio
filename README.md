@@ -4,6 +4,8 @@
 
 # PVF Studio
 
+**维护者和新 agent 从 [START-HERE.md](START-HERE.md) 接手。** [开发手册](docs/handbook/README.md)覆盖格式解析、脚本与字符串表、草稿、修改写回、CLI/API、资源预览和验证。当前工作区 `pvf-product/` 存在预先已有的源码删除，完整桌面构建限制见接手入口；下文保留历史产品说明。
+
 **支持多种 DNF PVF 格式的脚本编辑与资源预览工具。**
 
 PVF Studio 将脚本编辑、全文搜索、游戏资源预览和副本布局检查集中在一个桌面应用中。它基于 IntelliJ Platform 的编辑器构建，提供独立的 Windows 程序、自带运行时和独立草稿工作区。**0.13.5** 支持 ACT1 `DNF_SCRIPT_PACK`、DNF_Single 固定目录及 70S2 / DOF86 UUID 容器，并已验证 100 级 UUID 样本的读取和地图、副本预览。经典二进制 ANI 可直接编辑和预览，无需安装 IDEA 或运行服务端。具体边界见 [格式兼容](docs/pvf-compatibility.md)。
