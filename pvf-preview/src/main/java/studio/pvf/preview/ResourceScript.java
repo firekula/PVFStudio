@@ -234,6 +234,12 @@ public final class ResourceScript {
         Frame scaled(double horizontal,double vertical) {
             return new Frame(image,index,x,y,scaleX*horizontal,scaleY*vertical,rotation,r,g,b,a,delay,line,effect,interpolation,combat);
         }
+        // Chapter Two 0x97CA40 changes image rates and both box lists, preserving the image pivot.
+        Frame scaledWithBoxes(double rate) {
+            var resized=new CombatFrame(combat.damageType(),combat.hurt().stream().map(b->b.scaled(rate)).toList(),
+                    combat.attack().stream().map(b->b.scaled(rate)).toList());
+            return new Frame(image,index,x,y,scaleX*rate,scaleY*rate,rotation,r,g,b,a,delay,line,effect,interpolation,resized);
+        }
         Frame expanded(double delta) {
             return delta == 0 ? this : new Frame(image,index,x,y,scaleX+delta,scaleY+delta,rotation,
                     r,g,b,a,delay,line,effect,interpolation,combat);

@@ -461,16 +461,17 @@ public final class ScenePreview {
             else if (!particle) problem = "没有 [" + kind.motion() + "] 或 [" + kind.action() + "] 待机动画（可能为逻辑对象）";
             IdlePart body=parts.isEmpty()?null:parts.get(0);
             Map<String, Gear> worn = new LinkedHashMap<>();
+            var outfit=kind==EntityScript.Kind.MONSTER ? NativeEquipmentRecipes.forMonster(spawn.id(),chapterTwo) : NativeEquipmentRecipes.EMPTY;
             List<NativeEquipmentRecipes.Equipment> equipmentList = new ArrayList<>();
             definition.equipment().forEach(path -> equipmentList.add(new NativeEquipmentRecipes.Equipment(path, List.of())));
-            if (kind == EntityScript.Kind.MONSTER) equipmentList.addAll(NativeEquipmentRecipes.forMonster(spawn.id()));
+            equipmentList.addAll(outfit.equipment());
             for (var equipment : equipmentList) {
                 try {
                     Resolved gear = resolveEquipment(definitionPath, equipment.path());
                     EntityScript.Part part = motion==null?EntityScript.equipment(gear.text()):EntityScript.equipment(gear.text(),motion.tag().equals("ready action")?"attack motion":motion.tag(),motion.ordinal());
                     // The native equip operation replaces the previous item in the same slot (e.g. bronze over steel).
                     worn.put(part.slot().isEmpty() ? gear.path() : part.slot(), new Gear(gear.path(), part,
-                            equipment.variation().isEmpty() ? part.variation() : equipment.variation()));
+                            equipment.variation().isEmpty() ? part.variation() : equipment.variation(),equipment.animationScale()));
                 } catch (IOException failure) { warn(spawn.label() + " 装备 " + equipment.path() + "：" + failure.getMessage()); problem = "部分装备未加载"; }
             }
             partStages=partStages && body!=null && MonsterAppearance.hasRequiredParts(worn.keySet());
@@ -478,14 +479,14 @@ public final class ScenePreview {
             else appearance=MonsterAppearance.FULL;
             Set<Integer> hidden = new HashSet<>(); worn.values().forEach(gear -> hidden.addAll(gear.part().hidden()));
             parts.removeIf(part -> hidden.contains(part.layer()));
-            var gearLabels=new IdentityHashMap<IdlePart,String>();
+            var equippedParts=new IdentityHashMap<IdlePart,Gear>();
             for (Gear gear : worn.values()) {
                 try {
                     for (var gearMotion : gear.part().motions()) if (!gearMotion.path().isEmpty() && !hidden.contains(gearMotion.layer())) {
                         int before=parts.size();
                         addIdlePart(parts, gear.path(), gearMotion.path(), gearMotion.layer(), gear.variation().stream().mapToInt(Integer::intValue).toArray());
                         if(parts.size()>before)
-                            gearLabels.put(parts.get(before),"装备"+(gear.part().slot().isBlank()?"":" · "+gear.part().slot()));
+                            equippedParts.put(parts.get(before),gear);
                     }
                 } catch (IOException failure) { warn(spawn.label() + " 装备待机 " + gear.path() + "：" + failure.getMessage()); problem = "部分装备未加载"; }
             }
@@ -510,7 +511,11 @@ public final class ScenePreview {
             for (IdlePart part : parts) {
                 int previous=tracks.size();
                 ResourceScript.Animation posed=part.animation();
-                if(chapterTwo && kind==EntityScript.Kind.MONSTER && body!=null && gearLabels.containsKey(part))
+                Gear gear=equippedParts.get(part);
+                double scale=part==body ? outfit.bodyScale() : gear==null ? 1 : gear.animationScale();
+                if(scale!=1)posed=new ResourceScript.Animation(posed.loop(),
+                        posed.frames().stream().map(frame->frame.scaledWithBoxes(scale)).toList(),posed.warnings());
+                if(chapterTwo && kind==EntityScript.Kind.MONSTER && body!=null && gear!=null)
                     posed=withEquipmentDelays(posed,body.animation());
                 if(appearance.verticalShift()!=0) posed=new ResourceScript.Animation(posed.loop(),
                         posed.frames().stream().map(f->f.translated(0,appearance.verticalShift())).toList(),posed.warnings());
@@ -520,8 +525,8 @@ public final class ScenePreview {
                     var added=tracks.get(tracks.size()-1);
                     if(part==body)bodies.put(index,added);
                     if(chapterTwo && part.startFrame()>=0)actionStartFrames.put(added,part.startFrame());
-                    if(chapterTwo && kind==EntityScript.Kind.MONSTER && gearLabels.containsKey(part))synchronizedEquipment.add(added);
-                    if(actionPreview)layerLabels.put(added,part==body?"身体":gearLabels.getOrDefault(part,"特效"));
+                    if(chapterTwo && kind==EntityScript.Kind.MONSTER && gear!=null)synchronizedEquipment.add(added);
+                    if(actionPreview)layerLabels.put(added,part==body?"身体":gear==null?"特效":gear.label());
                     if(kind==EntityScript.Kind.MONSTER && attached.contains(part))armorParts.add(added);
                 }
             }
@@ -1153,7 +1158,9 @@ public final class ScenePreview {
     private record IdlePart(String path, ResourceScript.Animation animation, int layer, double x, double y, double z,int startFrame) {
         IdlePart(String path, ResourceScript.Animation animation, int layer) { this(path, animation, layer, 0, 0, 0,-1); }
     }
-    private record Gear(String path, EntityScript.Part part, List<Integer> variation) {}
+    private record Gear(String path, EntityScript.Part part, List<Integer> variation,double animationScale) {
+        String label(){return part.slot().isBlank()?"装备":"装备 · "+part.slot();}
+    }
     private record ParticleVisual(List<IdlePart> parts, List<AnimationTimeline> timelines, int bodyIndex,int stage, double scroll, EmitterVisual child) {}
     private record EmitterVisual(String path, ParticleScript script, long initial, List<ParticleVisual> visuals) {}
     private record Emitter(EmitterVisual visual, double x, double y, double z, boolean mirrored, int entity, long seed) {}

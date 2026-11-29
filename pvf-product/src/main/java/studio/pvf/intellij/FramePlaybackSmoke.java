@@ -2,6 +2,7 @@ package studio.pvf.intellij;
 
 import studio.pvf.preview.CharacterAppearance;
 import studio.pvf.preview.CompositionChoice;
+import studio.pvf.preview.EntityScript;
 
 import javax.swing.*;
 import java.awt.Container;
@@ -149,26 +150,51 @@ final class FramePlaybackSmoke {
             edt(()->{screenshot(window,output.resolve("ghost-slash-150.png"));return null;});
             rows.add("鬼斩\t150 ms\t两层刀光");
 
-            edt(()->{window.openEntry("monster/new_golem/platany.mob");return null;});
-            Predicate<Object> golemMove=x->x instanceof CompositionChoice c && c.tag().equals("move motion")
-                    && c.reference().equalsIgnoreCase("Animation_Platany/Move.ani");
-            waitFor(()->hasBody(preview,"animation_platany/stay.ani") && !refresh.isRunning()
-                    && components(preview,JComboBox.class).stream().anyMatch(combo->tryChoose(combo,golemMove)),
-                    "select Gold Golem movement");
-            waitFor(()->hasBody(preview,"animation_platany/move.ani"),"Gold Golem movement ready");
-            edt(()->{ui.options(false,false);if(ui.playing())ui.play().doClick();ui.bar().setValue(2);return null;});
-            waitFor(()->preview.renderedScene()!=null && preview.renderedScene().milliseconds()==300
-                    && preview.renderedScene().activeFrames().size()==6
-                    && preview.renderedScene().activeFrames().values().stream().allMatch(i->i==1),
-                    "body and five equipment layers on the second frame");
-            edt(()->{screenshot(window,output.resolve("gold-golem-300.png"));return null;});
-            rows.add("黄金石巨人\t300 ms\t身体与五件装备均为第 2 帧");
+            for(boolean boss:List.of(true,false)){
+                String mob=boss?"monster/new_golem/platany.mob":"monster/golem/goldgolem.mob";
+                String animation=boss?"animation_platany":"animation_goldgolem";
+                int bodyFrame=boss?2:4; // Both cases use the same elapsed 300 ms.
+                var expected=goldGolemAnimations(boss,"move.ani");
+                edt(()->{window.openEntry(mob);return null;});
+                Predicate<Object> move=x->x instanceof CompositionChoice c && c.tag().equals("move motion")
+                        && c.reference().equalsIgnoreCase(animation+"/move.ani");
+                waitFor(()->hasBody(preview,animation+"/stay.ani") && !refresh.isRunning()
+                        && components(preview,JComboBox.class).stream().anyMatch(combo->tryChoose(combo,move)),
+                        "select movement for "+mob);
+                waitFor(()->hasBody(preview,animation+"/move.ani"),"movement ready for "+mob);
+                edt(()->{ui.options(false,false);if(ui.playing())ui.play().doClick();ui.bar().setValue(bodyFrame);return null;});
+                waitFor(()->preview.renderedScene()!=null && preview.renderedScene().milliseconds()==300
+                        && preview.renderedScene().activeFrames().size()==expected.size()
+                        && expected.stream().allMatch(ani->preview.renderedScene().activeFrames().entrySet().stream()
+                                .anyMatch(e->e.getKey().endsWith(":"+ani) && e.getValue()==bodyFrame-1)),
+                        "native motion and attachment sources for "+mob);
+                edt(()->{screenshot(window,output.resolve(boss?"platany-3001-300ms.png":"gold-golem-35-300ms.png"));return null;});
+                rows.add(mob+"\t300 ms\t"+expected);
+            }
+            edt(()->{window.openEntry("map/ocean/b2401.map");return null;});
+            for(int id:List.of(3001,35)){
+                var expected=goldGolemAnimations(id==3001,"stay.ani");
+                waitFor(()->preview.renderedScene()!=null && preview.renderedScene().entities().stream()
+                        .map(e->e.info()).anyMatch(e->e.spawn().kind()==EntityScript.Kind.MONSTER
+                                && e.spawn().id()==id && e.animations().size()==expected.size() && expected.containsAll(e.animations())),
+                        "map/ocean/b2401.map golem "+id);
+                rows.add("map/ocean/b2401.map\t"+id+"\t"+expected);
+            }
+            edt(()->{screenshot(window,output.resolve("b2401-golems.png"));return null;});
             Files.write(output.resolve("frame-playback.tsv"),rows);
         } catch (Exception | AssertionError e) {
             edt(()->{screenshot(window,output.resolve("failure.png"));return null;});throw e;
         } finally {
             ResourceDesignSmoke.close(window);
         }
+    }
+
+    private static List<String> goldGolemAnimations(boolean boss,String motion){
+        if(boss)return List.of("monster/new_golem/animation_platany/"+motion,
+                "equipment/monster/golem/light/pl_lightanimation/"+motion);
+        String gear="equipment/monster/golem/gd/";
+        return List.of("monster/golem/animation_goldgolem/"+motion,gear+"stheadanimation/"+motion,
+                gear+"stleftarmanimation/"+motion,gear+"strightarmanimation/"+motion,gear+"stleganimation/"+motion);
     }
 
     private static void choose(Container panel,Predicate<Object> match){

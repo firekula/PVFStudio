@@ -123,6 +123,42 @@ class ComposedResourceTest {
         assertTrue(layers.stream().allMatch(l->l.frameIndex()==1));
     }
 
+    @Test void platanySelectsPartsByChapterAndRegistrationAndScalesOnlyItsNativeAnimations() throws Exception {
+        String path="monster/renamed.mob";
+        String mob="[waiting motion] `body.ani` [equipment] 1 `extra.equ`";
+        String ani="[FRAME000] [IMAGE] `sprite.img` 0 [IMAGE POS] -4 -8 [IMAGE RATE] 2 1 " +
+                "[DAMAGE BOX] -5 -3 1 10 6 12 [ATTACK BOX] 1 2 3 4 5 6 [DELAY] 100";
+        var files=new HashMap<String,String>();
+        files.put("monster/monster.lst","3001 `renamed.mob`");
+        files.put("monster/body.ani",ani);
+        files.put("equipment/extra.equ","[equipment type] `[ring]` [waiting motion] `extra.ani`");
+        files.put("equipment/extra.ani",ani);
+        String light="equipment/monster/golem/light/";
+        files.put(light+"pl_light.equ","[equipment type] `[hair avatar]` [LAYER] 200 [waiting motion] `shine.ani`");
+        files.put(light+"shine.ani",ani);
+        for(String old:List.of("pthead","ptleftarm","ptrightarm","ptleg","pthorn")){
+            String dir="equipment/monster/golem/gd/";
+            files.put(dir+old+".equ","[equipment type] `["+old+"]` [waiting motion] `"+old+".ani`");
+            files.put(dir+old+".ani",ani);
+        }
+        var motion=CompositionChoice.forSource(path,mob).get(0);
+        var pose=ScenePreview.actor(path,mob,motion,MonsterAppearance.FULL,true,files::get,IMAGES).render(0,false);
+        assertEquals(Set.of("monster/body.ani","equipment/extra.ani",light+"shine.ani"),
+                pose.draws().stream().map(d->d.layer().path()).collect(java.util.stream.Collectors.toSet()));
+        for(var draw:pose.draws()){
+            double scale=draw.layer().path().equals("equipment/extra.ani")?1:1.5;
+            var transform=draw.prepared().transform();
+            assertEquals(2*scale,transform.getScaleX());
+            assertEquals(-8*scale,transform.getTranslateX());
+        }
+        var body=pose.combatLayers().stream().filter(l->l.path().equals("monster/body.ani")).findFirst().orElseThrow().frame();
+        assertEquals(new CombatFrame.Box(-7.5,-4.5,1.5,15,9,18),body.hurt().get(0));
+        assertEquals(new CombatFrame.Box(1.5,3,4.5,6,7.5,9),body.attack().get(0));
+        var legacy=ScenePreview.actor(path,mob,motion,MonsterAppearance.FULL,false,files::get,IMAGES).render(0,false);
+        assertEquals(5,legacy.draws().stream().filter(d->d.layer().path().startsWith("equipment/monster/golem/gd/")).count());
+        assertTrue(legacy.draws().stream().allMatch(d->d.prepared().transform().getScaleX()==2));
+    }
+
     @Test void chapterTwoMonsterGearCopiesSharedBodyDelaysAndKeepsItsOwnTail() throws Exception {
         String mob="[waiting motion] `idle.ani` [equipment] 1 `test.equ`";
         var files=Map.of("monster/idle.ani","[FRAME000] [IMAGE] `body.img` 1 [DELAY] 80 [FRAME001] [IMAGE] `body.img` 2 [DELAY] 120",

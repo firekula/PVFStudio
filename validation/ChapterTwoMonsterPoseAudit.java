@@ -26,7 +26,9 @@ public final class ChapterTwoMonsterPoseAudit {
     private final Map<String, String> texts = new HashMap<>(), registryText = new HashMap<>();
     private final Map<String, List<Integer>> registryIds = new HashMap<>();
     private final Map<String, ResourceScript.Animation> animations = new HashMap<>();
-    private PrintWriter resources, motions, frames, warnings, differences, cycles, geometry;
+    private PrintWriter resources, motions, frames, warnings, differences, cycles, geometry, constructorLayers;
+    private int constructorErrors;
+    private final Set<Integer> checkedGolemIds=new HashSet<>();
     private int clockErrors, cycleErrors, geometryErrors, sampledFrames;
 
     private ChapterTwoMonsterPoseAudit(PvfArchive pvf, NpkResources images, Path output) throws IOException {
@@ -44,8 +46,8 @@ public final class ChapterTwoMonsterPoseAudit {
             var audit = new ChapterTwoMonsterPoseAudit(pvf, NpkResources.scan(Path.of(args[1])), Path.of(args[2]));
             audit.run();
             audit.captureComparisons();
-            if(requireClean && (audit.sampledFrames==0 || audit.clockErrors!=0 || audit.cycleErrors!=0 || audit.geometryErrors!=0))
-                throw new AssertionError("frames="+audit.sampledFrames+", clock="+audit.clockErrors+", cycles="+audit.cycleErrors+", geometry="+audit.geometryErrors);
+            if(requireClean && (audit.sampledFrames==0 || audit.clockErrors!=0 || audit.cycleErrors!=0 || audit.geometryErrors!=0 || audit.constructorErrors!=0 || !audit.checkedGolemIds.containsAll(GOLEM_EQUIPMENT.keySet())))
+                throw new AssertionError("frames="+audit.sampledFrames+", clock="+audit.clockErrors+", cycles="+audit.cycleErrors+", geometry="+audit.geometryErrors+", constructor="+audit.constructorErrors+", checked golem IDs="+audit.checkedGolemIds);
         }
     }
 
@@ -90,10 +92,11 @@ public final class ChapterTwoMonsterPoseAudit {
              var w = writer("warnings", "mob\taction\tordinal\tappearance\tmessage");
              var d = writer("disagreements", "mob\taction\tordinal\tappearance\tsample\tms\tlayer\tsource\tactualOrdinal\texpectedOrdinal");
              var c = writer("act-cycles", "mob\taction\tordinal\tappearance\tbodyDuration\tbodyLoop\tuserReplay\tms\tsource\tactualOrdinal\texpectedOrdinal");
+             var layers = writer("constructor-layers", "mob\taction\tordinal\tappearance\tid\texpectedANI\tactualANI\tresult");
              var g = writer("geometry", "mob\taction\tordinal\tappearance\tframe\tms\tverifiedLayers\tgeometryErrors")) {
-            resources = r; motions = m; frames = f; warnings = w; differences = d; cycles = c; geometry = g;
+            resources = r; motions = m; frames = f; warnings = w; differences = d; cycles = c; geometry = g; constructorLayers=layers;
             for (String path : paths) if (path.endsWith(".mob")) auditResource(path);
-            for (var stream : List.of(r, m, f, w, d, c, g)) if (stream.checkError()) throw new IOException("Failed writing " + output);
+            for (var stream : List.of(r, m, f, w, d, c, g, layers)) if (stream.checkError()) throw new IOException("Failed writing " + output);
         }
     }
 
@@ -144,7 +147,7 @@ public final class ChapterTwoMonsterPoseAudit {
             var ids = registryIds.getOrDefault(path, List.of());
             var choices = CompositionChoice.forSource(path, text);
             var definition = EntityScript.definition(text, EntityScript.Kind.MONSTER);
-            var nativeGear = ids.isEmpty() ? List.of() : NativeEquipmentRecipes.forMonster(Collections.min(ids));
+            var nativeGear = ids.isEmpty() ? List.of() : NativeEquipmentRecipes.forMonster(Collections.min(ids),true).equipment();
             var readyFx = EntityScript.preparationEffects(text);
             boolean projectiles = false;
             for (var choice : choices) if (choice.tag().equals("attack motion") && !EntityScript.projectiles(text, choice.ordinal()).isEmpty()) projectiles = true;
@@ -205,10 +208,61 @@ public final class ChapterTwoMonsterPoseAudit {
         }
     }
 
+    // Oracle for the original Chapter Two golem family, independent of the editor's constructor recipes.
+    // 0x710BEB dispatches 3001 to 0x7034C0. The body is precomposed, with only PL_Light from 0x74D3F0.
+    // 35 dispatches to 0x703420, whose four GD components are installed at 0x74D270.
+    private static final String GOLEM_GEAR = "equipment/monster/golem/";
+    private static final Map<Integer, List<String>> GOLEM_EQUIPMENT = Map.ofEntries(
+            Map.entry(31, fourGolemParts("sg")), Map.entry(32, fourGolemParts("st")),
+            Map.entry(35, fourGolemParts("gd")), Map.entry(33, List.of("light/cl_light.equ")),
+            Map.entry(34, List.of("light/br_light.equ")), Map.entry(75,List.of("light/big_light.equ")),
+            Map.entry(76,List.of("greatarm/greatarm.equ","light/great_light.equ")), Map.entry(77,List.of()),
+            Map.entry(78,List.of("greatarm/greatarm.equ","light/great_light.equ")), Map.entry(50008,List.of()),
+            Map.entry(3001, List.of("light/pl_light.equ"))
+    );
+
+    private static List<String> fourGolemParts(String directory) {
+        return List.of("sthead", "stleftarm", "strightarm", "stleg").stream()
+                .map(component -> directory + "/" + component + ".equ").toList();
+    }
+
+    private void checkConstructorLayers(String path, CompositionChoice choice, String who, ScenePreview scene) throws Exception {
+        List<Integer> ids=registryIds.getOrDefault(path,List.of());
+        // The legacy unregistered Platany file has no constructor and no script equipment.
+        boolean unregistered=path.equals("monster/golem/platany.mob") && ids.isEmpty();
+        int id=ids.size()==1?ids.get(0):-1;
+        List<String> parts=unregistered?List.of():GOLEM_EQUIPMENT.get(id);
+        if(parts==null)return;
+
+        var expected=new ArrayList<String>();
+        expected.add(Objects.requireNonNull(resolve(path,choice.reference()),choice.reference()));
+        for(String relative : parts){
+            String gear=GOLEM_GEAR+relative;
+            for(var field:GameScript.fields(Objects.requireNonNull(read(gear),gear))){
+                if(!field.tag().equals(choice.tag()) || field.values().size()<=choice.ordinal())continue;
+                String ani=field.values().get(choice.ordinal());
+                if(!ani.isEmpty())expected.add(Objects.requireNonNull(resolve(gear,ani),gear+" "+ani));
+            }
+        }
+        var actual=new ArrayList<String>();
+        for(Object track:(List<?>)field(scene,"tracks"))actual.add((String)field(track,"path"));
+        Collections.sort(expected);
+        Collections.sort(actual);
+        checkedGolemIds.add(id);
+        boolean matches=actual.equals(expected);
+        if(!matches)constructorErrors++;
+        constructorLayers.printf("%s\t%d\t%s\t%s\t%s%n",who,id,expected,actual,matches?"ok":"wrong");
+    }
+
     private void auditMotion(String path, String text, CompositionChoice choice, MonsterAppearance stage) throws Exception {
         var scene = ScenePreview.actor(path, text, choice, stage, true,
                 candidate -> candidate.equals(REGISTRY) ? registryText.getOrDefault(path, "") : read(candidate), images);
         String who = key(path, choice, stage);
+        try { checkConstructorLayers(path,choice,who,scene); }
+        catch(Exception failure){
+            constructorErrors++;
+            throw failure;
+        }
         var timeline = scene.playbackTimeline();
         if (timeline == null) { warn(who, "NO MASTER " + choice.reference()); return; }
 
@@ -253,7 +307,7 @@ public final class ChapterTwoMonsterPoseAudit {
             int bad = compare(who, clocks, pose, ms, ordinal);
             if (bad > 0) wrongSamples++;
             samples++; wrongLayers += bad;
-            checkGeometry(who,clocks,pose,ms,ordinal,stage);
+            checkGeometry(path,who,clocks,pose,ms,ordinal,stage);
             frames.printf("%s\t%d\t%d\t%d\t%d\t%s\t%d%n", who, ordinal + 1, ms, clocks.size(), pose.draws().size(),
                     clocks.stream().map(c -> pose.activeFrames().getOrDefault(c.key(), -1) + 1).toList(), bad);
         }
@@ -285,8 +339,9 @@ public final class ChapterTwoMonsterPoseAudit {
                 stage, clocks.size(), timeline.frameCount(), samples, wrongSamples, wrongLayers, messages.size());
     }
 
-    private void checkGeometry(String who,List<SourceClock> clocks,ScenePreview.Rendered pose,long time,int selected,MonsterAppearance stage) throws IOException {
+    private void checkGeometry(String path,String who,List<SourceClock> clocks,ScenePreview.Rendered pose,long time,int selected,MonsterAppearance stage) throws IOException {
         int checked=0, errors=0;
+        boolean platany=registryIds.getOrDefault(path,List.of()).equals(List.of(3001));
         for(var draw:pose.draws()){
             if(draw.layer()==null)continue;
             var source=clocks.stream().filter(c->draw.layer().key().equals("track:"+c.key())).findFirst().orElse(null);
@@ -310,8 +365,14 @@ public final class ChapterTwoMonsterPoseAudit {
             double y=frame.y()+fraction*(next.y()-frame.y())+prepared.source().y()+stage.verticalShift();
             double sx=frame.scaleX()+fraction*(next.scaleX()-frame.scaleX());
             double sy=frame.scaleY()+fraction*(next.scaleY()-frame.scaleY());
+            if(platanyLayer(platany,source)){
+                // 0x97CB44/67 multiplies IMAGE RATE and leaves the two IMAGE POS fields as authored.
+                sx*=1.5;
+                sy*=1.5;
+            }
             double angle=frame.rotation()+fraction*(next.rotation()-frame.rotation());
             boolean wrong=prepared.source().requestedFrame()!=frame.index();
+            if(platany)wrong|=!NpkResources.normalize(frame.image()).equals(NpkResources.normalize(prepared.source().img()));
             for(boolean mirror:List.of(false,true)){
                 var matrix=mirror?prepared.mirroredTransform():prepared.transform();
                 double a=Math.cos(angle)*sx*(mirror?-1:1), b=Math.sin(angle)*sx*(mirror?-1:1);
@@ -323,9 +384,30 @@ public final class ChapterTwoMonsterPoseAudit {
             checked++;
             if(wrong)errors++;
         }
+        if(platany){
+            for (var clock:clocks){
+                if(!platanyLayer(true,clock))continue;
+                int index=clock.expected(time,selected);
+                if(index<0)continue;
+                var authored=animation(clock.path()).frames().get(index).combat();
+                var expected=new CombatFrame(authored.damageType(),scaledBoxes(authored.hurt()),scaledBoxes(authored.attack()));
+                var observed=pose.combatLayers().stream().filter(layer->layer.path().equals(clock.path())).map(CombatDebug.Layer::frame).toList();
+                var required=expected.hurt().isEmpty() && expected.attack().isEmpty()?List.of():List.of(expected);
+                if(!observed.equals(required))errors++;
+            }
+        }
         sampledFrames++;
         geometryErrors+=errors;
         geometry.printf("%s\t%d\t%d\t%d\t%d%n",who,selected+1,time,checked,errors);
+    }
+
+    private static boolean platanyLayer(boolean platany,SourceClock clock){
+        return platany && (clock.role().equals("body") || clock.path().startsWith(GOLEM_GEAR+"light/pl_lightanimation/"));
+    }
+
+    private static List<CombatFrame.Box> scaledBoxes(List<CombatFrame.Box> boxes){
+        return boxes.stream().map(b->new CombatFrame.Box(1.5*b.x(),1.5*b.y(),1.5*b.z(),
+                1.5*b.width(),1.5*b.depth(),1.5*b.height())).toList();
     }
 
     private void addClock(List<SourceClock> clocks, Set<Long> points, String key, String ani, String role,
