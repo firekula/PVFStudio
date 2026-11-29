@@ -13,6 +13,41 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WorkspaceBatchTest {
+    @Test void openBinaryScriptCannotSilentlyRedirectAChangedSharedSlotOnNumericEdit() throws Exception {
+        var cs=StandardCharsets.US_ASCII;
+        byte[] blank={(byte)0xb0,(byte)0xd0};
+        byte[] table=ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putInt(0).putInt(4).array();
+        try(var ws=PvfWorkspace.open(fixture(),temporary.resolve("drafts"))){
+            String script="map/demo.map";ws.createFile("stringtable.bin",table);ws.createFile(script,blank);
+            ws.stageText(script,"[name] `alpha` 10",cs);
+            String opened=ws.readText(script,cs);byte[] before=ws.readBytes(script);
+            var strings=new BinaryScriptCodec.StringTable(ws.readBytes("stringtable.bin"),cs);
+            byte[] changed=strings.replace(Map.of(1,"beta"));ws.stageBytes("stringtable.bin",changed);
+            assertThrows(IOException.class,()->ws.requireScriptProjection(script,opened,cs));
+            var error=assertThrows(IOException.class,()->ws.stageEditorText(script,opened.replace("10","11"),cs,opened));
+            assertTrue(error.getMessage().contains("共享字符串或脚本已变化"));
+            assertArrayEquals(before,ws.readBytes(script));assertArrayEquals(changed,ws.readBytes("stringtable.bin"));
+            String fresh=ws.readText(script,cs);assertTrue(fresh.contains("beta"));
+            ws.stageEditorText(script,fresh.replace("10","11"),cs,fresh);
+            assertArrayEquals(changed,ws.readBytes("stringtable.bin"));
+            assertEquals(fresh.replace("10","11"),ws.readText(script,cs));
+        }
+    }
+    @Test void unrelatedAppendsFormattingRepeatedSavesAndUndoKeepTheOriginalStringIndex() throws Exception {
+        var cs=StandardCharsets.US_ASCII;byte[] blank={(byte)0xb0,(byte)0xd0};
+        byte[] table=ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putInt(0).putInt(4).array();
+        try(var ws=PvfWorkspace.open(fixture(),temporary.resolve("drafts"))){
+            String a="map/a.map";ws.createFile("stringtable.bin",table);ws.createFile(a,blank);
+            ws.stageText(a,"[name] `alpha` 10",cs);String old=ws.readText(a,cs);byte[] original=ws.readBytes(a);
+            ws.createFile("map/b.map",blank);ws.stageText("map/b.map","[other] `appended`",cs);
+            byte[] appended=ws.readBytes("stringtable.bin");
+            String formatted="// preserved in editor\n[name]  `alpha` 0011";
+            ws.stageEditorText(a,formatted,cs,old);
+            ws.stageEditorText(a,formatted,cs,formatted);
+            ws.stageEditorText(a,old,cs,formatted);
+            assertArrayEquals(original,ws.readBytes(a));assertArrayEquals(appended,ws.readBytes("stringtable.bin"));
+        }
+    }
     @TempDir Path temporary;
     private static byte[] bytes(String s) { return s.getBytes(StandardCharsets.US_ASCII); }
     private static PvfWorkspace.TextChange change(String path,String text,byte[] expected) {

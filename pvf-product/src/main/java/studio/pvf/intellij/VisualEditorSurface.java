@@ -3,6 +3,7 @@ package studio.pvf.intellij;
 import javax.swing.*;
 import java.awt.*;
 import java.util.EnumMap;
+import java.util.function.BooleanSupplier;
 
 /** Stable tab identity; switching never creates, disposes or edits a code editor. */
 final class VisualEditorSurface extends JPanel {
@@ -17,6 +18,7 @@ final class VisualEditorSurface extends JPanel {
     private Mode mode = Mode.CODE;
     private double ratio = .5;
     private boolean pendingDivider;
+    private BooleanSupplier beforeModeChange = () -> true;
     VisualEditorSurface(JComponent code, JComponent visual, Runnable changed) {
         super(new BorderLayout()); this.code = code; this.visual = visual; this.changed = changed;
         JPanel bar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 2)); bar.setName("scene-view-toolbar");
@@ -40,11 +42,20 @@ final class VisualEditorSurface extends JPanel {
     Mode mode() { return mode; }
     double ratio() { return ratio; }
     void action(String title,String name,Runnable run) {
-        for(Component c:tools.getComponents())if(name.equals(c.getName()))tools.remove(c);
+        removeAction(name);
         JButton button=new JButton(title); button.setName(name); button.addActionListener(e -> run.run()); tools.add(button); tools.revalidate();
     }
+    void removeAction(String name) {
+        for(Component c:tools.getComponents())if(name.equals(c.getName()))tools.remove(c);
+        tools.revalidate();tools.repaint();
+    }
     void setVisual(JComponent component) { visual = component; setMode(mode); }
+    void beforeModeChange(BooleanSupplier check) { beforeModeChange = check; }
     void setMode(Mode next) {
+        if (next != mode && !beforeModeChange.getAsBoolean()) {
+            buttons.get(mode).setSelected(true);
+            return;
+        }
         mode = next; pendingDivider=next==Mode.SPLIT;split.setResizeWeight(ratio); split.setLeftComponent(null); split.setRightComponent(null); body.removeAll();
         switch (mode) {
             case CODE -> body.add(code);

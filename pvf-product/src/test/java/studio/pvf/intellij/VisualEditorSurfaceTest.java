@@ -5,6 +5,18 @@ import javax.swing.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class VisualEditorSurfaceTest {
+    @Test void invalidFieldKeepsItsVisibleDesignEditor() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var surface = new VisualEditorSurface(new JPanel(),new JPanel(),() -> {});
+            surface.setMode(VisualEditorSurface.Mode.DESIGN);
+            surface.beforeModeChange(() -> false);
+            surface.setMode(VisualEditorSurface.Mode.CODE);
+            assertEquals(VisualEditorSurface.Mode.DESIGN, surface.mode());
+            surface.beforeModeChange(() -> true);
+            surface.setMode(VisualEditorSurface.Mode.CODE);
+            assertEquals(VisualEditorSurface.Mode.CODE, surface.mode());
+        });
+    }
     @Test void restoredSplitRatioIsAppliedToFirstRealLayout()throws Exception{
         SwingUtilities.invokeAndWait(() -> {var surface=new VisualEditorSurface(new JPanel(),new JPanel(),() -> {});surface.restore("SPLIT",.7);surface.setSize(1000,600);surface.doLayout();
             var split=TabFreeFind.split(surface);assertEquals(.7,(double)split.getDividerLocation()/split.getWidth(),.02);});

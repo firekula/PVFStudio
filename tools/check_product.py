@@ -4,12 +4,13 @@ from pathlib import Path
 import argparse
 import datetime
 import subprocess
+import sys
 import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def run(app: Path, root: Path, mode: str, archive: Path | None, npk: Path | None = None, progress_only: bool = False, binary_ani: bool = False, map_files: bool = False, dungeon_86: bool = False, entities_86: bool = False, dungeon_100: bool = False, visual_dungeon: bool = False, visual_map: bool = False, visual_scene: bool = False, dungeon_usability: bool = False, export_save: bool = False, game_preview: bool = False):
+def run(app: Path, root: Path, mode: str, archive: Path | None, npk: Path | None = None, progress_only: bool = False, binary_ani: bool = False, map_files: bool = False, dungeon_86: bool = False, entities_86: bool = False, dungeon_100: bool = False, visual_dungeon: bool = False, visual_map: bool = False, visual_scene: bool = False, dungeon_usability: bool = False, export_save: bool = False, game_preview: bool = False, resource_design: bool = False, resource_suite=None, shared_slot=False):
     config = root / mode / "config"
     config.mkdir(parents=True)
     command = [
@@ -52,12 +53,36 @@ def run(app: Path, root: Path, mode: str, archive: Path | None, npk: Path | None
         command.insert(1, "-Dpvf.smoke.visualMap=true")
     if game_preview:
         command.insert(1, "-Dpvf.smoke.gamePreview=true")
+    if shared_slot:
+        sys.path.insert(0, str(ROOT / "validation"))
+        from shared_slot_audit import check_source, audit as audit_shared_slot
+        check_source(archive)
+        command.insert(1, "-Dpvf.smoke.sharedSlot=true")
+    if resource_design:
+        sys.path.insert(0, str(ROOT / "validation"))
+        if resource_suite is None:
+            from resource_design_audit import audit, write_cases
+        else:
+            write_cases, audit = resource_suite
+        case_file = root / "resource-design-cases.tsv"
+        version = write_cases(archive, case_file)
+        command[1:1] = ["-Dpvf.smoke.resourceDesign=true", f"-Dpvf.smoke.resourceDesignCases={case_file}"]
+        if version >= 8:
+            command.insert(1, "-Dpvf.smoke.resourceDesignUndo=true")
     log = root / f"{mode}.log"
     with log.open("w", encoding="utf-8") as output:
-        result = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, timeout=300 if progress_only or binary_ani or map_files or dungeon_86 or entities_86 or dungeon_100 or visual_dungeon or visual_map or visual_scene or dungeon_usability or export_save or game_preview else 120)
+        result = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, timeout=300 if progress_only or binary_ani or map_files or dungeon_86 or entities_86 or dungeon_100 or visual_dungeon or visual_map or visual_scene or dungeon_usability or export_save or game_preview or resource_design else 120)
     if result.returncode:
         print(log.read_text(encoding="utf-8", errors="replace")[-10000:])
         raise RuntimeError(f"Product {mode} failed ({result.returncode}); logs: {root}")
+    if resource_design:
+        if "PVF_STUDIO_RESOURCE_DESIGN_SMOKE_OK" not in log.read_text(encoding="utf-8", errors="replace").splitlines():
+            raise RuntimeError(f"The product did not complete its resource editor smoke: {log}")
+        audit(archive, root / "smoke-results")
+    if shared_slot:
+        if "PVF_STUDIO_SHARED_SLOT_SMOKE_OK" not in log.read_text(encoding="utf-8", errors="replace").splitlines():
+            raise RuntimeError(f"The product did not complete its shared-slot smoke: {log}")
+        audit_shared_slot(archive, root / "smoke-results")
     print(f"Product {mode}: PASS; logs={root}")
 
 
@@ -78,7 +103,15 @@ def main():
     parser.add_argument("--dungeon-usability",action="store_true",help="Verify mixed-newline Lorien editing, automatic choices and one preview layout")
     parser.add_argument("--export-save", action="store_true", help="Verify actual export chooser, metadata-only source changes and backups")
     parser.add_argument("--game-preview",action="store_true",help="Verify real player equipment, preview/code/split and live skill/item UI")
+    parser.add_argument("--resource-design", action="store_true",
+                        help="With a synthetic panel fixture, edit using the desktop panels, export and independently verify every entry")
+    parser.add_argument("--shared-slot",action="store_true",
+                        help="Exercise a stale B0 index across a shared string-slot edit using the UUID v9 fixture")
     args = parser.parse_args()
+    if args.shared_slot and (not args.archive or args.npk or any(v is True for k,v in vars(args).items() if k != "shared_slot")):
+        parser.error("--shared-slot requires its own synthetic UUID --archive")
+    if args.resource_design and (not args.archive or args.npk or any(value is True for key, value in vars(args).items() if key != "resource_design")):
+        parser.error("--resource-design requires its own synthetic --archive and cannot combine with other smoke modes")
     if args.game_preview and (not args.archive or not args.npk):
         parser.error("--game-preview requires --archive/--npk")
     if args.visual_map and (not args.archive or not args.npk):
@@ -104,7 +137,7 @@ def main():
     root.mkdir(parents=True)
     run(product / "app", root, "check", None)
     if args.archive:
-        run(product / "app", root, "smoke", args.archive.resolve(), args.npk.resolve() if args.npk else None, args.progress_only, args.binary_ani, args.map_files, args.dungeon_86, args.entities_86, args.dungeon_100, args.visual_dungeon, args.visual_map, args.visual_scene, args.dungeon_usability, args.export_save,args.game_preview)
+        run(product / "app", root, "smoke", args.archive.resolve(), args.npk.resolve() if args.npk else None, args.progress_only, args.binary_ani, args.map_files, args.dungeon_86, args.entities_86, args.dungeon_100, args.visual_dungeon, args.visual_map, args.visual_scene, args.dungeon_usability, args.export_save,args.game_preview,args.resource_design,shared_slot=args.shared_slot)
 
 
 if __name__ == "__main__":

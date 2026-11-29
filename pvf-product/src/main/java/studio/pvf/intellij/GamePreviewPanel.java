@@ -127,7 +127,28 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         select(job,selectedJob);level.setVisible(false);levelLabel.setVisible(false);timer.setRepeats(true);
     }
     private static JScrollPane scroll(JComponent pane){var result=new JScrollPane(pane);result.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);result.setBorder(null);return result;}
-    private void responsive(){int orientation=getWidth()<610?JSplitPane.VERTICAL_SPLIT:JSplitPane.HORIZONTAL_SPLIT;if(split.getOrientation()!=orientation){split.setOrientation(orientation);split.setResizeWeight(.7);dividerPlaced=false;}if(!dividerPlaced&&getWidth()>0&&getHeight()>0){dividerPlaced=true;SwingUtilities.invokeLater(()->{if(!closed)split.setDividerLocation(.7);});}revalidate();}
+    private void responsive() {
+        int orientation = getWidth() < 610 ? JSplitPane.VERTICAL_SPLIT : JSplitPane.HORIZONTAL_SPLIT;
+        if (split.getOrientation() != orientation) {
+            split.setOrientation(orientation);
+            dividerPlaced = false;
+        }
+        if (!dividerPlaced && getWidth() > 0 && getHeight() > 0) {
+            dividerPlaced = true;
+            SwingUtilities.invokeLater(() -> {
+                if (closed) return;
+                double portion = .7;
+                if (resourceEditor != null) {
+                    int width = Math.max(1, split.getWidth() - split.getDividerSize());
+                    portion = split.getOrientation() == JSplitPane.VERTICAL_SPLIT ? .48 :
+                            Math.clamp(1 - 380.0 / width, .45, .7);
+                }
+                split.setResizeWeight(portion);
+                split.setDividerLocation(portion);
+            });
+        }
+        revalidate();
+    }
     void mount(Path directory) {
         ++generation;pause();settings=directory.resolve("game-preview.properties");outfits.clear();rememberedEffects.clear();levels.clear();
         Path config=settings;long ticket=++settingsGeneration,revision=choiceRevision;
@@ -263,6 +284,24 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         timer.start();
         requestFrame();
     }
+    private ResourceDesignPanel<?> resourceEditor;
+
+    void setResourceEditor(ResourceDesignPanel<?> value) {
+        if (value == resourceEditor) return;
+        boolean layoutChanged = (resourceEditor == null) != (value == null);
+        boolean selectEditor = resourceEditor == null || inspector.getSelectedComponent() == resourceEditor;
+        if (resourceEditor != null) inspector.remove(resourceEditor);
+        resourceEditor = value;
+        if (value != null) {
+            inspector.addTab(value.designTitle(), value);
+            if (selectEditor) inspector.setSelectedComponent(value);
+        }
+        if (layoutChanged) {
+            dividerPlaced = false;
+            responsive();
+        }
+    }
+
     void deactivate(){
         if(model!=null&&model.usingSequence())autoPlayPending=true;
         ++generation;

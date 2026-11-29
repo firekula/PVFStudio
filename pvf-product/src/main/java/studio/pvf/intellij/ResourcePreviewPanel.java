@@ -64,6 +64,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
     private long minimapGeneration;
     private boolean resourcesLoading;
     private Source source;
+    private int editorFrame;
     private DungeonEditorPanel.Preview editorDungeon;
     private DungeonEditorPanel editorDungeonPanel;
     private Consumer<DungeonPanel.Selection> editorResolved;
@@ -252,13 +253,14 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         if(editorMap!=null)editorMap.captureView(canvas);
         if(editorDungeonPanel!=null)editorDungeonPanel.captureView(canvas);
         editorDungeon=null; editorDungeonPanel=null; editorResolved=null; editorMap=null; canvas.interaction=null; references.setVisible(true);
+        if (source == null || value == null || !source.path().equals(value.path())) editorFrame = 0;
         source = value; invalidatePreview();
         dungeonPanel.setVisible(false); dungeonSelection = null;
         Object selected = references.getSelectedItem(); String selectedName = selected == null ? "" : selected.toString();
         changing = true; references.removeAllItems(); changing = false;
         if (source == null) { frameLabel.setText("尚未选择配置"); details.setText("打开 .ani 或包含图片、动画引用的配置后预览。"); return; }
         Source snapshot = source;
-        if (snapshot.path().toLowerCase(Locale.ROOT).endsWith(".ani")) {
+        if (isAnimationEditor(snapshot.path())) {
             changing = true; references.addItem("当前动画 · " + snapshot.path()); changing = false;
             loadSelection();
         } else submit("解析资源引用", () -> ResourceScript.references(snapshot.text()), found -> {
@@ -356,9 +358,24 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
                 frameLabel.setText("空动画 · FRAME MAX 0"); details.setText(animationPath + "\n此配置没有动画帧。");
                 updateControls(); return;
             }
-            changing = true; timeline.setMaximum(animation.frames().size() - 1); timeline.setValue(0); changing = false;
-            updateControls(); showFrame(0);
+            int initial = isAnimationEditor(snapshot.path()) ? Math.min(editorFrame, animation.frames().size()-1) : 0;
+            changing = true; timeline.setMaximum(animation.frames().size() - 1); timeline.setValue(initial); changing = false;
+            updateControls(); showFrame(initial);
         });
+    }
+
+    void selectEditorFrame(String path, int index) {
+        if (source == null || !source.path().equals(path) || index < 0) return;
+        editorFrame = index;
+        if (animation != null && index < animation.frames().size()) {
+            pause();
+            showFrame(index);
+        }
+    }
+
+    private static boolean isAnimationEditor(String path) {
+        String name = path.toLowerCase(Locale.ROOT);
+        return name.endsWith(".ani") || name.endsWith(".ani_new") || studio.pvf.workspace.BinaryAniCodec.isVariant(name);
     }
 
     private void showFrame(int index) {
@@ -524,7 +541,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
     }
     private double speedFactor() { return new double[]{.25, .5, 1, 2, 4}[speed.getSelectedIndex()]; }
     private static boolean isScene(String path) {
-        String lower = path.toLowerCase(Locale.ROOT); return lower.endsWith(".map") || lower.endsWith(".til") || lower.endsWith(".ptl");
+        String lower = path.toLowerCase(Locale.ROOT); return lower.endsWith(".map") || lower.endsWith(".til") || studio.pvf.preview.ParticleScript.isResourcePath(lower);
     }
     void captureEditorView(){if(editorDungeonPanel!=null)editorDungeonPanel.captureView(canvas);if(editorMap!=null)editorMap.captureView(canvas);}
     void onViewChanged(Runnable listener){canvas.viewChanged=listener;}

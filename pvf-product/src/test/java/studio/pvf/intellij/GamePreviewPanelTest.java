@@ -10,6 +10,27 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class GamePreviewPanelTest {
     @org.junit.jupiter.api.io.TempDir Path temporary;
+    @Test void equipmentEditorHasRoomForThreeColumnsAtOrdinaryWindowWidth() throws Exception {
+        var holder = new GamePreviewPanel[1];
+        SwingUtilities.invokeAndWait(() -> {
+            var panel = new GamePreviewPanel(() -> null, () -> {});
+            holder[0] = panel;
+            panel.setSize(790, 610);
+            panel.setResourceEditor(new EquipmentDesignPanel("equipment/test.equ", (version, edit) -> {}, false));
+            panel.doLayout();
+        });
+        SwingUtilities.invokeAndWait(() -> {});
+        SwingUtilities.invokeAndWait(() -> {
+            var panel = holder[0];
+            try {
+                var split = (JSplitPane) ((BorderLayout) panel.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+                split.doLayout();
+                assertTrue(split.getRightComponent().getWidth() >= 355, "Field and value columns need a usable initial width");
+            } finally {
+                panel.close();
+            }
+        });
+    }
     @Test void pausedSeekStepAndFacingKeepTheLatestRequestDuringBackgroundRendering() throws Exception {
         var data=Map.of("character/gunner/gunner.chr","[waiting motion] `body.ani`","character/gunner/body.ani","[FRAME000] [IMAGE] `a.img` 0 [DELAY] 100 [FRAME001] [IMAGE] `b.img` 0 [DELAY] 100");
         var sprite=new studio.pvf.preview.ScenePreview.SpriteLookup(){public studio.pvf.preview.NpkResources.Info info(String p,int i){return new studio.pvf.preview.NpkResources.Info(1,1,0,0,1,1);}public studio.pvf.preview.NpkResources.Sprite sprite(String p,int i){var image=new java.awt.image.BufferedImage(1,1,2);image.setRGB(0,0,-1);return new studio.pvf.preview.NpkResources.Sprite(image,0,0,1,1,Path.of("fixture.npk"),p,i,i);}};

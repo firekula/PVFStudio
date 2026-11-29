@@ -41,11 +41,45 @@ public final class BinaryScriptCodec {
             }
         }
 
-        synchronized String get(int index) throws IOException {
+        public int size() { return offsets.length-1; }
+        public int length(int i) { return offsets[i+1]-offsets[i]; }
+        public boolean sameSlot(int i,StringTable other) {
+            return i>=0 && i<size() && i<other.size()
+                    && Arrays.mismatch(bytes,4+offsets[i],4+offsets[i+1],other.bytes,4+other.offsets[i],4+other.offsets[i+1])==-1;
+        }
+        public String read(int index) throws IOException {
+            if(index<0||index>=size())throw new IOException("Invalid PVF string index: "+index);
+            return TextCodec.decode(Arrays.copyOfRange(bytes,4+offsets[index],4+offsets[index+1]),charset);
+        }
+        /** Keeps every original slot number and copies all unexplained bytes, including padding and trailer. */
+        public byte[] replace(Map<Integer,String> changes) throws IOException {
+            if(changes.isEmpty())return bytes.clone();
+            var values=new HashMap<Integer,byte[]>();
+            long length=bytes.length;
+            for(var change:changes.entrySet()) {
+                int i=change.getKey();
+                if(i<0||i>=size())throw new IOException("Invalid PVF string index: "+i);
+                byte[] encoded=TextCodec.encode(change.getValue(),charset);
+                values.put(i,encoded);
+                length+=encoded.length-length(i);
+            }
+            if(length>Integer.MAX_VALUE)throw new IOException("String table exceeds supported size");
+            var result=ByteBuffer.allocate((int)length).order(ByteOrder.LITTLE_ENDIAN);
+            result.put(bytes,0,4+offsets[0]);
+            for(int i=0;i<size();i++) {
+                byte[] value=values.get(i);
+                if(value==null)result.put(bytes,4+offsets[i],length(i));else result.put(value);
+                result.putInt(8+i*4,result.position()-4);
+            }
+            int tail=4+offsets[size()];
+            result.put(bytes,tail,bytes.length-tail);
+            return result.array();
+        }
+        public synchronized String get(int index) throws IOException {
             if (index < 0 || index >= offsets.length - 1) throw new IOException("Invalid PVF string index: " + index);
             String found = decoded.get(index);
             if (found == null) {
-                found = TextCodec.decode(Arrays.copyOfRange(bytes, 4 + offsets[index], 4 + offsets[index + 1]), charset);
+                found = read(index);
                 decoded.put(index, found);
             }
             return found;
@@ -120,6 +154,30 @@ public final class BinaryScriptCodec {
     }
 
     public record Compiled(byte[] script, byte[] stringTable) {}
+    /** Compare a previously saved editor projection with today's script and referenced slots.
+     * Ignores formatting and equivalent numeric spellings. Never interns or appends strings. */
+    static boolean sameProjection(String expected,byte[] script,StringTable strings)throws IOException {
+        var actual=tokens(script,strings);
+        var saved=lex(expected);
+        if(saved.size()!=actual.size())return false;
+        for(int i=0;i<saved.size();i++) {
+            var token=actual.get(i);
+            String text=saved.get(i);
+            if(text.equals(token.text))continue;
+            try {
+                if(text.startsWith("@")&&text.endsWith(")")){
+                    int paren=text.indexOf('(');
+                    if(paren>1&&Integer.parseInt(text.substring(1,paren))==token.type
+                            &&Integer.parseInt(text.substring(paren+1,text.length()-1))==token.value)continue;
+                }else if(token.type==2&&Integer.parseInt(text)==token.value)continue;
+                else if(token.type==4&&text.endsWith("f")&&Float.floatToRawIntBits(
+                        Float.parseFloat(text.substring(0,text.length()-1)))==token.value)continue;
+                else if(token.type==7&&text.startsWith("`")&&unquote(text).equals(strings.get(token.value)))continue;
+            }catch(NumberFormatException invalid){return false;}
+            return false;
+        }
+        return true;
+    }
     /** True when every older raw string retains its index; encoding is irrelevant to this check. */
     static boolean preservesStringIndices(byte[] older, byte[] newer) {
         try {
@@ -134,11 +192,20 @@ public final class BinaryScriptCodec {
     public static Compiled encode(String text, byte[] original, StringTable strings) throws IOException {
         List<Token> before = tokens(original, strings);
         List<String> lexemes = lex(text);
+        // Numeric table insertions/deletions shift token ordinals but preserve the sequence of
+        // named tags and strings. Keep their exact original indices, including duplicate names.
+        var oldNames = before.stream().filter(t -> isNamed(t.text)).toList();
+        List<Token> named = oldNames.stream().map(t -> t.text).toList()
+                .equals(lexemes.stream().filter(BinaryScriptCodec::isNamed).toList()) ? oldNames : List.of();
+        int nameIndex = 0;
         ByteArrayOutputStream result = new ByteArrayOutputStream(); result.write(0xb0); result.write(0xd0);
         Map<String, Integer> additions = new LinkedHashMap<>();
         for (int i = 0; i < lexemes.size(); i++) {
             String s = lexemes.get(i); int type, value;
-            if (i < before.size() && before.get(i).text.equals(s)) {
+            if (!named.isEmpty() && isNamed(s)) {
+                Token retained = named.get(nameIndex++);
+                type = retained.type; value = retained.value;
+            } else if (i < before.size() && before.get(i).text.equals(s)) {
                 type = before.get(i).type; value = before.get(i).value;
             } else try {
                 if (s.startsWith("@")) {
@@ -167,6 +234,10 @@ public final class BinaryScriptCodec {
         return new Compiled(result.toByteArray(), strings.append(additions));
     }
 
+    private static boolean isNamed(String token) {
+        return token.startsWith("[") || token.startsWith("`");
+    }
+
     static List<String> lex(String text) throws IOException {
         List<String> result = new ArrayList<>();
         for (int i = 0; i < text.length();) {
@@ -190,10 +261,14 @@ public final class BinaryScriptCodec {
         return result;
     }
 
-    static String quote(String s) {
+    /** Format one string token for the editable script projection, preserving all native escapes. */
+    public static String quote(String s) {
         return "`" + s.replace("\\", "\\\\").replace("`", "\\`").replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t").replace("\0", "\\0") + "`";
     }
-    static String unquote(String s) throws IOException {
+    /** Decode a complete backtick-delimited string token from the editable script projection. */
+    public static String unquote(String s) throws IOException {
+        if (s.length() < 2 || s.charAt(0) != '`' || s.charAt(s.length() - 1) != '`')
+            throw new IOException("Invalid projected string literal");
         StringBuilder result = new StringBuilder();
         for (int i = 1; i < s.length() - 1; i++) {
             char c = s.charAt(i);

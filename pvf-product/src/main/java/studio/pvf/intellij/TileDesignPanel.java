@@ -1,0 +1,82 @@
+package studio.pvf.intellij;
+
+import studio.pvf.preview.SceneScript;
+import studio.pvf.sceneedit.ScriptEdit;
+import studio.pvf.sceneedit.SourceDocument;
+import studio.pvf.sceneedit.SourceDocument.Token;
+import javax.swing.*;
+import javax.swing.table.DefaultTableCellRenderer;
+import java.awt.*;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.IntStream;
+
+final class TileDesignPanel extends CatalogFieldsPanel<TileDesignPanel.Tile> {
+    record Field(String title, Token token, String display) {}
+    record Tile(SourceDocument source, List<Token> passes, List<Field> fields, boolean binary) {
+        ScriptEdit paint(int row, int col, int type) throws IOException {
+            if (type < 0 || type > 2) throw new IOException("通行值须为 0、1 或 2");
+            Token cell = passes.get(row * SceneScript.COLUMNS + col);
+            return source.replace("修改地块通行格",cell.range(),String.valueOf(type));
+        }
+        ScriptEdit field(int index,String value) throws IOException {
+            Field f = fields.get(index);
+            var change = source.replace("修改地块 " + f.title(),f.token().range(),NativeField.literal(f.token(),value,binary));
+            SceneScript.tile(change.applyTo(source.text()));
+            return change;
+        }
+    }
+    private final boolean binary;
+    private static final Color[] COLORS = {new Color(110,153,111),new Color(209,148,70),new Color(172,94,90)};
+    TileDesignPanel(Apply apply,boolean binary) {
+        super("tile",apply);
+        this.binary = binary;
+        String[] columns = IntStream.range(0,SceneScript.COLUMNS).mapToObj(i->Integer.toString(i+1)).toArray(String[]::new);
+        var passes = grid("resource-values",columns,() -> model.passes().size()/SceneScript.COLUMNS,
+                (r,c) -> model.passes().get(r*SceneScript.COLUMNS+c).raw(),
+                (r,c) -> input -> model.paint(r,c,NativeField.integer(input)));
+        passes.setCellSelectionEnabled(true);
+        passes.setRowHeight(24);
+        passes.setDefaultRenderer(Object.class,new DefaultTableCellRenderer() {
+            @Override public Component getTableCellRendererComponent(JTable t,Object value,boolean selected,boolean focus,int row,int col) {
+                super.getTableCellRendererComponent(t,value,selected,focus,row,col);
+                setHorizontalAlignment(SwingConstants.CENTER);
+                int type = Integer.parseInt(value.toString());
+                setBackground(selected ? t.getSelectionBackground() : COLORS[type]);
+                setForeground(selected ? t.getSelectionForeground() : Color.BLACK);
+                return this;
+            }
+        });
+        var metadata = grid("tile-image-fields",new String[]{"图片与地块属性","原生值"},()->model.fields().size(),
+                (r,c)-> c==0 ? model.fields().get(r).title() : model.fields().get(r).display(),
+                (r,c)-> c==1 ? v->model.field(r,v) : null);
+        var split = new JSplitPane(JSplitPane.VERTICAL_SPLIT,new JScrollPane(passes),new JScrollPane(metadata));
+        split.setResizeWeight(.7); add(split);
+        add(new JLabel("通行格     0 可通行     1 仅浮空     2 禁行"),BorderLayout.NORTH);
+    }
+    @Override String designTitle() { return "地块与通行"; }
+    @Override Tile parse(String text) throws IOException {
+        var source = SourceDocument.parse(text);
+        if (!source.diagnostics().isEmpty()) throw new IOException(source.diagnostics().getFirst().message());
+        SceneScript.tile(text);
+        var fields = new ArrayList<Field>();
+        var passes = new ArrayList<Token>();
+        for (var s : source.sections()) {
+            List<String> names = switch(s.tag()) {
+                case "image" -> List.of("IMG 路径","图像帧");
+                case "img pos" -> List.of("图像偏移");
+                case "tile type" -> List.of("地块类型");
+                default -> List.of();
+            };
+            if (s.tag().equals("pass type")) passes.addAll(s.values());
+            if (s.values().size() == names.size()) for (int i=0;i<names.size();i++) {
+                Token token = s.values().get(i);
+                fields.add(new Field(names.get(i),token,NativeField.display(token,binary)));
+            }
+        }
+        return new Tile(source,List.copyOf(passes),List.copyOf(fields),binary);
+    }
+    @Override protected void modelChanged() {}
+    @Override protected String statusText() { return "14 列 × " + model.passes().size()/SceneScript.COLUMNS + " 行"; }
+}

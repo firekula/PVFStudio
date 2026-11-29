@@ -18,6 +18,66 @@ import static org.junit.jupiter.api.Assertions.*;
 class WorkspaceTest {
     @TempDir Path temporary;
 
+    @Test void renamedLuaKeepsEncodingInOriginalReadsDraftsAndUndoableBatches() throws Exception {
+        String name="scripts/demo.lua", renamed="docs/demo.txt", source="function f()\r\n return 1\r\nend";
+        byte[] full=source.getBytes(StandardCharsets.UTF_16LE), original=java.util.Arrays.copyOf(full,full.length-1);
+        var fallback=StandardCharsets.US_ASCII;
+        Path archive=fixture(original,name), draft=temporary.resolve("lua-rename");
+        try(var w=PvfWorkspace.open(archive,draft)) {
+            w.rename(name,renamed);
+            assertEquals(name,w.nativeEncodingPath(renamed,original));
+            assertEquals(source,w.readText(renamed,fallback));
+            assertEquals(source,w.readOriginalText(renamed,fallback));
+            String changed=source.replace("1","2");
+            w.stageText(renamed,changed,fallback);
+            byte[] before=w.readBytes(renamed);
+            assertEquals(original.length,before.length);
+            String again=changed.replace("2","3");
+            var change=new PvfWorkspace.TextChange(renamed,again,fallback,before);
+            var batch=w.applyTextBatch(java.util.Map.of(),java.util.List.of(change));
+            assertEquals(again,w.readText(renamed,fallback));assertFalse(w.contains(name));
+            w.restoreBatch(batch,false);assertArrayEquals(before,w.readBytes(renamed));
+            assertEquals(source,w.readOriginalText(renamed,fallback));
+        }
+        try(var reopened=PvfWorkspace.open(archive,draft)) {
+            assertEquals(source.replace("1","2"),reopened.readText(renamed,fallback));
+        }
+    }
+
+    @Test void renamedTerminatedRtfKeepsItsStaticEnvelope() throws Exception {
+        byte[] original="{\\rtf1 original}\0".getBytes(StandardCharsets.US_ASCII);
+        try(var w=PvfWorkspace.open(fixture(original,"help/note.rtf"),temporary.resolve("renamed-rtf"))) {
+            w.rename("help/note.rtf","docs/help.txt");
+            assertEquals("{\\rtf1 original}",w.readText("docs/help.txt",StandardCharsets.US_ASCII));
+            w.stageText("docs/help.txt","{\\rtf1 edited}",StandardCharsets.US_ASCII);
+            assertArrayEquals("{\\rtf1 edited}\0".getBytes(StandardCharsets.US_ASCII),w.readBytes("docs/help.txt"));
+        }
+    }
+
+    @Test void zeroByteIndependentDropUsesItsOwnIndexDialectAndCanReturnToZeroAfterSaving() throws Exception {
+        String path="etc/independentdrop/empty.etc", source="[list]\n7001\t1\n[/list]\n";
+        try(var w=PvfWorkspace.open(fixture(new byte[0],path),temporary.resolve("pool-drafts"))) {
+            var ascii=StandardCharsets.US_ASCII;
+            w.stageText(path,source,ascii);
+            assertArrayEquals(source.getBytes(ascii),w.readBytes(path));
+            w.stageText(path,"",ascii);
+            byte[] emptyScript={(byte)0xb0,(byte)0xd0};
+            byte[] table=ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putInt(0).putInt(4).array();
+            w.createFile("stringtable.bin",table);w.createFile(IndependentDropEncoding.INDEX,emptyScript);
+            w.stageText(path,source,ascii);
+            assertTrue(BinaryScriptCodec.isScript(w.readBytes(path)));
+            assertTrue(w.readText(path,ascii).contains("7001"));
+            byte[] compiled=w.readBytes(path);
+            var change=new PvfWorkspace.TextChange(path,"",ascii,compiled);
+            var batch=w.applyTextBatch(java.util.Map.of(),java.util.List.of(change));
+            assertArrayEquals(new byte[0],w.readBytes(path));
+            w.restoreBatch(batch,false);
+            assertArrayEquals(compiled,w.readBytes(path));
+            w.stageText(path,"",ascii);
+            assertArrayEquals(new byte[0],w.readBytes(path));
+        }
+    }
+
     @Test void structuralDraftsPersistRenameUnsavedContentAddDeleteAndExport() throws Exception {
         Path source = fixture("original".getBytes(StandardCharsets.US_ASCII)); byte[] untouched = Files.readAllBytes(source);
         Path drafts = temporary.resolve("structure-drafts");

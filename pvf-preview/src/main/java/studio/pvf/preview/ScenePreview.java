@@ -45,7 +45,7 @@ public final class ScenePreview {
     }
 
     public static ScenePreview load(String path, String text, TextLookup lookup, SpriteLookup sprites, int... variants) throws IOException {
-        if (path.toLowerCase(Locale.ROOT).endsWith(".ptl")) {
+        if (ParticleScript.isResourcePath(path)) {
             ParticleScript script = ParticleScript.parse(text); var p = script.position();
             double width = Math.max(800, Math.min(4096, script.area().x() + 400));
             double height = Math.max(600, Math.min(4096, script.area().y() * .29 + script.area().z() + 400));

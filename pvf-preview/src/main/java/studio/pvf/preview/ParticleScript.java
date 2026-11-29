@@ -10,6 +10,10 @@ public record ParticleScript(Vec position, List<Axis> axes, double term, String 
                              String rangeType, double horizontalRange, double verticalRange, double random,
                              boolean inOrder, boolean passive, String layer, List<ObjectRef> objects,
                              List<String> warnings) {
+    public static boolean isResourcePath(String path){
+        var lower=path.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".ptl")||lower.endsWith(".ptl(diff)");
+    }
     public record Vec(double x, double y, double z) {
         double at(int i) { return i == 0 ? x : i == 1 ? y : z; }
     }

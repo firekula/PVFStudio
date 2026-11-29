@@ -116,17 +116,31 @@ public final class PvfWorkspace implements AutoCloseable {
     }
 
     public synchronized String readText(String path, Charset charset) throws IOException {
-        byte[] bytes = readBytes(path);
-        if (BinaryAniCodec.isBinary(path, bytes)) return BinaryAniCodec.decode(bytes, charset);
-        return BinaryScriptCodec.isScript(bytes) ? BinaryScriptCodec.decode(bytes, scriptTable(charset, false))
-                : TextCodec.decode(bytes, charset);
+        return decodeText(path,readBytes(path),charset,false);
     }
 
     public synchronized String readOriginalText(String path, Charset charset) throws IOException {
-        byte[] bytes = readOriginalBytes(path);
-        if (BinaryAniCodec.isBinary(path, bytes)) return BinaryAniCodec.decode(bytes, charset);
-        return BinaryScriptCodec.isScript(bytes) ? BinaryScriptCodec.decode(bytes, scriptTable(charset, true))
+        return decodeText(path,readOriginalBytes(path),charset,true);
+    }
+    private String decodeText(String path,byte[] bytes,Charset charset,boolean original) throws IOException {
+        String codecPath=nativeEncodingPath(path,bytes);
+        if (NativeLanguageCodec.matches(codecPath,bytes)) return NativeLanguageCodec.decode(codecPath,bytes,charset);
+        if (NativeAttachmentCodec.matches(codecPath,bytes)) return NativeAttachmentCodec.decode(codecPath,bytes,charset);
+        if (BinaryAniCodec.isBinary(codecPath,bytes)) return BinaryAniCodec.decode(bytes,charset);
+        return BinaryScriptCodec.isScript(bytes) ? BinaryScriptCodec.decode(bytes, scriptTable(charset,original))
                 : TextCodec.decode(bytes, charset);
+    }
+    /** The lookup key stays at its current path. A renamed native payload can still use its original wire codec. */
+    public synchronized String nativeEncodingPath(String path,byte[] bytes) throws IOException {
+        ensureOpen();
+        String current=PvfArchive.normalizePath(path), original=origins.get(current);
+        if(original!=null && !original.isEmpty() && !original.equals(current)
+                && !hasNativeCodec(current,bytes) && hasNativeCodec(original,bytes)) return original;
+        return current;
+    }
+    private static boolean hasNativeCodec(String path,byte[] bytes){
+        return NativeLanguageCodec.matches(path,bytes) || NativeLanguageCodec.isBytecode(path,bytes)
+                || NativeAttachmentCodec.matches(path,bytes) || BinaryAniCodec.isBinary(path,bytes);
     }
     public synchronized byte[] readOriginalBytes(String path) throws IOException {
         String origin = origins.get(canonical(path));
@@ -145,15 +159,57 @@ public final class PvfWorkspace implements AutoCloseable {
 
     public synchronized void stageText(String path, String text, Charset charset) throws IOException {
         byte[] before = readBytes(path);
-        if (BinaryScriptCodec.isScript(before)) {
+        stageText(path,text,charset,before);
+    }
+
+    /** A desktop editor may retain an older projection while another tab changes shared slots. */
+    public synchronized void stageEditorText(String path,String text,Charset charset,String expectedProjection)throws IOException {
+        byte[] before=readBytes(path);
+        if(BinaryScriptCodec.isScript(before))checkScriptProjection(path,expectedProjection,before,charset);
+        stageText(path,text,charset,before);
+    }
+    /** Validate the existing B0 source tabs consumed by a multi-file workspace command. */
+    public synchronized void requireScriptProjection(String path,String expected,Charset charset)throws IOException {
+        byte[] before=readBytes(path);
+        if(!BinaryScriptCodec.isScript(before))throw new IOException(path+"：脚本格式已变化，请重新打开此条目。");
+        checkScriptProjection(path,expected,before,charset);
+    }
+
+    private void checkScriptProjection(String path,String expected,byte[] bytes,Charset charset)throws IOException {
+        String message=path+"：共享字符串或脚本已变化。请保留当前编辑，再重新打开此条目。";
+        boolean same;
+        try {same=BinaryScriptCodec.sameProjection(expected,bytes,scriptTable(charset,false));}
+        catch(IOException unreadable){throw new IOException(message,unreadable);}
+        if(!same)throw new IOException(message);
+    }
+    private void stageText(String path,String text,Charset charset,byte[] before)throws IOException {
+        if (restoreZeroPool(path,before,text)) { stageBytes(path,new byte[0]); return; }
+        before=poolCompilationBase(path,before,text);
+        String codecPath=nativeEncodingPath(path,before);
+        if (NativeLanguageCodec.matches(codecPath,before)) stageBytes(path,NativeLanguageCodec.encode(codecPath,text,before,charset));
+        else if (NativeAttachmentCodec.matches(codecPath,before)) stageBytes(path,NativeAttachmentCodec.encode(codecPath,text,before,charset));
+        else if (BinaryScriptCodec.isScript(before)) {
             BinaryScriptCodec.Compiled compiled = BinaryScriptCodec.encode(text, before, scriptTable(charset, false));
             stageBatch(Map.of(path, compiled.script(), "stringtable.bin", compiled.stringTable()));
-        } else if (BinaryAniCodec.isBinary(path, before)) stageBytes(path, BinaryAniCodec.encode(text, before, charset));
+        } else if (BinaryAniCodec.isBinary(codecPath,before)) stageBytes(path,BinaryAniCodec.encode(text,before,charset));
         else stageBytes(path, TextCodec.encode(text, charset));
     }
 
     public synchronized void stageBytes(String path, byte[] content) throws IOException {
         stageBatch(Map.of(path, content));
+    }
+
+    private byte[] poolCompilationBase(String path,byte[] before,String text) throws IOException {
+        if (before.length!=0 || text.isBlank() || !IndependentDropEncoding.isPool(path)
+                || !origins.containsKey("stringtable.bin") || !origins.containsKey(IndependentDropEncoding.INDEX)) return before;
+        return BinaryScriptCodec.isScript(readBytes(IndependentDropEncoding.INDEX))
+                ? new byte[]{(byte)0xb0,(byte)0xd0}:before;
+    }
+
+    private boolean restoreZeroPool(String path,byte[] before,String text) throws IOException {
+        if(!text.isEmpty() || !BinaryScriptCodec.isScript(before) || !IndependentDropEncoding.isPool(path)) return false;
+        String origin=origins.get(PvfArchive.normalizePath(path));
+        return origin!=null && (origin.isEmpty() || archive.entry(origin).length()==0);
     }
 
     public record TextChange(String path, String text, Charset charset, byte[] expectedBytes) {
@@ -202,12 +258,20 @@ public final class PvfWorkspace implements AutoCloseable {
                 if (change.expectedBytes == null || !Arrays.equals(before,change.expectedBytes)) throw new IOException("文件快照已变化："+path);
             }
             byte[] output;
-            if (BinaryScriptCodec.isScript(before)) {
+            boolean clearPool=restoreZeroPool(path,before,change.text);
+            before=poolCompilationBase(path,before,change.text);
+            String codecPath=nativeEncodingPath(path,before);
+            if (clearPool) output=new byte[0];
+            else if (NativeLanguageCodec.matches(codecPath,before))
+                output = NativeLanguageCodec.encode(codecPath,change.text,before,change.charset);
+            else if (NativeAttachmentCodec.matches(codecPath,before))
+                output = NativeAttachmentCodec.encode(codecPath,change.text,before,change.charset);
+            else if (BinaryScriptCodec.isScript(before)) {
                 if (table == null) throw new IOException("二进制脚本缺少 stringtable.bin");
                 var compiled = BinaryScriptCodec.encode(change.text,before,new BinaryScriptCodec.StringTable(table,change.charset));
                 output = compiled.script();
                 if (!Arrays.equals(table,compiled.stringTable())) { table = compiled.stringTable(); prepared.put("stringtable.bin",table); }
-            } else if (BinaryAniCodec.isBinary(path,before)) output = BinaryAniCodec.encode(change.text,before,change.charset);
+            } else if (BinaryAniCodec.isBinary(codecPath,before)) output = BinaryAniCodec.encode(change.text,before,change.charset);
             else output = TextCodec.encode(change.text,change.charset);
             prepared.put(path,output);
         }
