@@ -9,6 +9,16 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.*;
 
 class IndexDesignPanelTest {
+    @Test void preservesTranslationRowsWithNativeSpacesAndCanSeedEmptyDictionaries() throws Exception {
+        String original="condition message_21791>说明\n原文残行\nname>名称\n";
+        var d=IndexDocument.parse("strings",original,false);
+        assertEquals(3,d.rows().size());assertEquals("原文行",d.rows().get(1).key());
+        assertEquals(original.replace("说明","新说明"),d.edit(0,1,"新说明").applyTo(original));
+        String empty="//原文件中的说明\r\n";
+        var first=IndexDocument.parse("strings",empty,false).firstMapping("name_1","名称").applyTo(empty);
+        assertEquals(empty+"name_1>名称\r\n",first);
+    }
+
     @Test void editsOneDuplicateInPlacePreservingEscapesWhitespaceCommentsAndLineEndings() throws Exception {
         String text = "\uFEFF// note\r\n001  \t" + BT + "sub\\a.equ" + BT + "   // first\n1 " + BT + "sub/b.equ" + BT + "\r";
         var doc = IndexDocument.parse("index", text, false);

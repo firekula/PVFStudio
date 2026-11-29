@@ -5,6 +5,16 @@ import java.io.IOException;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ItemSkillDesignTest {
+    @Test void preservesActorOrphanEndsAndNamesNestedSkillLevelsByMode() throws Exception {
+        String mob="[level] 5 10\n[/etc attack infp]\n[name] <1::boss>";
+        var actor=ActorDesignPanel.parseActor("monster/test.mob",mob,false).withNativeFields();
+        assertTrue(actor.cells().stream().anyMatch(c->c.value().equals("10")));
+        var text="[dungeon]\n[level info] 2 120 80 240 100\n[/level info]\n[/dungeon]\n[pvp]\n[level info] 1 20\n[/level info]\n[/pvp]";
+        var skill=SkillDesignPanel.parseSkill(text,false);
+        assertTrue(skill.cells().stream().anyMatch(c->c.group().startsWith("地下城")&&c.label().equals("等级 2 · 参数 2")&&c.value().equals("100")));
+        assertTrue(skill.cells().stream().anyMatch(c->c.group().startsWith("决斗场")&&c.value().equals("20")));
+    }
+
     @Test void patchesRecipeMaterialAmountsWithNativeCountPrefixesAndSkillTailIntact() throws Exception {
         String text="[stackable type] `[recipe]` 1\n[int data]\n2 3042 12 0 1000 // fee\n1 12474 1 1 15 2 3\n[/int data]\n[string data] `[weaving]` [/string data]";
         var doc=ItemDesignPanel.parseItem(text,false);

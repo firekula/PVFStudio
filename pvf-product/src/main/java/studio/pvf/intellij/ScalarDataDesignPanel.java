@@ -39,12 +39,14 @@ final class ScalarDataDesignPanel extends ResourceDesignPanel<ScalarDataDesignPa
             if (sections.isEmpty() || source.tokens().getFirst().kind()!=SourceDocument.Kind.TAG)
                 throw new IOException("缺少常量类型段");
             var records=new ArrayList<Row>();
-            for (int i=0; i<sections.size(); i+=2) {
+            for (int i=0; i<sections.size(); i++) {
                 var group=sections.get(i);
                 String type=group.tag();
-                if (!TYPES.contains(type) || i+1>=sections.size() || !sections.get(i+1).tag().equals("/"+type)
-                        || !sections.get(i+1).values().isEmpty())
-                    throw new IOException("区段缺少匹配边界或暂未识别：" + type);
+                if(type.startsWith("/") && TYPES.contains(type.substring(1)) && group.values().isEmpty())continue;
+                if (!TYPES.contains(type) || i+1>=sections.size()) throw new IOException("区段缺少匹配边界或暂未识别：" + type);
+                String next=sections.get(i+1).tag();
+                if(!TYPES.contains(next) && !(next.startsWith("/") && TYPES.contains(next.substring(1))))
+                    throw new IOException("无法核对常量类型边界：" + next);
                 var tokens=group.values();
                 if (tokens.size()%2!=0) throw new IOException("常量缺少键或值：" + type);
                 for(int j=0; j<tokens.size(); j+=2) {

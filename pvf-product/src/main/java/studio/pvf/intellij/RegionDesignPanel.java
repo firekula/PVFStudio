@@ -58,12 +58,19 @@ final class RegionDesignPanel extends CatalogFieldsPanel<RegionDesignPanel.Regio
     private final String kind;
     private final boolean binary;
     private String sourcePath="";
+    private java.util.function.Consumer<String> townSelection=p -> {};
+    void onTownSelection(java.util.function.Consumer<String> listener){townSelection=listener;}
     private JSplitPane spatialView;
     private final JTable table;
     final WdmReferenceCells wdmCells;
     private final JComboBox<String> plane = new JComboBox<>();
     private record Hit(Shape shape,Rectangle bounds,double scale) {}
     private final List<Hit> hits=new ArrayList<>();
+    private final java.util.Map<String,java.awt.image.BufferedImage> roomImages=new java.util.HashMap<>();
+    private final java.util.Map<String,String> roomPaths=new java.util.HashMap<>();
+    void resetRoomImages(){roomImages.clear();canvas.repaint();}
+    void installRoomImage(String path,java.awt.image.BufferedImage image){roomImages.put(path,image);canvas.repaint();}
+    int roomImageCount(){return roomImages.size();}
     private final JComponent canvas = new JPanel() {
         @Override protected void paintComponent(Graphics g) {
             super.paintComponent(g);
@@ -90,6 +97,15 @@ final class RegionDesignPanel extends CatalogFieldsPanel<RegionDesignPanel.Regio
                 if (xy.size()==4) {
                     int right=20+(int)Math.round((coordinate(xy.get(2))-minX)*scale);
                     int bottom=20+(int)Math.round((coordinate(xy.get(3))-minY)*scale);
+                    var room=roomImages.get(roomPaths.get(s.caption()));
+                    if(room!=null){
+                        Color border=g.getColor();
+                        g.drawImage(room,x,y,Math.max(1,right-x),Math.max(1,bottom-y),null);
+                        g.setColor(new Color(0,0,0,160));
+                        int labelWidth=Math.min(Math.max(0,right-x),g.getFontMetrics().stringWidth(s.caption())+7);
+                        g.fillRect(x,y,labelWidth,Math.min(15,Math.max(0,bottom-y)));
+                        g.setColor(border);
+                    }
                     g.drawRect(x,y,Math.max(1,right-x),Math.max(1,bottom-y));
                     bounds.add(right+3,bottom+3);
                 } else g.fillOval(x-3,y-3,7,7);
@@ -115,6 +131,8 @@ final class RegionDesignPanel extends CatalogFieldsPanel<RegionDesignPanel.Regio
             int r=table.getSelectedRow();
             if(r>=0 && r<model.fields().size()) {
                 Field selected=model.fields().get(r);
+                if(kind.equals("town"))model.fields().stream().filter(f->f.group().equals(selected.group()) && f.label().equals("地图路径")).findFirst()
+                        .ifPresent(f->townSelection.accept(f.token().value()));
                 model.shapes().stream().filter(shape->shape.coordinates().contains(selected)).findFirst()
                         .ifPresent(shape->plane.setSelectedItem(shape.plane()));
             }
@@ -165,6 +183,13 @@ final class RegionDesignPanel extends CatalogFieldsPanel<RegionDesignPanel.Regio
             boolean show=!model.shapes().isEmpty();plane.setVisible(show);
             if(show && spatialView.getTopComponent()==null){spatialView.setTopComponent(canvas);spatialView.setDividerLocation(.4);}
             else if(!show && spatialView.getTopComponent()!=null)spatialView.setTopComponent(null);
+        }
+        roomPaths.clear();
+        if(kind.equals("town") && model!=null){
+            for(var field:model.fields())if(field.label().equals("地图路径")){
+                String path=field.token().value().replace('\\','/').toLowerCase(Locale.ROOT);
+                roomPaths.put(field.group(),path.startsWith("map/")?path:"map/"+path);
+            }
         }
         Object last=plane.getSelectedItem();
         plane.removeAllItems();

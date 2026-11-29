@@ -55,6 +55,30 @@ public final class PvfStudioSmokeStarter implements ApplicationStarter {
     private static void run(Path archivePath, Path output) {
         try {
             Files.createDirectory(output);
+            if (Boolean.getBoolean("pvf.smoke.emptyScripts")) {
+                EmptyScriptSmoke.run(archivePath,output);
+                System.out.println("PVF_STUDIO_EMPTY_SCRIPTS_OK");
+                ApplicationManager.getApplication().invokeLater(() -> ((ApplicationEx)ApplicationManager.getApplication()).exit(ApplicationEx.EXIT_CONFIRMED));
+                return;
+            }
+            if (Boolean.getBoolean("pvf.smoke.composedScenes")) {
+                ComposedSceneSmoke.run(archivePath,output);
+                System.out.println("PVF_STUDIO_COMPOSED_SCENES_OK");
+                ApplicationManager.getApplication().invokeLater(() -> ((ApplicationEx)ApplicationManager.getApplication()).exit(ApplicationEx.EXIT_CONFIRMED));
+                return;
+            }
+            if (Boolean.getBoolean("pvf.smoke.roomReferences")) {
+                RoomReferenceSmoke.run(archivePath,output);
+                System.out.println("PVF_STUDIO_ROOM_REFERENCES_OK");
+                ApplicationManager.getApplication().invokeLater(() -> ((ApplicationEx)ApplicationManager.getApplication()).exit(ApplicationEx.EXIT_CONFIRMED));
+                return;
+            }
+            if (Boolean.getBoolean("pvf.smoke.commerce")) {
+                CommerceSmoke.run(archivePath,output);
+                System.out.println("PVF_STUDIO_COMMERCE_OK");
+                ApplicationManager.getApplication().invokeLater(() -> ((ApplicationEx)ApplicationManager.getApplication()).exit(ApplicationEx.EXIT_CONFIRMED));
+                return;
+            }
             if (Boolean.getBoolean("pvf.smoke.wdmChoices")) {
                 WdmReferenceSmoke.run(archivePath,output);
                 System.out.println("PVF_STUDIO_WDM_CHOICES_OK");

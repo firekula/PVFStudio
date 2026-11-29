@@ -20,6 +20,28 @@ final class GamePreviewWorkbenchSmoke {
         try{
             await(()->button(frame,"打开最近的文件").isEnabled());edt(()->{frame.openArchive(archive);return null;});await(()->ready(frame));
             var workspace=(PvfWorkspace)field(frame,"workspace");var preview=(ResourcePreviewPanel)field(frame,"preview");var game=(GamePreviewPanel)field(frame,"gamePreview");
+            if(Boolean.getBoolean("pvf.smoke.skillAniNavigation")) {
+                String skill="skill/fighter/aimvitalpoint.skl";
+                edt(()->{preview.scan(Path.of(System.getProperty("pvf.preview.npk")));frame.openEntry(skill);return null;});
+                await(()->current(game)!=null && !current(game).animationSources().isEmpty() && rendered(game)!=null);
+                var paths=edt(()->named(game,"game-animation-sources",JComboBox.class));
+                String source=edt(()->{
+                    for(int i=0;i<paths.getItemCount();i++)if(paths.getItemAt(i).toString().endsWith("/aimvitalpoint2.ani")){
+                        paths.setSelectedIndex(i);return paths.getSelectedItem().toString();
+                    }
+                    throw new AssertionError("Missing aimvitalpoint2.ani: "+current(game).animationSources());
+                });
+                var time=edt(()->named(game,"game-timeline",JSlider.class));
+                edt(()->{time.setValue(Math.max(1,time.getMaximum()/3));return null;});
+                await(()->renderedTime(game)>0 && !rendered(game).draws().isEmpty());
+                edt(()->{screenshot(frame,output.resolve("skill-preview.png"));
+                    named(game,"game-edit-animation",JButton.class).doClick();return null;});
+                var tabs=edt(()->components(frame,EditorTabs.class).getFirst());
+                await(()->ready(frame)&&tabs.getToolTipTextAt(tabs.getSelectedIndex()).startsWith(source+" [")
+                        && components(frame,AnimationDesignPanel.class).stream().anyMatch(JComponent::isShowing));
+                edt(()->{screenshot(frame,output.resolve("opened-ani.png"));return null;});
+                Files.writeString(output.resolve("skill-ani.txt"),skill+"\n"+source+"\n");return;
+            }
             String avatar="equipment/character/gunner/avatar/coat/auniform_wtsummer.equ",weapon="equipment/character/gunner/weapon/hcannon/n_cann_suneater.equ",title="equipment/character/common/title/joytron_handlingfeeling.equ";
             edt(()->{preview.scan(Path.of(System.getProperty("pvf.preview.npk")));return null;});
             await(()->preview.resources()!=null);

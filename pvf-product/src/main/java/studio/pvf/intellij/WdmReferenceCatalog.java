@@ -52,7 +52,7 @@ final class WdmReferenceCatalog {
         return new WdmReferenceCatalog(reader.options(dungeon,"dungeon/",".dgn"),reader.options(quest,directory,".qst"),inactive);
     }
 
-    private static final class Reader {
+    static final class Reader {
         static final Charset CP950=Charset.forName("MS950");
         static final Pattern LOCALIZED=Pattern.compile("<(\\d+)::([^>]+)>");
         static final Pattern COMMENTED_QUEST=Pattern.compile("(?im)^\\h*//+\\h*(\\d+)\\h+`([^`\\r\\n]+\\.qst)`\\h*(?://[^\\r\\n]*)?$");

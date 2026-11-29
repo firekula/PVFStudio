@@ -51,7 +51,9 @@ class EquipmentDesignPanelTest {
                 var p = new EquipmentDesignPanel("equipment/sword.equ",(stamp,edit)->saved.set(edit.applyTo(text)),false);
                 p.install(p.parse(text), 2, true, "");
                 JTable grid = p.values();
-                assertTrue(grid.editCellAt(0,2)); var editor = (JTextField)grid.getEditorComponent();
+                assertTrue(grid.editCellAt(0,2));
+                var options=(JComboBox<?>)grid.getEditorComponent();assertTrue(options.isEditable());
+                var editor=(JTextField)options.getEditor().getEditorComponent();
                 editor.setText("-2"); assertFalse(p.finishEditing()); assertNull(saved.get());
                 editor.setText("19"); assertTrue(p.finishEditing()); assertEquals(text.replace("15","19"),saved.get());
             } catch (Exception e) { throw new AssertionError(e); }

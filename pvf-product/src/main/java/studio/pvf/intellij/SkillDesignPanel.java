@@ -25,7 +25,32 @@ final class SkillDesignPanel extends PropertySheetPanel {
     }
     @Override ScriptPropertyDocument parse(String text) throws IOException {return parseSkill(text,binary).withNativeFields();}
     static ScriptPropertyDocument parseSkill(String text,boolean binary) throws IOException {
-        return ScriptPropertyDocument.parse(text,binary,(sections,b)->new Format("skill",s->readSkill(s,b)));
+        var model=ScriptPropertyDocument.parse(text,binary,(sections,b)->new Format("skill",s->readSkill(s,b)),true);
+        var cells=new ArrayList<>(model.cells());
+        var covered=new java.util.HashSet<studio.pvf.sceneedit.SourceDocument.Range>();
+        for(var c:cells)covered.add(c.token().range());
+        String mode="";
+        for(var section:model.source().sections()) {
+            String tag=section.tag();
+            if(tag.equals("dungeon")||tag.equals("pvp"))mode=tag.equals("dungeon")?"地下城":"决斗场";
+            if(tag.equals("/dungeon")||tag.equals("/pvp"))mode="";
+            if(mode.isEmpty())continue;
+            var scoped=readSkill(section,binary);
+            if(tag.equals("level info") && !section.values().isEmpty()) {
+                var data=section.values();
+                int width;
+                try { width=Integer.parseInt(data.getFirst().raw()); } catch(NumberFormatException invalid){continue;}
+                if(width<=0 || (data.size()-1)%width!=0)continue;
+                for(int i=0;i<data.size();i++) {
+                    var t=data.get(i);
+                    if(!covered.add(t.range()))continue;
+                    String label=i==0?"每级参数个数":"等级 "+((i-1)/width+1)+" · 参数 "+((i-1)%width+1);
+                    cells.add(new Cell(mode+" · 等级数据",label,NativeField.scalarValue(t,binary),field(label,Kind.NATIVE),t));
+                }
+            } else for(var cell:scoped)if(covered.add(cell.token().range()))
+                cells.add(new Cell(mode+" · "+cell.group(),cell.label(),cell.value(),cell.spec(),cell.token()));
+        }
+        return new ScriptPropertyDocument(model.source(),binary,model.kind(),List.copyOf(cells),model.unhandled());
     }
     private static List<Cell> readSkill(Section s,boolean binary) {
         var values=s.values(); var specs=new ArrayList<Spec>();String group="学习条件";

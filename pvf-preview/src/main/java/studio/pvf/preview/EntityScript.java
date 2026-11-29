@@ -169,11 +169,14 @@ public final class EntityScript {
     }
 
     public static Part equipment(String text) throws IOException {
+        return equipment(text,"waiting motion",0);
+    }
+    static Part equipment(String text, String selectedMotion, int ordinal) throws IOException {
         String idle = "", slot = ""; int layer = 0; List<Integer> variation = List.of(0, 0);
         List<Motion> motions = new ArrayList<>(); List<Integer> hidden = new ArrayList<>();
         for (var section : ResourceScript.sections(text)) {
-            if (section.tag().equals("waiting motion") && !section.values().isEmpty()) {
-                String path = section.values().get(0); motions.add(new Motion(path, layer));
+            if (section.tag().equals(selectedMotion) && ordinal < section.values().size()) {
+                String path = section.values().get(ordinal); motions.add(new Motion(path, layer));
                 if (idle.isEmpty()) idle = path;
             }
             if (section.tag().equals("layer")) layer = integer(section.values(), 0);

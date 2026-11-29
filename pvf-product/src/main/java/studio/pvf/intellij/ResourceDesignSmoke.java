@@ -121,7 +121,7 @@ final class ResourceDesignSmoke {
         if(checkHistory)Files.write(output.resolve("resource-design-history.tsv"),history,StandardCharsets.UTF_8);
     }
 
-    private static void editCase(PvfStudioFrame frame,Case row,boolean checkHistory,boolean first,List<String> history,boolean collect)throws Exception {
+    static void editCase(PvfStudioFrame frame,Case row,boolean checkHistory,boolean first,List<String> history,boolean collect)throws Exception {
         if (row.scene()) {
             JComponent control = enterScene(frame, row);
             String before = edt(() -> sceneValue(control));
@@ -165,8 +165,10 @@ final class ResourceDesignSmoke {
         }
         edt(() -> {
             check(table.editCellAt(row.rowIn(table), row.col), "Uneditable cell in " + row.path);
-            check(table.getEditorComponent() instanceof JTextField, "Expected a text cell editor in " + row.path);
-            var input = (JTextField) table.getEditorComponent();
+            var control=table.getEditorComponent();
+            if(control instanceof JComboBox<?> choices && choices.isEditable())control=choices.getEditor().getEditorComponent();
+            check(control instanceof JTextField, "Expected an editable text or choice cell in " + row.path);
+            var input = (JTextField) control;
             input.requestFocusInWindow();
             input.setText(row.after);
             if (first) {

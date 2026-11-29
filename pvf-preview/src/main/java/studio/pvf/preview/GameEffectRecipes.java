@@ -147,6 +147,25 @@ public final class GameEffectRecipes {
         return List.copyOf(effects.values());
     }
 
+    /** A same-name clip is a browsable resource, not evidence of a runtime cast sequence. */
+    public static List<Effect> skillClips(String path,String text,GameScript.Lookup lookup,Set<String> paths,boolean act1) throws IOException {
+        var explicit=effects(path,text,lookup,act1);
+        if (!path.startsWith("skill/") || !path.endsWith(".skl") || act1) return explicit;
+        int directory=path.indexOf('/',6);
+        if (directory<0) return explicit;
+        String prefix="character/"+path.substring(6,directory)+"/";
+        String stem=path.substring(path.lastIndexOf('/')+1,path.length()-4);
+        var match=java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(stem)+"(?:[_-]?[0-9]+)?\\.ani");
+        var results=new ArrayList<>(explicit);
+        var seen=new HashSet<String>();
+        for (var effect:explicit) seen.add(effect.path());
+        paths.stream().filter(p->p.startsWith(prefix) && p.endsWith(".ani") && !seen.contains(p)
+                && match.matcher(p.substring(p.lastIndexOf('/')+1)).matches()).sorted().limit(64)
+                .forEach(p->results.add(new Effect("clip:"+p,"同名动画 · "+p.substring(p.lastIndexOf('/')+1),
+                        p,path,"当前职业的同名动画片段；实际触发与顺序取决于客户端。",0,0)));
+        return List.copyOf(results);
+    }
+
     static String motionFor(Map<String,String> actions,String stem) {
         String matched="";
         for(var entry:actions.entrySet()){

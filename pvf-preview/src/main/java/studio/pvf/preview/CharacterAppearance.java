@@ -24,10 +24,28 @@ public final class CharacterAppearance {
         if(usable.contains(requested))return requested;if(!usable.isEmpty())return usable.get(0);
         return JOBS.contains(requested)?requested:"gunner";
     }
+    public static String inferJob(String path,String text,String requested,Set<String> paths){
+        if(path.startsWith("skill/")){
+            int end=path.indexOf('/',6);
+            if(end>6){
+                String owner=path.substring(6,end);
+                if(!JOBS.contains(owner) && owner.matches("[a-z0-9_]+") && paths.contains(characterFile(owner,paths)))return owner;
+            }
+        }
+        return inferJob(path,text,requested);
+    }
+    static String characterFile(String job,Set<String> paths){
+        String canonical="character/"+job+"/"+job+".chr";
+        if(paths.contains(canonical))return canonical;
+        // Alternate classes may share their parent class directory, for example gunner/atgunner.chr.
+        String suffix="/"+job+".chr";
+        var matches=paths.stream().filter(p->p.startsWith("character/") && p.endsWith(suffix)).limit(2).toList();
+        return matches.size()==1?matches.get(0):canonical;
+    }
     public static String slot(String text){return GameScript.flag(GameScript.value(GameScript.fields(text),"equipment type"));}
     public static Model load(String path,String text,GameScript.Lookup rawLookup,Set<String> paths,String requested,String action,Map<String,String> outfit) throws IOException {
-        GameScript.Lookup bounded=GameScript.boundedLookup(rawLookup,1024,16L*1024*1024);GameScript.Lookup lookup=p->p.equals(path)?text:bounded.read(p);String job=inferJob(path,text,requested);
-        String chr="character/"+job+"/"+job+".chr",body=lookup.read(chr);var warnings=new ArrayList<String>();
+        GameScript.Lookup bounded=GameScript.boundedLookup(rawLookup,1024,16L*1024*1024);GameScript.Lookup lookup=p->p.equals(path)?text:bounded.read(p);String job=inferJob(path,text,requested,paths);
+        String chr=characterFile(job,paths),body=lookup.read(chr);var warnings=new ArrayList<String>();
         if(body==null)return new Model(job,List.of(),Map.of(),Map.of(),List.of("找不到职业配置 "+chr),action,null);
         Map<String,String> actions=motions(body);String chosen=actions.containsKey(action)?action:"waiting motion";
         if(!actions.containsKey(chosen)&&!actions.isEmpty())chosen=actions.keySet().iterator().next();

@@ -51,7 +51,7 @@ final class ActorFields {
             }
             return new Format(kind,s->fields(kind,s,context.get(s),b),s->kind.equals("character")
                     && s.values().isEmpty() && (s.tag().equals("initial value") || s.tag().matches("(growtype|awakening) [0-9]+")));
-        });
+        },true);
     }
     private static List<Cell> fields(String kind,Section s,String scope,boolean binary) {
         String tag=s.tag(); var v=s.values(); int n=v.size();

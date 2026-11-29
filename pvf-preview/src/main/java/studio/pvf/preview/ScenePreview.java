@@ -15,6 +15,12 @@ public final class ScenePreview {
     private final List<Track> tracks = new ArrayList<>();
     private final List<Collision> collisions = new ArrayList<>();
     private final List<EntityInfo> entities = new ArrayList<>();
+    private final Map<Integer,Track> bodies = new HashMap<>();
+    private final SpriteInkBounds ink=new SpriteInkBounds();
+    private final Map<String,NpkResources.Sprite> interfaceLabels=new HashMap<>();
+    private final Map<Integer,MonsterArmor.State> armorStates = new HashMap<>();
+    private boolean attackMotion;
+    private ActorActionInfo actionInfo;
     private final List<Emitter> emitters = new ArrayList<>();
     private final List<ObjectCollision> objectCollisions = new ArrayList<>();
     private final Map<String, Double> scrolls = new HashMap<>();
@@ -45,6 +51,7 @@ public final class ScenePreview {
     }
 
     public static ScenePreview load(String path, String text, TextLookup lookup, SpriteLookup sprites, int... variants) throws IOException {
+        if(path.endsWith(".ui") || path.endsWith(".ui.bk")) return interfaceLayout(path,text,lookup,sprites,variants);
         if (ParticleScript.isResourcePath(path)) {
             ParticleScript script = ParticleScript.parse(text); var p = script.position();
             double width = Math.max(800, Math.min(4096, script.area().x() + 400));
@@ -104,6 +111,100 @@ public final class ScenePreview {
         }
         scene.sortTracks();
         return scene;
+    }
+
+    private static ScenePreview interfaceLayout(String path,String text,TextLookup lookup,SpriteLookup sprites,int[] variants) {
+        ScenePreview scene=new ScenePreview(lookup,sprites,variants,new Rectangle2D.Double(0,0,1,1),List.of(),true);
+        InterfaceComposition.add(path,text,new InterfaceComposition.Surface(){
+            public void image(String owner,String image,int index,int x,int y){
+                var animation=new ResourceScript.Animation(false,List.of(ResourceScript.Frame.still(image,index)),List.of());
+                scene.addTrack(image,animation,x,y,0,0,1,false,false,-1,0);
+            }
+            public void animation(String owner,String reference,int x,int y)throws IOException{
+                var resolved=scene.resolve(owner,reference);
+                scene.addTrack(resolved.path(),ResourceScript.animation(resolved.text()),x,y,0,0,1,false,false,-1,0);
+            }
+            public void label(String name,String inline,int x,int y,List<String> params)throws IOException{
+                int id=EntityScript.integer(params,0);String text=inline.isEmpty()?sprites.interfaceText(id):inline;
+                if(text==null)throw new IOException("客户端文字表缺少 #"+id);
+                var pixels=InterfaceLabel.image(text,params);
+                String key="ui-label:"+id+":"+scene.interfaceLabels.size();
+                scene.interfaceLabels.put(key,new NpkResources.Sprite(pixels,0,0,pixels.getWidth(),pixels.getHeight(),
+                        java.nio.file.Path.of("dnf.str"),name+" · "+text,id,id));
+                scene.bounds=scene.bounds.createUnion(new Rectangle2D.Double(x,y,pixels.getWidth(),pixels.getHeight()));
+                image(path,key,0,x,y);
+            }
+            public int width(String image,int index)throws IOException{return sprites.info(image,index).canvasWidth();}
+            public int height(String image,int index)throws IOException{return sprites.info(image,index).canvasHeight();}
+            public void warning(String reason){scene.warn(reason);}
+        });
+        return scene;
+    }
+
+    public static ScenePreview actor(String path,String text,CompositionChoice motion,TextLookup lookup,SpriteLookup sprites,int... variants) throws IOException {
+        var kind=CompositionChoice.actorKind(path);
+        if(kind==null)throw new IOException("该文件没有角色动作");
+        ScenePreview scene=new ScenePreview(lookup,sprites,variants,new Rectangle2D.Double(-1,-1,2,2),List.of(),true);
+        scene.attackMotion=motion.tag().equals("attack motion")||motion.tag().equals("attack action");
+        int id=-1;
+        try {
+            String list=lookup.read(kind.list());
+            if(list!=null)for(var entry:EntityScript.catalog(list).entrySet()){
+                if(ResourceScript.animationCandidates(kind.list(),entry.getValue()).contains(path)){id=entry.getKey();break;}
+            }
+        }catch(IOException unreadable){scene.warn(kind.list()+"："+unreadable.getMessage());}
+        scene.addEntity(new EntityScript.Spawn(kind,id,0,-SceneCoordinates.ORIGIN_Y,0,false,false,false,0),new Resolved(path,text),motion);
+        scene.sortTracks();
+        var body=scene.bodies.get(0);
+        try{
+            scene.actionInfo=ActorActionInfo.read(path,text,motion,scene.entities.get(0).animations(),
+                    body==null?"":body.path(),lookup);
+        }catch(IOException failure){scene.warn("动作资料："+failure.getMessage());}
+        scene.fitActor(kind);
+        return scene;
+    }
+
+    public ActorActionInfo actionInfo(){return actionInfo;}
+    public String actorFrameDetails(long ms,boolean loop){
+        Track body=bodies.get(0);if(body==null || actionInfo==null)return "";
+        var f=body.timeline().sample(ms,loop);if(f==null)return "";
+        return "身体帧 "+body.timeline().frameAt(ms,loop)+" · "+f.combat().damageType()
+                +" · 攻击框 "+f.combat().attack().size()+" · 受击框 "+f.combat().hurt().size()
+                +(actionInfo.shadow()<0?"":" · SHADOW "+actionInfo.shadow());
+    }
+    public ScenePreview stunSample()throws IOException{
+        if(actionInfo==null || !actionInfo.hasStun())throw new IOException("动作没有眩晕结果");
+        ScenePreview sample=new ScenePreview(lookup,sprites,variants,new Rectangle2D.Double(-1,-1,2,2),List.of(),true);
+        for(String path:List.of(ActorActionInfo.STUN_BACK,ActorActionInfo.STUN_FRONT)){
+            String ani=lookup.read(path);
+            if(ani==null)throw new IOException("找不到眩晕动画 "+path);
+            sample.addTrack(path,ResourceScript.animation(ani),0,0,0,0,1,false,false,-1,0);
+        }
+        sample.fitActor(EntityScript.Kind.PASSIVE);
+        return sample;
+    }
+
+    private void fitActor(EntityScript.Kind kind){
+        Rectangle2D extent=null;
+        int sampled=0;
+        for(var track:tracks){
+            for(var frame:track.animation().frames()){
+                if(frame.image().isEmpty())continue;
+                // Bound metadata/pixel work for unusually long actions with thousands of frames.
+                if(++sampled>2048)break;
+                try{
+                    var rect=ink.of(prepare(frame),track.mirrored());
+                    if(rect.isEmpty())continue;
+                    var world=new Rectangle2D.Double(track.x()+rect.getX(),track.y()+rect.getY(),rect.getWidth(),rect.getHeight());
+                    extent=extent==null?world:extent.createUnion(world);
+                }catch(IOException e){warn(track.path()+"："+e.getMessage());}
+            }
+        }
+        if(extent==null)return;
+        double envelope=kind==EntityScript.Kind.MONSTER?MonsterArmor.scale(0):1;
+        double left=Math.min(-8,extent.getMinX())*envelope-2,top=Math.min(-8,extent.getMinY())*envelope-2;
+        double right=Math.max(8,extent.getMaxX())*envelope+2,bottom=Math.max(8,extent.getMaxY())*envelope+2;
+        bounds=new Rectangle2D.Double(left,top,right-left,bottom-top);
     }
 
     /** DGN creates the four native path gates after loading the MAP (0x467190). */
@@ -204,7 +305,7 @@ public final class ScenePreview {
         tracks.add(new Track(path, animation, new AnimationTimeline(animation), x, y, stage, depth, scroll, repeat, tracks.size(), mirrored, entity, repeatPeriod, source));
         // MAP extent comes from its tile rows: decorative/backdrop ANI may intentionally extend far outside it.
         if (!repeat && expandBounds) for (ResourceScript.Frame frame : animation.frames()) {
-            if (frame.image().isEmpty()) continue;
+            if (frame.image().isEmpty() || interfaceLabels.containsKey(frame.image())) continue;
             // Union every frame's visible native rectangle once. Large empty IMG margins must not expand a map.
             try {
                 NpkResources.Info info = sprites.info(NpkResources.substitute(frame.image(), variants), frame.index());
@@ -216,23 +317,31 @@ public final class ScenePreview {
         }
     }
 
-    private void addEntity(EntityScript.Spawn spawn) {
+    private Resolved definitionFor(EntityScript.Spawn spawn) throws IOException {
+        var kind=spawn.kind();
+        if(catalogErrors.containsKey(kind))throw new IOException(catalogErrors.get(kind));
+        Map<Integer,String> catalog=catalogs.get(kind);
+        if(catalog==null){
+            try{
+                String list=lookup.read(kind.list());
+                if(list==null)throw new IOException("找不到索引列表 "+kind.list());
+                catalog=EntityScript.catalog(list);
+                catalogs.put(kind,catalog);
+            }catch(IOException failure){catalogErrors.put(kind,failure.getMessage());throw failure;}
+        }
+        String reference=catalog.get(spawn.id());
+        if(reference==null)throw new IOException(kind.list()+" 没有编号 "+spawn.id());
+        return resolve(kind.list(),reference);
+    }
+    private void addEntity(EntityScript.Spawn spawn) {addEntity(spawn,null,null);}
+    private void addEntity(EntityScript.Spawn spawn,Resolved selected,CompositionChoice motion) {
         int index = entities.size(); String definitionPath = "", problem = "";
         List<IdlePart> parts = new ArrayList<>();
         try {
             var kind = spawn.kind();
-            if (catalogErrors.containsKey(kind)) throw new IOException(catalogErrors.get(kind));
-            Map<Integer, String> catalog = catalogs.get(kind);
-            if (catalog == null) {
-                try {
-                    String list = lookup.read(kind.list());
-                    if (list == null) throw new IOException("找不到索引列表 " + kind.list());
-                    catalog = EntityScript.catalog(list); catalogs.put(kind, catalog);
-                } catch (IOException failure) { catalogErrors.put(kind, failure.getMessage()); throw failure; }
-            }
-            String reference = catalog.get(spawn.id());
-            if (reference == null) throw new IOException(kind.list() + " 没有编号 " + spawn.id());
-            Resolved resolved = resolve(kind.list(), reference); definitionPath = resolved.path();
+            Resolved resolved=selected==null?definitionFor(spawn):selected;
+            if(kind==EntityScript.Kind.MONSTER)armorStates.put(index,MonsterArmor.State.read(resolved.text()));
+            definitionPath=resolved.path();
             EntityScript.Definition definition = definitions.get(definitionPath);
             if (definition == null) { definition = EntityScript.definition(resolved.text(), kind); definitions.put(definitionPath, definition); }
             boolean particle = false;
@@ -249,9 +358,13 @@ public final class ScenePreview {
                     particle = true;
                 }
             }
-            if (!definition.idle().isEmpty()) addIdlePart(parts, definitionPath, definition.idle(), 0);
+            if(motion!=null){
+                if(motion.reference().toLowerCase(Locale.ROOT).endsWith(".act")) addActionParts(parts,definitionPath,motion.reference());
+                else addIdlePart(parts,definitionPath,motion.reference(),0);
+            } else if (!definition.idle().isEmpty()) addIdlePart(parts, definitionPath, definition.idle(), 0);
             else if (!definition.action().isEmpty()) addActionParts(parts, definitionPath, definition.action());
             else if (!particle) problem = "没有 [" + kind.motion() + "] 或 [" + kind.action() + "] 待机动画（可能为逻辑对象）";
+            IdlePart body=parts.isEmpty()?null:parts.get(0);
             Map<String, Gear> worn = new LinkedHashMap<>();
             List<NativeEquipmentRecipes.Equipment> equipmentList = new ArrayList<>();
             definition.equipment().forEach(path -> equipmentList.add(new NativeEquipmentRecipes.Equipment(path, List.of())));
@@ -259,7 +372,7 @@ public final class ScenePreview {
             for (var equipment : equipmentList) {
                 try {
                     Resolved gear = resolveEquipment(definitionPath, equipment.path());
-                    EntityScript.Part part = EntityScript.equipment(gear.text());
+                    EntityScript.Part part = motion==null?EntityScript.equipment(gear.text()):EntityScript.equipment(gear.text(),motion.tag(),motion.ordinal());
                     // The native equip operation replaces the previous item in the same slot (e.g. bronze over steel).
                     worn.put(part.slot().isEmpty() ? gear.path() : part.slot(), new Gear(gear.path(), part,
                             equipment.variation().isEmpty() ? part.variation() : equipment.variation()));
@@ -269,8 +382,8 @@ public final class ScenePreview {
             parts.removeIf(part -> hidden.contains(part.layer()));
             for (Gear gear : worn.values()) {
                 try {
-                    for (var motion : gear.part().motions()) if (!motion.path().isEmpty() && !hidden.contains(motion.layer()))
-                        addIdlePart(parts, gear.path(), motion.path(), motion.layer(), gear.variation().stream().mapToInt(Integer::intValue).toArray());
+                    for (var gearMotion : gear.part().motions()) if (!gearMotion.path().isEmpty() && !hidden.contains(gearMotion.layer()))
+                        addIdlePart(parts, gear.path(), gearMotion.path(), gearMotion.layer(), gear.variation().stream().mapToInt(Integer::intValue).toArray());
                 } catch (IOException failure) { warn(spawn.label() + " 装备待机 " + gear.path() + "：" + failure.getMessage()); problem = "部分装备未加载"; }
             }
             for (int i = 0; i < definition.effects().size(); i += 2) {
@@ -283,8 +396,12 @@ public final class ScenePreview {
             double scroll = scrolls.getOrDefault(definition.layer(), 1.0);
             // Native creates translated animation copies at int data[0] intervals. Tile at paint time
             // to also cover an overview wider than the native camera, retaining the ANI phase and anchor.
-            for (IdlePart part : parts) addTrack(part.path(), part.animation(), spawn.x() + (spawn.mirrored() ? -part.x() : part.x()),
+            for (IdlePart part : parts) {
+                int previous=tracks.size();
+                addTrack(part.path(), part.animation(), spawn.x() + (spawn.mirrored() ? -part.x() : part.x()),
                     SceneCoordinates.screenY(spawn.y() + part.y(), spawn.z() + part.z()), stage, spawn.y(), scroll, false, spawn.mirrored(), index, period, spawn.source());
+                if(part==body && tracks.size()>previous)bodies.put(index,tracks.get(tracks.size()-1));
+            }
             if (parts.isEmpty() && !particle && problem.isEmpty()) problem = "待机动画为空";
         } catch (IOException failure) { problem = failure.getMessage(); }
         if (!problem.isEmpty()) warn(spawn.label() + "：" + problem);
@@ -383,24 +500,63 @@ public final class ScenePreview {
     public Rendered render(long milliseconds, boolean forceLoop) throws IOException {
         return render(milliseconds, forceLoop, false);
     }
+    public enum ArmorMode {
+        AUTO("资源配置"), FORCE("模拟触发"), OFF("关闭效果");
+        private final String label;
+        ArmorMode(String label){this.label=label;}
+        @Override public String toString(){return label;}
+    }
     public Rendered render(long milliseconds, boolean forceLoop, boolean includeConditional) throws IOException {
+        return render(milliseconds,forceLoop,includeConditional,ArmorMode.AUTO);
+    }
+    public Rendered render(long milliseconds, boolean forceLoop, boolean includeConditional,ArmorMode mode) throws IOException {
+        return render(milliseconds,forceLoop,includeConditional,mode,0);
+    }
+    public Rendered render(long milliseconds,boolean forceLoop,boolean includeConditional,ArmorMode mode,long triggeredAt)throws IOException{
+        return render(milliseconds,forceLoop,includeConditional,mode,triggeredAt,100);
+    }
+
+    public long motionTime(long sceneTime,int percent){
+        if(actionInfo==null || percent==100)return Math.max(0,sceneTime);
+        return Math.max(0,Math.round(sceneTime*(Math.max(1,percent)/100.0)));
+    }
+
+    public Rendered render(long milliseconds,boolean forceLoop,boolean includeConditional,ArmorMode mode,long triggeredAt,
+                           int motionPercent)throws IOException{
+        long poseTime=motionTime(milliseconds,motionPercent);
+        long contourPoseTime=motionTime(Math.max(0,milliseconds-MonsterArmor.POSE_DELAY_MS),motionPercent);
+        var armors=new HashMap<Integer,MonsterArmor>();
+        for(var entry:armorStates.entrySet()){
+            int id=entry.getKey();Track body=bodies.get(id);
+            if(body==null || mode==ArmorMode.OFF)continue;
+            var timeline=body.timeline();
+            long elapsed=timeline.authoredArmorElapsed(poseTime,forceLoop);
+            if(elapsed>=0 && actionInfo!=null && motionPercent!=100)elapsed=Math.round(elapsed*100d/motionPercent);
+            boolean attacking=attackMotion && (forceLoop || poseTime<timeline.duration());
+            if(entry.getValue().permanent() || attacking && entry.getValue().onAttack())elapsed=milliseconds;
+            if(mode==ArmorMode.FORCE)elapsed=milliseconds-triggeredAt;
+            if(elapsed>=0){
+                var spawn=entities.get(id).spawn();
+                armors.put(id,new MonsterArmor(spawn.x(),SceneCoordinates.screenY(spawn.y(),spawn.z()),elapsed));
+            }
+        }
         List<Draw> draws = new ArrayList<>(); Map<String, Integer> active = new LinkedHashMap<>();
         Map<Integer, Rectangle2D> entityBounds = new HashMap<>(); Map<Integer, String> entityErrors = new HashMap<>();
         Set<BufferedImage> images = Collections.newSetFromMap(new IdentityHashMap<>()); long imageBytes = 0;
         for (Track track : tracks) {
             NpkResources.checkInterrupted();
             if (track.entity() >= 0 && entities.get(track.entity()).spawn().conditional() && !includeConditional) continue;
-            int index = track.timeline().frameAt(milliseconds, forceLoop);
+            int index = track.timeline().frameAt(poseTime, forceLoop);
             if (index < 0) continue;
-            ResourceScript.Frame frame = track.timeline().sample(milliseconds, forceLoop);
+            ResourceScript.Frame frame = track.timeline().sample(poseTime, forceLoop);
             active.put(track.order() + ":" + track.path(), index);
-            if (frame.image().isEmpty()) continue;
             try {
-                PreviewRenderer.Prepared prepared = prepare(frame);
+                if(frame.image().isEmpty())continue;
+                var draw=trackDraw(track,frame);
+                var prepared=draw.prepared();
                 if (images.add(prepared.image())) imageBytes += bytes(prepared);
                 if (imageBytes > FRAME_LIMIT) { warn("当前场景像素超过 96 MiB，部分图层未显示"); continue; }
-                draws.add(new Draw(prepared, track.x(), track.y(), track.scroll(), track.repeat() || track.repeatPeriod() > 0, frame.scaleX(), frame.scaleY(),
-                        track.mirrored(), 1, track.stage(), track.depth(), track.order(), track.repeatPeriod(), track.source()));
+                draws.add(draw);
                 if (track.entity() >= 0) {
                     Rectangle2D b = prepared.bounds(track.mirrored());
                     Rectangle2D world = new Rectangle2D.Double(track.x() + b.getX(),
@@ -412,6 +568,29 @@ public final class ScenePreview {
                 if (track.entity() >= 0) entityErrors.put(track.entity(), failure.getMessage());
             }
         }
+        // Load the earlier pose after the visible layers, so a missing outline frame cannot hide the body.
+        for(Track track:tracks){
+            var armor=armors.get(track.entity());
+            if(armor==null || entities.get(track.entity()).spawn().conditional() && !includeConditional)continue;
+            NpkResources.checkInterrupted();
+            var previous=track.timeline().sample(contourPoseTime,forceLoop);
+            if(previous==null || previous.image().isEmpty())continue;
+            try{
+                var prior=trackDraw(track,previous);
+                var pixels=prior.prepared();
+                if(images.add(pixels.image()))imageBytes+=bytes(pixels);
+                if(imageBytes<=FRAME_LIMIT)armor.add(prior,ink.of(pixels,prior.mirrored()));
+                else warn("当前场景像素超过 96 MiB，部分霸体轮廓未显示");
+            }catch(IOException failure){warn(track.path()+" 霸体轮廓："+failure.getMessage());}
+        }
+        // Stable draw order places every silhouette immediately behind its owner's first sprite.
+        var contours=new ArrayList<Draw>();
+        for(var armor:armors.values()){
+            long maskBytes=armor.bytes();
+            if(maskBytes>FRAME_LIMIT-imageBytes){warn("当前场景像素超过 96 MiB，部分霸体轮廓未显示");continue;}
+            try{armor.emit(contours,milliseconds);imageBytes+=maskBytes;}catch(IOException failure){warn(failure.getMessage());}
+        }
+        draws.addAll(0,contours);
         ParticleRender particles = new ParticleRender(draws, entityBounds, images, imageBytes);
         for (Emitter emitter : emitters) {
             if (emitter.entity() >= 0 && entities.get(emitter.entity()).spawn().conditional() && !includeConditional) continue;
@@ -430,6 +609,11 @@ public final class ScenePreview {
         return new Rendered(List.copyOf(draws), List.copyOf(collisions), movable, bounds, milliseconds,
                 Map.copyOf(active), List.copyOf(warnings), tileCount, tracks.size(), List.copyOf(views),
                 (int) entities.stream().filter(entity -> entity.spawn().conditional()).count(), List.copyOf(objectCollisions), emitters.size(), particles.count, cameraLimits, town);
+    }
+
+    private Draw trackDraw(Track track,ResourceScript.Frame frame)throws IOException {
+        return new Draw(prepare(frame),track.x(),track.y(),track.scroll(),track.repeat() || track.repeatPeriod()>0,
+                frame.scaleX(),frame.scaleY(),track.mirrored(),1,track.stage(),track.depth(),track.order(),track.repeatPeriod(),track.source());
     }
 
     private final class ParticleRender {
@@ -479,7 +663,11 @@ public final class ScenePreview {
     private PreviewRenderer.Prepared preparePixels(ResourceScript.Frame frame) throws IOException {
         if (failedImages.containsKey(frame)) throw new IOException(failedImages.get(frame));
         PreviewRenderer.Prepared prepared = cache.get(frame); if (prepared != null) return prepared;
-        try { prepared = PreviewRenderer.prepare(frame, sprites.sprite(NpkResources.substitute(frame.image(), variants), frame.index())); }
+        try {
+            var pixels=interfaceLabels.get(frame.image());
+            if(pixels==null)pixels=sprites.sprite(NpkResources.substitute(frame.image(),variants),frame.index());
+            prepared=PreviewRenderer.prepare(frame,pixels);
+        }
         catch (IOException failure) { failedImages.put(frame, failure.getMessage()); throw failure; }
         long bytes = bytes(prepared);
         while (!cache.isEmpty() && (cacheBytes + bytes > CACHE_LIMIT || cache.size() >= 128)) {
@@ -674,6 +862,7 @@ public final class ScenePreview {
     private record Resolved(String path, String text) {}
     @FunctionalInterface public interface TextLookup { String read(String path) throws IOException; }
     public interface SpriteLookup {
+        default String interfaceText(int id)throws IOException{return null;}
         NpkResources.Sprite sprite(String path, int index) throws IOException;
         NpkResources.Info info(String path, int index) throws IOException;
     }

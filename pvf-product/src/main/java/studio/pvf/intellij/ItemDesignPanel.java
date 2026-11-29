@@ -10,7 +10,7 @@ import static studio.pvf.intellij.ScriptPropertyDocument.*;
 final class ItemDesignPanel extends PropertySheetPanel {
     private static final Set<String> CRAFTS = Set.of("[weaving]","[machinary]","[craftmanship]","[chemistry]");
     private static final Set<String> SHARED = Set.of("name","name2","weight","minimum level","icon","field image",
-            "usable job","price","grade","rarity","attach type","cool time");
+            "usable job","price","grade","rarity","attach type","cool time","need material");
     private final DefaultListModel<String> summary = new DefaultListModel<>();
     private final JList<String> ingredients = new JList<>(summary);
 
@@ -39,7 +39,7 @@ final class ItemDesignPanel extends PropertySheetPanel {
         });
     }
     private static List<Cell> readItem(Section s,boolean binary,boolean materials) {
-        if (SHARED.contains(s.tag())) {
+        if (SHARED.contains(s.tag()) || EquipmentDocument.TEXT_FIELDS.containsKey(s.tag())) {
             var shared=EquipmentDocument.readFields(s,binary);
             return shared.stream().map(c->new Cell(
                     c.group().equals("装备信息") ? "物品信息" : c.group().equals("穿戴条件") ? "使用条件" : c.group(),

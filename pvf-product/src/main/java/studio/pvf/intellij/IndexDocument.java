@@ -16,7 +16,6 @@ record IndexDocument(String text, boolean strings, boolean binary, List<Row> row
             "[ \\t]*([0-9]+)[ \\t]+`([^`\\r\\n]*)`[ \\t]*(?://.*)?");
     private static final Pattern BINARY_PAIR = Pattern.compile(
             "[ \\t]*([0-9]+)[ \\t]+`((?:[^`\\\\]++|\\\\.)*+)`(?=[ \\t]|$)");
-    private static final Pattern KEY = Pattern.compile("[^\\s>]+", Pattern.UNICODE_CHARACTER_CLASS);
     private static final Pattern RANGE_COMMENT=Pattern.compile("/\\s+\\d+\\s*~\\s*\\d+\\s*:.*");
     private static final Pattern UNSAFE_LINE = Pattern.compile("[\\x00\\r\\n\\x0b\\f\\x85\\u2028\\u2029]");
 
@@ -50,7 +49,9 @@ record IndexDocument(String text, boolean strings, boolean binary, List<Row> row
             try {
                 if (strings) {
                     int split = line.indexOf('>');
-                    if (split < 1) throw new IOException("需要“键>译文”");
+                    if (split < 1) {
+                        rows.add(new Row("原文行",line,-1,-1,start,end,number));continue;
+                    }
                     String key = line.substring(0, split).trim();
                     checkKey(key);
                     int keyStart = start + line.indexOf(key);
@@ -77,6 +78,8 @@ record IndexDocument(String text, boolean strings, boolean binary, List<Row> row
                 throw new IOException("第 " + number + " 行：" + invalid.getMessage(), invalid);
             }
         }
+        if(strings && !rows.isEmpty() && rows.stream().allMatch(row->row.keyStart()<0))
+            throw new IOException("需要“键>译文”");
         if(blockComment)throw new IOException("块注释尚未结束");
         return new IndexDocument(text, strings, binary, List.copyOf(rows));
     }
@@ -123,18 +126,23 @@ record IndexDocument(String text, boolean strings, boolean binary, List<Row> row
             throw new IOException("索引值缺少可识别的资源路径");
     }
     private static void checkKey(String key) throws IOException {
-        if (!KEY.matcher(key).matches() || key.startsWith("//") || key.chars().anyMatch(Character::isISOControl))
-            throw new IOException("键不可为空，也不能包含空白、分隔符或注释前缀");
+        if (key.isBlank() || !key.equals(key.strip()) || key.indexOf('>')>=0 || key.startsWith("//") || key.chars().anyMatch(Character::isISOControl))
+            throw new IOException("键不可为空，也不能包含首尾空白、分隔符或注释前缀");
     }
     // The ACT1 map list includes a numbered RANDOM selector among real MAP references.
     private static boolean reservedChoice(String value) { return value.startsWith("RANDOM - "); }
     boolean editable(int row) { return row>=0 && row<rows.size(); }
 
     ScriptEdit firstMapping(String id,String path)throws IOException {
-        if(strings || !rows.isEmpty())throw new IOException("此索引已有映射");
-        checkId(id);checkMappingValue(path,binary);
+        if(!rows.isEmpty())throw new IOException("此文档已有记录");
         String nl=studio.pvf.sceneedit.SourceDocument.parse(text).newline();
         String sep=text.isEmpty()||text.endsWith("\r")||text.endsWith("\n")?"":nl;
+        if(strings){
+            checkKey(id);
+            if(UNSAFE_LINE.matcher(path).find())throw new IOException("译文须保存在同一行");
+            return new ScriptEdit("添加首条译文",text,List.of(new ScriptEdit.Replacement(text.length(),text.length(),"",sep+id+">"+path+nl)));
+        }
+        checkId(id);checkMappingValue(path,binary);
         String encoded=binary?studio.pvf.workspace.BinaryScriptCodec.quote(path):"`"+path+"`";
         return new ScriptEdit("添加地区资源映射",text,List.of(new ScriptEdit.Replacement(text.length(),text.length(),"",sep+id+"\t"+encoded+nl)));
     }
@@ -143,6 +151,7 @@ record IndexDocument(String text, boolean strings, boolean binary, List<Row> row
         Row row = rows.get(rowIndex);
         int start, end;
         if (column == 0) {
+            if(row.keyStart()<0)throw new IOException("原文行没有独立的键");
             if (strings) checkKey(value); else checkId(value);
             start = row.keyStart(); end = row.keyEnd();
         } else if (column == 1) {

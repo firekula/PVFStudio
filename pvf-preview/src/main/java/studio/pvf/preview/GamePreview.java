@@ -73,6 +73,7 @@ public final class GamePreview {
     private record PaintedSprite(String path, int index, int rgba, String effect) {}
     private record CachedSprite(ResourceScript.Frame frame, PreviewRenderer.Prepared prepared) {}
     private record OutlineGroup(int drawIndex, List<Draw> outlines) {}
+    private final Set<String> particleAnimationSources=new LinkedHashSet<>();
     private final List<Track> tracks=new ArrayList<>();
     private final List<ParticleTrack> particles=new ArrayList<>();
     private List<Act1SkillSequence.AttackArea> attackAreas=List.of();
@@ -112,7 +113,7 @@ public final class GamePreview {
         GameScript.Lookup bounded=GameScript.boundedLookup(raw,4096,32L*1024*1024);
         GameScript.Lookup lookup=p->p.equals(path)?text:bounded.read(p);
         boolean skill=path.endsWith(".skl");
-        String job=CharacterAppearance.inferJob(path,text,requested.job());
+        String job=CharacterAppearance.inferJob(path,text,requested.job(),paths);
         var weaponLookup=GameScript.boundedLookup(raw,512,12L*1024*1024);
         var equipped=Act1PreviewWeapon.outfit(path,job,requested.effect(),requested.act1(),paths,weaponLookup,requested.outfit());
         var options=new Options(job,requested.action(),equipped,requested.level(),requested.act1(),requested.effect());
@@ -134,7 +135,7 @@ public final class GamePreview {
             case "" -> chargeSkill?chargedLaser:normalLaser;
             default -> normalLaser;
         };
-        String character="character/"+job+"/"+job+".chr";
+        String character=CharacterAppearance.characterFile(job,paths);
         var available=CharacterAppearance.motions(Optional.ofNullable(lookup.read(character)).orElse(""));
         var cast=recipeChoice.isEmpty()?Act1GunnerCast.find(path,text,lookup,available,options.level(),options.act1(),sprites):null;
         var sequence=Act1SkillSequence.find(path,text,lookup,available,options.level(),recipeChoice,options.act1(),
@@ -142,7 +143,7 @@ public final class GamePreview {
                 options.outfit().get("weapon"),sprites);
         var attached=sequence==null&&recipeChoice.isEmpty()?attachedCast(path,lookup,available,options.act1()):null;
         String matched="";
-        if(skill&&!actorOnly&&options.act1()){
+        if(skill&&!actorOnly){
             String stem=path.substring(path.lastIndexOf('/')+1,path.length()-4);
             matched=GameEffectRecipes.motionFor(available,stem);
             if(!matched.isEmpty()&&GameScript.resolve(character,available.get(matched),lookup)==null)matched="";
@@ -154,7 +155,7 @@ public final class GamePreview {
         else if(sequence!=null)action=sequence.poses().get(0).action();
         else if(!matched.isEmpty())action=matched;
         var appearance=CharacterAppearance.load(path,text,lookup,paths,job,action,options.outfit());
-        var choices=new ArrayList<>(GameEffectRecipes.effects(path,text,lookup,options.act1()));
+        var choices=new ArrayList<>(GameEffectRecipes.skillClips(path,text,lookup,paths,options.act1()));
         var grabMiss=Act1SkillSequence.grabMissChoice(path,lookup,options.act1());
         if(grabMiss!=null)choices.add(grabMiss);
         var spearMiss=Act1SkillSequence.dragonSpearMissChoice(path,lookup,options.act1());
@@ -660,6 +661,7 @@ public final class GamePreview {
                 String animationText=lookup.read(emitter.animationOverride());
                 if(animationText==null)throw new IOException("找不到 ANI："+emitter.animationOverride());
                 override=ResourceScript.animation(animationText);
+                particleAnimationSources.add(emitter.animationOverride());
             }
             for(var ref:script.objects()){
                 try {
@@ -740,6 +742,7 @@ public final class GamePreview {
         String path=GameScript.resolve(owner,reference,lookup);
         if(path==null||!path.endsWith(".ani"))throw new IOException("找不到粒子动画："+reference);
         var animation=ResourceScript.animation(lookup.read(path));
+        particleAnimationSources.add(path);
         return act1?Act1GunnerAdvancedFire.particleVisual(path,
                 Act1GunnerSupplement.particleVisual(owner,path,Act1GunnerCast.particleVisual(owner,path,animation))):animation;
     }
@@ -958,6 +961,13 @@ public final class GamePreview {
         return ordered;
     }
     private void warn(String warning){if(warnings.size()<256&&!warnings.contains(warning))warnings.add(warning);}
+    /** ANI files used by the selected branch, including independently timed particle clips. */
+    public List<String> animationSources(){
+        var paths=new LinkedHashSet<String>();
+        for (var track:tracks) if (track.path().endsWith(".ani")) paths.add(track.path());
+        paths.addAll(particleAnimationSources);
+        return List.copyOf(paths);
+    }
     public long duration(){return duration;}
     public boolean usingSequence(){return wholeSequence;}
     public String unavailableReason(){return unavailableReason;}

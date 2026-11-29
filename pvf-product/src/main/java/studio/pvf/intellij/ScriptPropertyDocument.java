@@ -29,6 +29,11 @@ record ScriptPropertyDocument(SourceDocument source, boolean binary, String kind
     boolean avatar() { return kind.equals("avatar"); }
 
     static ScriptPropertyDocument parse(String text, boolean binary, Family family) throws IOException {
+        return parse(text,binary,family,false);
+    }
+    // Shipped actor and skill scripts include stray or misspelled closing tags. Preserve those
+    // exact tokens while still editing complete fields in the surrounding sections.
+    static ScriptPropertyDocument parse(String text, boolean binary, Family family,boolean preserveOrphanEnds) throws IOException {
         SourceDocument source = SourceDocument.parse(text);
         if (!source.diagnostics().isEmpty()) throw new IOException(source.diagnostics().getFirst().message());
         var cells = new ArrayList<Cell>();
@@ -39,6 +44,7 @@ record ScriptPropertyDocument(SourceDocument source, boolean binary, String kind
         for (int i=0; i<sections.size(); i++) {
             var section = sections.get(i);
             String tag = section.tag();
+            if (tag.startsWith("/") && preserveOrphanEnds) { unhandled.add(tag);continue; }
             if (tag.startsWith("/")) throw new IOException("缺少开始标签 [" + tag.substring(1) + "]");
             int end = ends.getOrDefault(i, i);
             if ((tag.equals("if") || tag.equals("then") || tag.equals("avatar select ability")) && end == i)
@@ -163,18 +169,25 @@ record ScriptPropertyDocument(SourceDocument source, boolean binary, String kind
         var extended=new ArrayList<>(cells);
         var sections=source.sections().iterator();
         String group="文件头";
+        String localized=null;
         int ordinal=0;
         for(var token:source.tokens()){
             if(token.kind()==SourceDocument.Kind.TAG){
                 var section=sections.next();
                 group=section.heading().raw()+" · "+(section.occurrence()+1);
+                var values=section.values();
+                localized=binary && Set.of("recipe","consumable","equip","avatar").contains(kind)
+                        && values.size()==2 && values.getFirst().raw().matches("@9\\(\\d+\\)") && values.get(1).raw().matches("@10\\(\\d+\\)")
+                        ? EquipmentDocument.TEXT_FIELDS.get(section.tag()):null;
                 ordinal=0;
                 continue;
             }
             ordinal++;
             if(covered.contains(token.range()) || !source.safe(token.range()))continue;
             String label=group+" / "+ordinal;
-            extended.add(new Cell("原生字段",label,NativeField.scalarValue(token,binary),field(label,Kind.NATIVE),token));
+            if(localized!=null)label=localized+(ordinal==1?" · 文本表":"引用");
+            extended.add(new Cell(localized==null?"原生字段":(kind.equals("equip")||kind.equals("avatar")?"装备信息":"物品信息"),label,
+                    NativeField.scalarValue(token,binary),field(label,Kind.NATIVE),token));
         }
         return new ScriptPropertyDocument(source,binary,kind,List.copyOf(extended),unhandled);
     }

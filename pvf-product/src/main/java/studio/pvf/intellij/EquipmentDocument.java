@@ -11,6 +11,8 @@ final class EquipmentDocument {
     private EquipmentDocument() {}
     private static final String COMMON = "装备信息", CONDITIONS = "穿戴条件", STATS = "战斗属性",
             IMAGE = "图标与外观", AVATAR = "装扮属性";
+    static final Map<String,String> TEXT_FIELDS = Map.of("name","名称","name2","第二名称","basic explain","基本效果",
+            "detail explain","详细效果","explain","物品说明","flavor text","背景说明");
     private static final Map<String,String> UNSIGNED = Map.ofEntries(
             Map.entry("minimum level","需求等级"), Map.entry("rarity","稀有度"), Map.entry("grade","品级"),
             Map.entry("weight","重量（g）"), Map.entry("price","价格"), Map.entry("durability","耐久"),
@@ -45,10 +47,17 @@ final class EquipmentDocument {
                     (tokens.size() == 1 ? "" : " · 值 " + (i+1)),Kind.INT));
         } else {
             switch (tag) {
-                case "name", "name2" -> {
+                case "need material" -> {
+                    if(tokens.size()%2!=0)return List.of();
+                    group="兑换费用";
+                    for(int i=1;i<=tokens.size()/2;i++){
+                        specs.add(field("材料 "+i+" · 物品编号",Kind.NONNEG));specs.add(field("材料 "+i+" · 数量",Kind.POSITIVE));
+                    }
+                }
+                case "name", "name2", "basic explain", "detail explain", "explain", "flavor text" -> {
                     group = COMMON;
                     boolean link = tokens.getFirst().kind()==SourceDocument.Kind.ATOM;
-                    specs.add(field((tag.equals("name") ? "名称" : "第二名称") + (link ? "引用" : ""),link ? Kind.LINK : Kind.TEXT));
+                    specs.add(field(TEXT_FIELDS.get(tag)+(link ? "引用" : ""),link ? Kind.LINK : Kind.TEXT));
                 }
                 case "equipment type" -> {
                     group = COMMON; specs.add(field("装备部位",Kind.ENUM));

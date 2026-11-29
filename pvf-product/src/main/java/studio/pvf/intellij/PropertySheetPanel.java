@@ -8,6 +8,7 @@ import java.awt.Component;
 import java.io.IOException;
 import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.Map;
 
 /** Typed native fields grouped by editing task. */
 abstract class PropertySheetPanel extends ResourceDesignPanel<ScriptPropertyDocument> {
@@ -26,6 +27,8 @@ abstract class PropertySheetPanel extends ResourceDesignPanel<ScriptPropertyDocu
     private boolean writable, committing;
     private long stamp;
     private ScriptPropertyDocument document;
+    private Map<Integer,String> commerceRoles = Map.of();
+    private final CommerceCells commerceCells;
 
     PropertySheetPanel(String kind, Apply apply, boolean binaryScript) {
         this.apply=apply; this.binary=binaryScript; currentKind=kind;
@@ -45,6 +48,10 @@ abstract class PropertySheetPanel extends ResourceDesignPanel<ScriptPropertyDocu
         table.setRowSorter(sorter); table.setFillsViewportHeight(true);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setDefaultEditor(String.class, new Editor());
+        commerceCells = switch(kind) {
+            case "equip","avatar","recipe","consumable" -> new CommerceCells(table,2,commerceRolesKey -> commerceRoles.get(commerceRolesKey),String.class);
+            default -> null;
+        };
         table.getTableHeader().setReorderingAllowed(false);
         table.getColumnModel().getColumn(0).setPreferredWidth(70);
         table.getColumnModel().getColumn(1).setPreferredWidth(115);
@@ -57,6 +64,9 @@ abstract class PropertySheetPanel extends ResourceDesignPanel<ScriptPropertyDocu
         add(footer,BorderLayout.SOUTH);
     }
     JTable values() { return table; }
+    boolean hasCommerceFields(){return commerceCells!=null;}
+    java.util.Set<String> commerceFields(){return java.util.Set.copyOf(commerceRoles.values());}
+    void commerceData(Map<String,Map<String,CommerceCatalog.Option>> data){commerceCells.update(data);}
     final void applyDocumentEdit(ScriptPropertyDocument expected, studio.pvf.sceneedit.ScriptEdit edit) throws IOException {
         if(!writable || document!=expected)throw new IOException("文档已变化，请重新选择记录");
         apply.apply(stamp,edit);
@@ -80,6 +90,7 @@ abstract class PropertySheetPanel extends ResourceDesignPanel<ScriptPropertyDocu
         stamp=version; writable=canWrite && next!=null;
         if (document!=next) {
             document=next;
+            if(commerceCells!=null)commerceRoles=next==null?Map.of():CommerceChoices.roles(next);
             fields.fireTableDataChanged();
             if (next!=null) {
                 currentKind=next.kind(); title.setText(designTitle());

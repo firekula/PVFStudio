@@ -2,6 +2,8 @@ package studio.pvf.workspace;
 
 import java.io.IOException;
 import java.nio.charset.Charset;
+import java.nio.charset.CharacterCodingException;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HexFormat;
@@ -16,8 +18,73 @@ public final class NativeAttachmentCodec {
             "^\\{\\\\rtf1[ \\r\\n\\t]*(?:\\\\[a-zA-Z]+(?:-?\\d+)?[ \\r\\n\\t]*)*?\\\\ansicpg(\\d+)\\b");
     private NativeAttachmentCodec() {}
 
+    private static int dictionaryEnd(byte[] bytes) {
+        int end=bytes.length;
+        while (end>0 && bytes[end-1]==0) end--;
+        if (end==0) return -1;
+        boolean hasKey=false;
+        for (int i=0;i<end;i++) {
+            if (bytes[i]==0) return -1;
+            if (bytes[i]=='>') hasKey=true;
+        }
+        return hasKey?end:-1;
+    }
+
+    static boolean mixedJapanese(String name) { return name.endsWith(".jpn.str") || name.endsWith(".jap.str"); }
+    static boolean damagedCommentText(String name) { return name.equals("nexon/aradspecialuseitems.txt"); }
+
+    // Some original dictionaries mix CP932 translations with damaged authoring comments.
+    // Represent just the unrepresentable bytes. Both of these historical encodings use at most two bytes per character.
+    private static String decodeLegacy(byte[] body, Charset charset) throws IOException {
+        try { return TextCodec.decode(body,charset); }
+        catch (CharacterCodingException invalid) {
+            if (!charset.equals(Charset.forName("windows-31j")) && !charset.equals(Charset.forName("MS949"))) throw invalid;
+        }
+        var out=new StringBuilder();
+        for(int i=0;i<body.length;){
+            if(body[i]>=0){out.append((char)body[i++]);continue;}
+            int start=i;
+            for(int width=1;width<=2 && i+width<=body.length;width++) {
+                try {
+                    String decoded=TextCodec.decode(Arrays.copyOfRange(body,i,i+width),charset);
+                    out.append(decoded);i+=width;break;
+                } catch(CharacterCodingException invalid){ /* Try the double-byte sequence. */ }
+            }
+            if(i==start) out.append('⟦').append(HEX.toHexDigits(body[i++])).append('⟧');
+        }
+        return out.toString();
+    }
+
+    private static byte[] encodeLegacy(String text,byte[] original,Charset charset)throws IOException {
+        // Only files that actually needed byte escapes interpret the visible escape notation.
+        try { TextCodec.decode(original,charset); }
+        catch (CharacterCodingException damaged) { return encodeEscaped(text,charset); }
+        return TextCodec.encode(text,charset);
+    }
+
+    private static byte[] encodeEscaped(String text,Charset charset)throws IOException {
+        var bytes=new ByteArrayOutputStream();
+        int start=0;
+        for(int i=text.indexOf('⟦');i>=0;i=text.indexOf('⟦',start)){
+            if(i+3>=text.length() || text.charAt(i+3)!='⟧' ||
+                    !HexFormat.isHexDigit(text.charAt(i+1)) || !HexFormat.isHexDigit(text.charAt(i+2)))
+                throw new IOException("原始字节应写作 ⟦HH⟧");
+            bytes.writeBytes(TextCodec.encode(text.substring(start,i),charset));
+            bytes.write(HexFormat.fromHexDigits(text,i+1,i+3)); start=i+4;
+        }
+        bytes.writeBytes(TextCodec.encode(text.substring(start),charset));
+        var result=bytes.toByteArray();
+        if(!decodeLegacy(result,charset).equals(text))throw new IOException("修改后原始字节改变了相邻字符边界");
+        return result;
+    }
+
     public static boolean matches(String path, byte[] bytes) {
         String name = path.replace('\\','/').toLowerCase(Locale.ROOT);
+        if (name.endsWith(".str")) {
+            if(!mixedJapanese(name) && (bytes.length==0 || bytes[bytes.length-1]!=0)) return false;
+            return dictionaryEnd(bytes)>=0;
+        }
+        if(damagedCommentText(name)) return bytes.length>0 && bytes[0]=='/';
         if(StaticAttachmentCodec.supportedPath(name))return StaticAttachmentCodec.matches(name,bytes);
         if(name.endsWith(".log")) {
             for(byte b:bytes)if(b==0)return false;
@@ -67,6 +134,11 @@ public final class NativeAttachmentCodec {
 
     public static String decode(String path, byte[] bytes, Charset fallback) throws IOException {
         if (!matches(path,bytes)) throw new IOException("附件布局无法识别");
+        if (path.toLowerCase(Locale.ROOT).endsWith(".str")) {
+            int end=dictionaryEnd(bytes);
+            return decodeLegacy(end==bytes.length?bytes:Arrays.copyOf(bytes,end),fallback);
+        }
+        if(damagedCommentText(path))return decodeLegacy(bytes,fallback);
         if(StaticAttachmentCodec.supportedPath(path))return StaticAttachmentCodec.decode(path,bytes,fallback);
         if(path.toLowerCase(Locale.ROOT).endsWith(".log"))return TextCodec.decode(bytes,StandardCharsets.UTF_8);
         if (path.toLowerCase(Locale.ROOT).endsWith(".xml")) return TextCodec.decode(bytes,xmlEncoding(bytes));
@@ -85,6 +157,13 @@ public final class NativeAttachmentCodec {
 
     public static byte[] encode(String path, String text, byte[] original, Charset fallback) throws IOException {
         if (!matches(path,original)) throw new IOException("附件布局已变化");
+        if (path.toLowerCase(Locale.ROOT).endsWith(".str")) {
+            if(text.indexOf('\0')>=0) throw new IOException("词典内容不能包含零字符");
+            int end=dictionaryEnd(original);
+            byte[] edited=encodeLegacy(text,end==original.length?original:Arrays.copyOf(original,end),fallback);
+            return Arrays.copyOf(edited,edited.length+original.length-dictionaryEnd(original));
+        }
+        if(damagedCommentText(path))return encodeLegacy(text,original,fallback);
         if(StaticAttachmentCodec.supportedPath(path))return StaticAttachmentCodec.encode(path,text,original,fallback);
         if(path.toLowerCase(Locale.ROOT).endsWith(".log"))return TextCodec.encode(text,StandardCharsets.UTF_8);
         if (path.toLowerCase(Locale.ROOT).endsWith(".xml")) {

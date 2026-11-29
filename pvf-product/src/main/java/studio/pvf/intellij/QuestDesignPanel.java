@@ -19,7 +19,7 @@ final class QuestDesignPanel extends CatalogFieldsPanel<QuestDesignPanel.Quest> 
         }
     }
     record Quest(SourceDocument source,List<Reward> rewards,List<Field> conditions,List<Field> setup,
-                 List<Field> messages,List<String> notes,String type) {
+                 List<Field> messages,List<String> notes,String type,boolean binary) {
         Quest {
             rewards = List.copyOf(rewards);
             conditions = List.copyOf(conditions);
@@ -35,7 +35,8 @@ final class QuestDesignPanel extends CatalogFieldsPanel<QuestDesignPanel.Quest> 
         }
         ScriptEdit editField(Field field,String value) throws IOException {
             if (!field.editable()) throw new IOException("该字段格式有待核对。");
-            return integerEdit(source,field.token(),value,Integer.MIN_VALUE,Integer.MAX_VALUE,"任务" + field.label());
+            if(integer(field.token()))return integerEdit(source,field.token(),value,Integer.MIN_VALUE,Integer.MAX_VALUE,"任务" + field.label());
+            return source.replace("修改任务"+field.label(),field.token().range(),NativeField.scalarLiteral(field.token(),value,binary));
         }
     }
     private static final Set<String> META = Set.of("npc index","complete npc index","level","grow type","job change quest",
@@ -106,13 +107,14 @@ final class QuestDesignPanel extends CatalogFieldsPanel<QuestDesignPanel.Quest> 
                         case "type" -> "任务类型";
                         default -> tag;
                     };
-                    setup.add(new Field(tag,label,t,integer(t)));
+                    setup.add(new Field(tag,label,t,true));
                 }
             } else if (MESSAGES.contains(tag)) {
-                for(var t:section.values()) messages.add(new Field(tag,tag,t,false));
+                String label=switch(tag){case "name"->"任务名称";case "depend message"->"接取文案";case "condition message"->"目标文案";default->"完成文案";};
+                for(var t:section.values()) messages.add(new Field(tag,label,t,true));
             } else notes.add("[" + tag + "] 保留原区段");
         }
-        return new Quest(source,rewards,conditions,setup,messages,notes,type);
+        return new Quest(source,rewards,conditions,setup,messages,notes,type,binary);
     }
 
     private static String scalar(SourceDocument source,String tag) {
@@ -187,11 +189,15 @@ final class QuestDesignPanel extends CatalogFieldsPanel<QuestDesignPanel.Quest> 
     private JTable fieldGrid(String id,java.util.function.Supplier<List<Field>> fields) {
         return grid(id,new String[]{"区段","用途","原生值"},()->fields.get().size(),(r,c)->{
             var field=fields.get().get(r);
-            return switch(c) { case 0 -> field.section(); case 1 -> field.label(); default -> field.token().value(); };
+            return switch(c) { case 0 -> field.section(); case 1 -> field.label(); default -> displayedField(field.token()); };
         },(r,c)->{
             var field=fields.get().get(r);
             return c==2 && field.editable() ? value->model.editField(field,value) : null;
         });
+    }
+    private String displayedField(Token token){
+        try{return NativeField.scalarValue(token,binary);}
+        catch(IOException invalid){return token.raw();}
     }
     @Override String designTitle() { return "任务设计"; }
     @Override Quest parse(String text) throws IOException { return read(text,binary); }

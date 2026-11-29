@@ -18,6 +18,7 @@ final class ActorDesignPanel extends PropertySheetPanel {
     private final DefaultListModel<Jump> links=new DefaultListModel<>();
     private final JList<Jump> linkList=new JList<>(links);
     private final Metrics metrics=new Metrics();
+    private final JCheckBox invisible=new JCheckBox("处理时隐藏 NPC");
     private ScriptPropertyDocument snapshot;
     private record Jump(int row,String title) {
         @Override public String toString(){return title;}
@@ -41,7 +42,15 @@ final class ActorDesignPanel extends PropertySheetPanel {
             overview.add(view,BorderLayout.NORTH);
         }
         switch(family) {
-            case "npc" -> overview.add(portraits,BorderLayout.CENTER);
+            case "npc" -> {
+                overview.add(portraits,BorderLayout.CENTER);overview.add(invisible,BorderLayout.NORTH);
+                invisible.setName("npc-invisible-on-proc");invisible.setToolTipText("[set invisible on proc]");
+                invisible.addActionListener(e->{
+                    if(snapshot==null || !finishEditing())return;
+                    try{applyDocumentEdit(snapshot,invisibility(snapshot,invisible.isSelected()));}
+                    catch(IOException invalid){report(invalid.getMessage());invisible.setSelected(!invisible.isSelected());}
+                });
+            }
             case "monster","creature","pet" -> {
                 metrics.setName("actor-metrics");
                 metrics.setPreferredSize(new Dimension(180,53));
@@ -68,6 +77,25 @@ final class ActorDesignPanel extends PropertySheetPanel {
         String id=kind(path);
         if(id.isEmpty())throw new IOException("未识别的角色资源扩展名");
         return ActorFields.parse(id,text,binary);
+    }
+
+    static studio.pvf.sceneedit.ScriptEdit invisibility(ScriptPropertyDocument document,boolean enable)throws IOException {
+        var source=document.source();
+        var tags=source.sections("set invisible on proc");
+        if(tags.size()>1 || !tags.isEmpty() && !tags.getFirst().values().isEmpty())throw new IOException("该 NPC 的隐藏标记含有额外数据");
+        if(enable==!tags.isEmpty())throw new IOException("隐藏标记已变化");
+        if(!enable)return source.replace("取消隐藏标记",tags.getFirst().heading().range(),"");
+        int end=source.text().length();String newline=source.newline();
+        String prefix=end==0 || source.text().endsWith("\n") || source.text().endsWith("\r")?"":newline;
+        return source.replace("添加隐藏标记",new studio.pvf.sceneedit.SourceDocument.Range(end,end),prefix+"[set invisible on proc]"+newline);
+    }
+    @Override void install(ScriptPropertyDocument model,long version,boolean writable,String error){
+        super.install(model,version,writable,error);
+        if(family.equals("npc")){
+            var flags=model==null?List.<studio.pvf.sceneedit.SourceDocument.Section>of():model.source().sections("set invisible on proc");
+            invisible.setSelected(!flags.isEmpty());
+            invisible.setEnabled(writable && model!=null && (flags.isEmpty() || flags.size()==1 && flags.getFirst().values().isEmpty()));
+        }
     }
 
     private void reveal(int row) {

@@ -21,6 +21,7 @@ class IndexDesignPanel extends ResourceDesignPanel<IndexDocument> {
     private final TableRowSorter<Records> sorter;
     private final JTextField filter = new JTextField();
     private final JPanel firstMapping=new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING));
+    private final JTextField firstKey=new JTextField(16);
     private final JSpinner firstId=new JSpinner(new SpinnerNumberModel(1,0,Integer.MAX_VALUE,1));
     private final JLabel status = new JLabel();
     private IndexDocument document;
@@ -83,7 +84,11 @@ class IndexDesignPanel extends ResourceDesignPanel<IndexDocument> {
         });
         label.setDisplayedMnemonic(KeyEvent.VK_F);
         search.add(label, BorderLayout.WEST); search.add(filter, BorderLayout.CENTER);
-        if(!isStrings()){
+        if(isStrings()){
+            firstKey.setName("dictionary-first-key");
+            firstMapping.add(new JLabel("首条文本键"));firstMapping.add(firstKey);
+            firstMapping.setVisible(false);search.add(firstMapping,BorderLayout.EAST);
+        }else{
             firstMapping.add(new JLabel("首条映射编号"));firstMapping.add(firstId);firstMapping.setVisible(false);
             firstId.addChangeListener(e->records.fireTableDataChanged());search.add(firstMapping,BorderLayout.EAST);
         }
@@ -124,10 +129,10 @@ class IndexDesignPanel extends ResourceDesignPanel<IndexDocument> {
         refreshStatus();
     }
     private void refreshStatus() {
-        if(seeding() && diagnostic.isEmpty()){status.setText("填写首条资源路径后即可保存索引。");return;}
+        if(seeding() && diagnostic.isEmpty()){status.setText(isStrings()?"输入文本键后，在译文格填入首条译文。":"填写首条资源路径后即可保存索引。");return;}
         status.setText(diagnostic.isEmpty() ? "显示 " + table.getRowCount() + " / " + records.getRowCount() + " 条记录" : diagnostic);
     }
-    private boolean seeding(){return !isStrings() && document!=null && document.rows().isEmpty();}
+    private boolean seeding(){return document!=null && document.rows().isEmpty();}
 
     private final class Records extends AbstractTableModel {
         @Override public int getRowCount() { return document == null ? 0 : seeding()?1:document.rows().size(); }
@@ -137,11 +142,11 @@ class IndexDesignPanel extends ResourceDesignPanel<IndexDocument> {
         }
         @Override public Class<?> getColumnClass(int column) { return column == 2 ? Integer.class : String.class; }
         @Override public Object getValueAt(int row, int column) {
-            if(seeding())return column==0?firstId.getValue().toString():column==1?"":null;
+            if(seeding())return column==0?(isStrings()?firstKey.getText():firstId.getValue().toString()):column==1?"":null;
             var entry = document.rows().get(row);
             return switch (column) { case 0 -> entry.key(); case 1 -> entry.value(); default -> entry.line(); };
         }
-        @Override public boolean isCellEditable(int row, int column) { return writable && (seeding()?column==1:column < 2 && document.editable(row)); }
+        @Override public boolean isCellEditable(int row, int column) { return writable && (seeding()?column==1:column < 2 && document.editable(row) && (column!=0 || document.rows().get(row).keyStart()>=0)); }
     }
 
     /** Validate before completing the cell; an invalid or stale value stays available for correction. */
@@ -163,8 +168,8 @@ class IndexDesignPanel extends ResourceDesignPanel<IndexDocument> {
                 if (!writable || version != stamp || original != document) throw new IOException("文档已变化，请重新选择记录");
                 String value = getCellEditorValue().toString();
                 if (!records.getValueAt(record, field).equals(value)) {
-                    if(seeding())try{firstId.commitEdit();}catch(java.text.ParseException e){throw new IOException("请输入有效资源编号");}
-                    var edit = seeding()?document.firstMapping(firstId.getValue().toString(),value):document.edit(record, field, value);
+                    if(seeding()&&!isStrings())try{firstId.commitEdit();}catch(java.text.ParseException e){throw new IOException("请输入有效资源编号");}
+                    var edit = seeding()?document.firstMapping(isStrings()?firstKey.getText():firstId.getValue().toString(),value):document.edit(record, field, value);
                     committing = true;
                     apply.apply(version, edit);
                 }

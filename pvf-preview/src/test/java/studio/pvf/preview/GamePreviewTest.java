@@ -10,6 +10,33 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GamePreviewTest {
+    @Test void alternateClassSkillReadsItsOwnCharacterMotionFromSharedFolder() throws Exception {
+        var data=data();
+        data.put("character/gunner/atgunner.chr","[etc motion] `female/spark.ani`");
+        data.put("character/gunner/female/spark.ani",data.get("character/gunner/body.ani"));
+        var options=new GamePreview.Options("gunner","waiting motion",Map.of(),1,false,"");
+        var g=GamePreview.load("skill/atgunner/spark.skl","[type] `[active]`",data::get,data.keySet(),new Pixels(),options);
+        assertEquals("atgunner",g.appearance().job());
+        assertTrue(g.animationSources().contains("character/gunner/female/spark.ani"));
+        assertFalse(g.animationSources().contains("character/gunner/body.ani"));
+    }
+
+    @Test void laterSkillExposesAuthoredClipsAndDistinctJobLocalCandidates() throws Exception {
+        var files=data();
+        String owner="skill/gunner/spark.skl", effect="character/gunner/effect/animation/spark1.ani";
+        files.put(effect,files.get("character/gunner/body.ani"));
+        files.put("character/fighter/effect/animation/spark1.ani",files.get(effect));
+        files.put("character/gunner/effect/animation/sparkle.ani",files.get(effect));
+        files.put("skill/gunner/ref.ani",files.get(effect));
+        var opt=new GamePreview.Options("gunner","waiting motion",Map.of(),1,false,"");
+        var direct=GamePreview.load(owner,"[effect] `ref.ani`",files::get,files.keySet(),new Pixels(),opt);
+        assertEquals("skill/gunner/ref.ani",direct.animationSources().get(0));
+        var sameName=GamePreview.load(owner,"[type] `[active]`",files::get,files.keySet(),new Pixels(),opt);
+        assertEquals(List.of(effect),sameName.animationSources());
+        assertTrue(sameName.effects().stream().anyMatch(e->e.path().equals(effect)&&e.note().contains("同名")));
+        assertFalse(sameName.render(0,false).draws().isEmpty());
+    }
+
     @Test void actorBoxUsesCurrentFrameAndIncludesOnlyMountedAttackLayers() throws Exception {
         var files=data();
         files.put("character/gunner/body.ani","""

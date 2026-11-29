@@ -24,6 +24,7 @@ public final class NpkResources implements ScenePreview.SpriteLookup {
     private static final Pattern VARIABLE = Pattern.compile("%0?(\\d{0,2})d");
     private static final long CACHE_LIMIT = 32L * 1024 * 1024;
     private final Path directory;
+    private Map<Integer,String> interfaceStrings;
     private final int packCount;
     private final int looseImageCount;
     private final Map<String, List<Entry>> entries;
@@ -214,6 +215,10 @@ public final class NpkResources implements ScenePreview.SpriteLookup {
         if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("预览读取已取消");
     }
 
+    @Override public synchronized String interfaceText(int id)throws IOException{
+        if(interfaceStrings==null)interfaceStrings=ClientInterfaceStrings.load(directory);
+        return interfaceStrings.get(id);
+    }
     public Path directory() { return directory; }
     public int packCount() { return packCount; }
     public int looseImageCount() { return looseImageCount; }

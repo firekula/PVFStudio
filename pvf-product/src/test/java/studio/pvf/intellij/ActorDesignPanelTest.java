@@ -8,6 +8,15 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ActorDesignPanelTest {
+    @Test void markerOnlyNpcCanToggleItsNativeVisibilityFlag() throws Exception {
+        String source="#PVF_File\n[set invisible on proc]\n";
+        var doc=ActorDesignPanel.parseActor("npc/westcoastdummy.npc",source,true);
+        var removed=ActorDesignPanel.invisibility(doc,false).applyTo(source);
+        assertFalse(removed.contains("[set invisible on proc]"));
+        var empty=ActorDesignPanel.parseActor("npc/westcoastdummy.npc",removed,true);
+        assertTrue(ActorDesignPanel.invisibility(empty,true).applyTo(removed).contains("[set invisible on proc]"));
+    }
+
     @Test void characterSwitchesToExactGrowthBranchWithoutEditingTheInitialHp() throws Exception {
         SwingUtilities.invokeAndWait(()->{
             try {

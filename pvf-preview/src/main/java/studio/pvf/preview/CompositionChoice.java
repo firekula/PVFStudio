@@ -1,0 +1,42 @@
+package studio.pvf.preview;
+
+import java.util.*;
+
+/** An actual room or motion declared by the document. The ordinal selects the matching equipment motion. */
+public record CompositionChoice(String tag, int ordinal, String reference, String label) {
+    @Override public String toString() { return label; }
+
+    public static List<CompositionChoice> forSource(String path,String text) {
+        var choices=new ArrayList<CompositionChoice>();
+        if(path.endsWith(".twn")) {
+            for(var s:ResourceScript.sections(text)){
+                if(!s.tag().equals("area") || s.values().size()<2)continue;
+                String map=s.values().get(1).replace('\\','/').toLowerCase(Locale.ROOT);
+                if(!map.endsWith(".map"))continue;
+                if(!map.startsWith("map/"))map="map/"+map;
+                choices.add(new CompositionChoice("area",choices.size(),map,"区域 "+s.values().get(0)+" · "+map));
+            }
+            return List.copyOf(choices);
+        }
+        EntityScript.Kind kind=actorKind(path);
+        if(kind==null)return List.of();
+        for(var s:ResourceScript.sections(text)){
+            if(s.tag().startsWith("/") || !(s.tag().contains("motion")||s.tag().contains("action")||s.tag().contains("animation")))continue;
+            int ordinal=0;
+            for(String p:s.values()){
+                String lower=p.toLowerCase(Locale.ROOT);
+                if(!lower.endsWith(".ani")&&!lower.endsWith(".act"))continue;
+                choices.add(new CompositionChoice(s.tag(),ordinal++,p,"组合动作 · ["+s.tag()+"] "+p));
+            }
+        }
+        choices.sort(Comparator.comparingInt(c -> c.tag().equals(kind.motion())?0:c.tag().equals(kind.action())?1:2));
+        return List.copyOf(choices);
+    }
+
+    static EntityScript.Kind actorKind(String path){
+        if(path.endsWith(".mob"))return EntityScript.Kind.MONSTER;
+        if(path.endsWith(".npc"))return EntityScript.Kind.NPC;
+        if(path.endsWith(".obj"))return EntityScript.Kind.PASSIVE;
+        return null;
+    }
+}
