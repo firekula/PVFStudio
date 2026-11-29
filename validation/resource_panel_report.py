@@ -36,18 +36,29 @@ def write_html_report(results, report):
         key = c.get('prototype_id') or c['panel']
         name = escape(names.get(key, key))
         url = escape(c['screenshot'], quote=True) if c.get('screenshot') else ''
-        link = f'<a href="{url}" target="_blank">打开截图</a>' if url else '—'
+        link = f'<a href="{url}" target="_blank">字段回读截图</a>' if url else '—'
+        if c.get('preview_screenshot'):
+            if not (results / c['preview_screenshot']).is_file():
+                raise FileNotFoundError(results / c['preview_screenshot'])
+            picture = escape(c['preview_screenshot'], quote=True)
+            link += f'<br><a href="{picture}" target="_blank">完整资源预览</a>'
+            if c.get('preview_audit'):
+                audit = escape(c['preview_audit'], quote=True)
+                link += f' · <a href="{audit}" target="_blank">整包核对</a>'
         history = (escape(c['undo_observed']) + ' → ' + escape(c['redo_observed'])) if c.get('undo_redo_exercised') else '未测'
         rows.append(f'<tr><th>{name}</th><td><code>{escape(c["path"])}</code></td>'
                     f'<td>{escape(c["before"])}</td><td>{history}</td><td>{escape(c["draft"])}</td>'
                     f'<td>{escape(c["reopened"])}</td><td>{link}</td></tr>')
+    fixture_note = ''
+    if report.get('fixture_sha256') and report['fixture_sha256'] != report.get('original_sha256'):
+        fixture_note = '<p>字段回读使用原包节选。动作与贴图需另行加载，有画面验证的用例附有完整资源预览。</p>'
     html = f'''<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>PVFStudio 桌面验收 · {mode}</title>
 <style>*{{box-sizing:border-box}}body{{margin:0 auto;max-width:1540px;padding:32px;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif;color:#21272d;background:#f4f3ee}}h1{{font-size:28px;margin:0 0 8px}}
 nav a{{margin-right:18px}}a{{color:#1c5876}}label{{display:block;margin:22px 0 12px}}input{{font:inherit;width:min(380px,100%);padding:.45rem;border:1px solid #999;border-radius:4px}}
 section{{overflow:auto;background:#fff;border:1px solid #ccc}}table{{border-collapse:collapse;width:100%}}th,td{{text-align:left;border-bottom:1px solid #ddd;padding:9px 12px}}
 thead th{{background:#252f36;color:#fff;white-space:nowrap}}tbody th{{min-width:100px}}td{{max-width:430px;overflow-wrap:anywhere}}code{{font:12px/1.4 Consolas,monospace}}</style>
-</head><body><h1>PVFStudio 桌面验收 · {mode}</h1><p>{len(rows)} 个用例。每张截图来自新工作区重新打开导出的 PVF。</p>
+</head><body><h1>PVFStudio 桌面验收 · {mode}</h1><p>{len(rows)} 个用例。字段截图记录在新工作区重新打开导出 PVF 后的值。</p>{fixture_note}
 <nav><a href="resource-design-verified.json">独立校验报告</a><a href="edited.pvf">本次导出的 PVF</a></nav>
 <label>查找面板、路径或字段值　<input type="search" id="filter"></label>
 <section><table><thead><tr><th>面板</th><th>资源路径</th><th>初始值</th><th>撤销 → 重做</th><th>重开草稿</th><th>重开新包</th><th>桌面窗口</th></tr></thead>
