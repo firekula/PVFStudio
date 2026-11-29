@@ -171,6 +171,70 @@ final class FramePlaybackSmoke {
                 edt(()->{screenshot(window,output.resolve(boss?"platany-3001-300ms.png":"gold-golem-35-300ms.png"));return null;});
                 rows.add(mob+"\t300 ms\t"+expected);
             }
+            edt(()->{window.openEntry("monster/goblin/bombkagelland.mob");return null;});
+            waitFor(()->hasBody(preview,"animation_bombkagel/stay.ani")
+                    && preview.renderedScene().draws().stream().filter(d->d.layer()!=null
+                        && d.layer().path().startsWith("equipment/monster/goblin/skycastle/")).count()==5,
+                    "ground Bomb Kagel's five visible equipment layers");
+            edt(()->{screenshot(window,output.resolve("bomb-kagel-64.png"));return null;});
+            rows.add("monster/goblin/bombkagelland.mob\t1/1\tbody and five equipped layers");
+
+            edt(()->{window.openEntry("monster/wraith/wraithlilith.mob");return null;});
+            Predicate<Object> fireFlower=x->x instanceof CompositionChoice c && c.tag().equals("attack motion") && c.ordinal()==5;
+            waitFor(()->hasBody(preview,"wraithlilithani/stay.ani") && !refresh.isRunning()
+                    && components(preview,JComboBox.class).stream().anyMatch(combo->tryChoose(combo,fireFlower)), "select Lilith FireFlower");
+            waitFor(()->hasBody(preview,"wraithlilithani/fireflower.ani") && preview.renderedScene().milliseconds()==0
+                    && preview.renderedScene().draws().stream().anyMatch(d->d.layer()!=null
+                        && d.layer().path().endsWith("/ef_glow.ani")), "visible Lilith FireFlower glow at 0 ms");
+            edt(()->{screenshot(window,output.resolve("lilith-50077-fireflower.png"));return null;});
+            rows.add("monster/wraith/wraithlilith.mob\tattack[5] frame 1 at 0 ms\tEF_Glow");
+
+            edt(()->{window.openEntry("monster/lotus/lotus.mob");return null;});
+            waitFor(()->hasBody(preview,"lotusani/stay.ani") && ui.at(1,4)
+                    && preview.renderedScene().draws().stream().filter(d->d.layer()!=null
+                        && d.layer().path().startsWith("monster/lotus/lotusani/")).count()==9,
+                    "Lotus nest and four tentacles at the start of its idle cycle");
+            edt(()->{screenshot(window,output.resolve("lotus-3002-idle.png"));ui.bar().setValue(2);return null;});
+            waitFor(()->ui.at(2,4) && preview.renderedScene().milliseconds()==100
+                    && preview.renderedScene().draws().stream().filter(d->d.layer()!=null
+                        && d.layer().path().matches(".*/leg[1-4]ready\\.ani") && d.layer().frameIndex()==1).count()==4,
+                    "Lotus tentacles on the second composed frame");
+            rows.add("monster/lotus/lotus.mob\twait 1/4 and 2/4\tfive nest layers and four moving tentacles");
+
+            edt(()->{window.openEntry("monster/starfish/starfishking.mob");return null;});
+            Predicate<Object> rolling=x->x instanceof CompositionChoice c && c.tag().equals("attack motion") && c.ordinal()==5
+                    && c.reference().endsWith("CrazyLandRollingReady.ani");
+            waitFor(()->!refresh.isRunning() && components(preview,JComboBox.class).stream().anyMatch(combo->tryChoose(combo,rolling)),
+                    "select StarFishKing rolling attack");
+            waitFor(()->ui.at(1,170) && hasBody(preview,"greatanimation/crazylandrollingready.ani"),"charge starts on the first body");
+            edt(()->{ui.bar().setValue(28);return null;});
+            waitFor(()->ui.at(28,170) && preview.renderedScene().milliseconds()==2000
+                    && preview.renderedScene().draws().stream().anyMatch(d->d.layer()!=null && d.layer().frameIndex()==0
+                        && d.layer().path().endsWith("/crazylandrollingdoing.ani")),
+                    "first frame of the rolling ANI after the two second charge");
+            edt(()->{screenshot(window,output.resolve("starfish-251-roll-2000ms.png"));return null;});
+            rows.add("monster/starfish/starfishking.mob\tattack[5] 28/170 at 2000 ms\trolling ANI frame 1");
+            edt(()->{window.openEntry("monster/nugol/nugol.mob");return null;});
+            Predicate<Object> spines=x->x instanceof CompositionChoice c && c.tag().equals("attack motion") && c.ordinal()==1
+                    && c.reference().equalsIgnoreCase("Nugol_Animation/SpineOut.ani");
+            waitFor(()->!refresh.isRunning() && components(preview,JComboBox.class).stream().anyMatch(combo->tryChoose(combo,spines)),
+                    "select the adult Nugol spine attack");
+            waitFor(()->ui.at(1,48) && hasBody(preview,"/spineout.ani"),"Nugol extends its spines");
+            edt(()->{ui.bar().setValue(6);return null;});
+            waitFor(()->ui.at(6,48) && preview.renderedScene().milliseconds()==820 && hasBody(preview,"/spinespin.ani")
+                    && preview.renderedScene().draws().stream().anyMatch(d->d.layer()!=null && d.layer().path().endsWith("/spinespinbackground.ani")),
+                    "Nugol spin and attached effect at 820 ms");
+            edt(()->{screenshot(window,output.resolve("nugol-1084-spin-820ms.png"));ui.bar().setValue(44);return null;});
+            waitFor(()->ui.at(44,48) && preview.renderedScene().milliseconds()==3820 && hasBody(preview,"/spinein.ani")
+                    && preview.renderedScene().draws().stream().noneMatch(d->d.layer()!=null && d.layer().path().endsWith("/spinespinbackground.ani")),
+                    "Nugol retracts its spines and releases the effect at 3820 ms");
+            rows.add("monster/nugol/nugol.mob\tattack[1] 6/48 at 820 ms and 44/48 at 3820 ms\tspin effect lifetime");
+            edt(()->{window.openEntry("map/2ndbackbone/b4001.map");return null;});
+            waitFor(()->preview.renderedScene()!=null && preview.renderedScene().entities().stream()
+                    .map(e->e.info()).anyMatch(e->e.spawn().id()==3002 && e.animations().size()==10)
+                    && preview.renderedScene().draws().stream().filter(d->d.prepared().source().img().startsWith("sprite/monster/lotus/")).count()>=9,
+                    "Lotus composition loaded from a real Second Spine room");
+            rows.add("map/2ndbackbone/b4001.map\t3002\tnest and tentacles present");
             edt(()->{window.openEntry("map/ocean/b2401.map");return null;});
             for(int id:List.of(3001,35)){
                 var expected=goldGolemAnimations(id==3001,"stay.ani");

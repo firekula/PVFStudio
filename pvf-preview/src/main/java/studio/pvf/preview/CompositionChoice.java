@@ -24,6 +24,10 @@ public record CompositionChoice(String tag, int ordinal, String reference, Strin
             if(s.tag().equals("ready action") || s.tag().startsWith("/") || !(s.tag().contains("motion")||s.tag().contains("action")||s.tag().contains("animation")))continue;
             int ordinal=0;
             for(String p:s.values()){
+                if(p.isEmpty() && kind==EntityScript.Kind.MONSTER && s.tag().endsWith(" motion")) {
+                    ordinal++;
+                    continue;
+                }
                 String lower=p.toLowerCase(Locale.ROOT);
                 if(!lower.endsWith(".ani")&&!lower.endsWith(".act"))continue;
                 choices.add(new CompositionChoice(s.tag(),ordinal++,p,"组合动作 · ["+s.tag()+"] "+p));

@@ -42,7 +42,8 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
     private final JComboBox<Object> references = new JComboBox<>();
     private String requestedTownMap="";
     private final JPanel appearanceTools=new JPanel(new FlowLayout(FlowLayout.LEFT,4,0));
-    private final JComboBox<MonsterAppearance> appearance=new JComboBox<>(MonsterAppearance.values());
+    private final JComboBox<MonsterAppearance> appearance=new JComboBox<>(new MonsterAppearance[]{MonsterAppearance.FULL});
+    private MonsterAppearance requestedAppearance = MonsterAppearance.FULL;
     private final JPanel armorTools=new JPanel(new FlowLayout(FlowLayout.LEFT,4,0));
     private final JPanel motionTools=new JPanel(new FlowLayout(FlowLayout.LEFT,4,0));
     private final JComboBox<ScenePreview.ArmorMode> armorMode=new JComboBox<>(ScenePreview.ArmorMode.values());
@@ -56,8 +57,13 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
     private LayerBookmark pendingBookmark;
     private boolean restoringPose, highlightLayer;
     record LayerBookmark(String path,CompositionChoice motion,MonsterAppearance appearance,ScenePreview.ArmorMode armor,
-                         int percent,String variants,int frame,boolean pinned,long time,long frameStart,long duration,
-                         long triggeredAt,long hitAt,boolean stun,String layerKey,double panX,double panY,double freeZoom) {}
+                         int percent,String variants,int frame,boolean pinned,long time,long frameStart,long duration,long loopStart,
+                         long triggeredAt,long hitAt,boolean stun,String layerKey,double panX,double panY,double freeZoom) {
+        LayerBookmark withAppearance(MonsterAppearance replacement) {
+            return new LayerBookmark(path, motion, replacement, armor, percent, variants, frame, pinned, time,
+                    frameStart, duration, loopStart, triggeredAt, hitAt, stun, layerKey, panX, panY, freeZoom);
+        }
+    }
     private final JSpinner motionPercent=new JSpinner(new SpinnerNumberModel(100,1,400,1));
     private long triggeredAt,hitAt=-1;
     private final JButton armorHit=new JButton("模拟受击");
@@ -126,10 +132,26 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         references.setToolTipText("选择当前配置中的图标、图片或 ANI 引用");
         header.add(Box.createVerticalStrut(6)); header.add(references);
         appearance.setName("monster-appearance");
-        appearance.setToolTipText("按第二章驱逐者的体力阈值显示脱落部件。");
-        appearanceTools.add(new JLabel("部件状态"));appearanceTools.add(appearance);appearanceTools.setVisible(false);
+        appearance.setToolTipText("选择此怪物在第二章客户端中的外观状态。");
+        appearance.setRenderer(new DefaultListCellRenderer() {
+            @Override public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                                    boolean selected, boolean focus) {
+                var label = value == MonsterAppearance.FULL && appearance.getItemCount() > 1
+                        && appearance.getItemAt(1) == MonsterAppearance.RUNE_BLUE ? "黑色符文（初始）" : value;
+                return super.getListCellRendererComponent(list, label, index, selected, focus);
+            }
+        });
+        appearanceTools.add(new JLabel("外观状态"));appearanceTools.add(appearance);appearanceTools.setVisible(false);
         header.add(appearanceTools);
-        appearance.addActionListener(e->{if(!changing && source!=null){pendingBookmark=null;loadSelection();}});
+        appearance.addActionListener(e->{
+            if (changing || source == null) return;
+            requestedAppearance = (MonsterAppearance) appearance.getSelectedItem();
+            var pose = layerBookmark();
+            pendingBookmark = pose == null ? null : pose.withAppearance(requestedAppearance);
+            // Re-indexing can be between clearing and repopulating the motion list. Its
+            // completion will load the selected state; cancelling that job loses the list.
+            if (references.getSelectedItem() instanceof CompositionChoice) loadSelection();
+        });
         armorMode.setName("monster-armor-mode");
         armorTools.add(new JLabel("霸体"));armorTools.add(armorMode);armorTools.setVisible(false);header.add(armorTools);
         armorMode.addActionListener(e->{if(!changing && scene!=null){hitAt=-1;triggeredAt=sceneClock.milliseconds();renderScene();}});
@@ -228,7 +250,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
                 long duration=scene.playbackTimeline().duration();
                 long now=sceneClock.milliseconds(),pose=scene.motionTime(now,(int)motionPercent.getValue());
                 if(duration>0 && pose>=duration){
-                    long inCycle=sceneTime(pose%duration);
+                    long inCycle=sceneTime(scene.playbackTimeline().positionAt(pose,true));
                     triggeredAt=Math.max(0,triggeredAt-(now-inCycle));
                     hitAt=hitAt<0?-1:Math.max(-1,hitAt-(now-inCycle));
                     sceneClock.seek(inCycle);
@@ -390,10 +412,10 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         int frame=scene.playbackFrame(canvas.scene);
         if(frames==null || frame<0)return null;
         var layer=layers.selected();
-        return new LayerBookmark(source.path(),motion,(MonsterAppearance)appearance.getSelectedItem(),
+        return new LayerBookmark(source.path(),motion,requestedAppearance,
                 (ScenePreview.ArmorMode)armorMode.getSelectedItem(),(int)motionPercent.getValue(),variants.getText(),
                 frame,selectedSceneFrame==frame,canvas.scene.milliseconds(),sceneTime(frames.frameStart(frame)),
-                sceneTime(frames.duration()),triggeredAt,hitAt,stun.isSelected(),layer==null?null:layer.key(),
+                sceneTime(frames.duration()),sceneTime(frames.loopStart()),triggeredAt,hitAt,stun.isSelected(),layer==null?null:layer.key(),
                 canvas.panX,canvas.panY,canvas.freeZoom);
     }
 
@@ -407,6 +429,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         pendingBookmark=restore!=null && value!=null && value.path().equals(restore.path())?restore:null;
         restoringPose=false;
         if (!sameSource) {
+            requestedAppearance = MonsterAppearance.FULL;
             layers.prefer(null);highlightLayer=false;
             userPaused=false;editorFrame=0;requestedTownMap="";
             changing=true;appearance.setSelectedItem(MonsterAppearance.FULL);changing=false;
@@ -415,7 +438,8 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         if(pendingBookmark!=null){
             userPaused=true;
             changing=true;
-            appearance.setSelectedItem(pendingBookmark.appearance());
+            if (bookmark != null) requestedAppearance = bookmark.appearance();
+            appearance.setSelectedItem(requestedAppearance);
             armorMode.setSelectedItem(pendingBookmark.armor());
             motionPercent.setValue(pendingBookmark.percent());
             variants.setText(pendingBookmark.variants());
@@ -521,7 +545,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
             try { values = variantValues(); } catch (IOException failure) { fail(failure); return; }
             NpkResources indexed = resources;
             boolean conditional = conditionalEntities.isSelected();
-            var selectedAppearance=(MonsterAppearance)appearance.getSelectedItem();
+            var selectedAppearance = requestedAppearance;
             var armor=(ScenePreview.ArmorMode)armorMode.getSelectedItem();
             submit("载入地图、地块与场景资源", () -> {
                 String path = snapshot.path(), text = snapshot.text();
@@ -542,6 +566,12 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
                 }else loaded=ScenePreview.load(path, text, snapshot.lookup()::read, indexed,snapshot.chapterTwo(), values);
                 return new SceneLoaded(loaded,loaded.render(0,false,conditional,armor,0,100,-1,loaded.playbackTimeline()==null?-1:0),path,text);
             }, loaded -> {
+                var states = loaded.scene().appearanceChoices();
+                changing = true;
+                appearance.setModel(new DefaultComboBoxModel<>(states.toArray(MonsterAppearance[]::new)));
+                requestedAppearance = states.contains(selectedAppearance) ? selectedAppearance : MonsterAppearance.FULL;
+                appearance.setSelectedItem(requestedAppearance);
+                changing = false;
                 acceptLoadedScene(loaded, loaded.sourcePath());
                 appearanceTools.setVisible(loaded.scene().hasPartStages());
                 var actionInfo=loaded.scene().actionInfo();
@@ -783,11 +813,14 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         int index=Math.clamp(bookmark.frame(),0,frames.frameCount()-1);
         long start=sceneTime(frames.frameStart(index)),duration=sceneTime(frames.duration());
         long time=bookmark.time();
-        if(start!=bookmark.frameStart() || duration!=bookmark.duration() || index!=bookmark.frame()){
-            long cycles=loop.isSelected() && bookmark.duration()>0?time/bookmark.duration():0;
-            long withinFrame=time-cycles*bookmark.duration()-bookmark.frameStart();
+        long loopStart=sceneTime(frames.loopStart());
+        if(start!=bookmark.frameStart() || duration!=bookmark.duration() || loopStart!=bookmark.loopStart() || index!=bookmark.frame()){
+            long oldPeriod=bookmark.duration()-bookmark.loopStart();
+            long cycles=loop.isSelected() && oldPeriod>0 && time>=bookmark.duration()
+                    ? (time-bookmark.loopStart())/oldPeriod : 0;
+            long withinFrame=time-cycles*oldPeriod-bookmark.frameStart();
             long end=index+1<frames.frameCount()?sceneTime(frames.frameStart(index+1)):duration;
-            time=cycles*duration+start+Math.clamp(withinFrame,0L,Math.max(0,end-start-1));
+            time=cycles*(duration-loopStart)+start+Math.clamp(withinFrame,0L,Math.max(0,end-start-1));
         }
         selectedSceneFrame=bookmark.pinned() || frames.frameAt(scene.motionTime(time,bookmark.percent()),loop.isSelected())!=index?index:-1;
         triggeredAt=bookmark.triggeredAt()+time-bookmark.time();

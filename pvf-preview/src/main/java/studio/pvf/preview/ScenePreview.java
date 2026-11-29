@@ -17,8 +17,9 @@ public final class ScenePreview {
     private final List<EntityInfo> entities = new ArrayList<>();
     private final Map<Integer,Track> bodies = new HashMap<>();
     private MonsterAppearance appearance = MonsterAppearance.FULL;
-    private boolean partStages;
-    public boolean hasPartStages(){return partStages;}
+    private List<MonsterAppearance> appearanceChoices = List.of(MonsterAppearance.FULL);
+    public List<MonsterAppearance> appearanceChoices(){return appearanceChoices;}
+    public boolean hasPartStages(){return appearanceChoices.size() > 1;}
     private final List<LaunchedObject> projectiles = new ArrayList<>();
     private record LaunchedObject(Emitter emitter, long release, long cycle) {}
     private final SpriteInkBounds ink=new SpriteInkBounds();
@@ -26,6 +27,7 @@ public final class ScenePreview {
     private final Map<Integer,MonsterArmor.State> armorStates = new HashMap<>();
     private boolean attackMotion,recoveringMotion;
     private final Map<Track,Integer> actionStartFrames=new IdentityHashMap<>();
+    private final Map<Track,ChapterTwoMonsterEffects.Layer> nativeEffects=new IdentityHashMap<>();
     private final Set<Track> synchronizedEquipment=Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Track> armorParts=Collections.newSetFromMap(new IdentityHashMap<>());
     private AnimationTimeline hitFlash;
@@ -33,6 +35,7 @@ public final class ScenePreview {
     private boolean hitLoaded;
     private ActorActionInfo actionInfo;
     private Track playbackTrack;
+    private final Map<Track,ChapterTwoMonsterPhases> phasedBodies = new IdentityHashMap<>();
     private final Map<Track,String> layerLabels=new IdentityHashMap<>();
     private boolean actionPreview;
     private boolean chapterTwo;
@@ -183,12 +186,25 @@ public final class ScenePreview {
             }
         }catch(IOException unreadable){scene.warn(kind.list()+"："+unreadable.getMessage());}
         int id=registrations.stream().mapToInt(Integer::intValue).min().orElse(-1);
-        scene.partStages=kind==EntityScript.Kind.MONSTER && MonsterAppearance.supportsDispatch(chapterTwo,registrations);
-        if(scene.partStages)scene.appearance=appearance;
+        if (chapterTwo && kind==EntityScript.Kind.MONSTER && registrations.size()>1) {
+            id=-1;
+            scene.warn("此怪物文件注册了多个编号 "+registrations+"，独立预览显示资源声明的本体与装备。打开引用地图可按出生编号查看对应的构造部件。");
+        }
+        if (kind == EntityScript.Kind.MONSTER)
+            scene.appearanceChoices = MonsterAppearance.forMonster(chapterTwo, id==-1 ? List.of() : registrations);
+        if (appearance != null && scene.appearanceChoices.contains(appearance)) scene.appearance = appearance;
         scene.addEntity(new EntityScript.Spawn(kind,id,0,-SceneCoordinates.ORIGIN_Y,0,false,false,false,0),new Resolved(path,text),motion);
         scene.sortTracks();
         var body=scene.bodies.get(0);
         scene.playbackTrack=body!=null?body:scene.tracks.stream().findFirst().orElse(null);
+        // Lotus's healthy idle body is an empty, single-frame timing stub. Its visible
+        // tentacles are independently looping native attachments with four editable poses.
+        if (body != null && body.timeline().frameCount() == 1 && body.timeline().frame(0).image().isEmpty()) {
+            scene.playbackTrack=scene.tracks.stream().filter(t -> scene.nativeEffects.containsKey(t)
+                            && scene.nativeEffects.get(t).lifetime()==ChapterTwoMonsterEffects.Lifetime.SPAWN)
+                    .filter(t -> t.timeline().frameCount() > 1 && t.animation().frames().stream().anyMatch(f -> !f.image().isEmpty()))
+                    .max(Comparator.comparingInt(t -> t.timeline().frameCount())).orElse(body);
+        }
         try{
             scene.actionInfo=ActorActionInfo.read(path,text,motion,scene.entities.get(0).animations(),
                     body==null?"":body.path(),lookup);
@@ -228,7 +244,8 @@ public final class ScenePreview {
     public AnimationTimeline playbackTimeline(){return playbackTrack==null?null:playbackTrack.timeline();}
     public int playbackFrame(Rendered rendered){
         if(playbackTrack==null)return -1;
-        return rendered.activeFrames().getOrDefault(playbackTrack.order()+":"+playbackTrack.path(),-1);
+        return rendered.activeFrames().getOrDefault(!phasedBodies.containsKey(playbackTrack)
+                ? playbackTrack.order()+":"+playbackTrack.path() : "动作阶段时间轴",-1);
     }
     public String actorFrameDetails(long ms,boolean loop){
         if(playbackTrack==null || actionInfo==null)return "";
@@ -395,9 +412,13 @@ public final class ScenePreview {
     }
     private void addTrack(String path, ResourceScript.Animation animation, double x, double y, int stage,
                           double depth, double scroll, boolean repeat, boolean mirrored, int entity, double repeatPeriod, SceneSource source) {
+        addTrack(path,animation,x,y,stage,depth,scroll,repeat,mirrored,entity,repeatPeriod,source,0);
+    }
+    private void addTrack(String path, ResourceScript.Animation animation, double x, double y, int stage,
+                          double depth, double scroll, boolean repeat, boolean mirrored, int entity, double repeatPeriod, SceneSource source,int loopStartFrame) {
         if (tracks.size() >= 8192) { warn("场景超过 8192 个图层，后续图层未加载"); return; }
         animation.warnings().forEach(warning -> warn(path + "：" + warning));
-        tracks.add(new Track(path, animation, new AnimationTimeline(animation), x, y, stage, depth, scroll, repeat, tracks.size(), mirrored, entity, repeatPeriod, source));
+        tracks.add(new Track(path, animation, new AnimationTimeline(animation,loopStartFrame), x, y, stage, depth, scroll, repeat, tracks.size(), mirrored, entity, repeatPeriod, source));
         // MAP extent comes from its tile rows: decorative/backdrop ANI may intentionally extend far outside it.
         if (!repeat && expandBounds) for (ResourceScript.Frame frame : animation.frames()) {
             if (frame.image().isEmpty() || interfaceLabels.containsKey(frame.image())) continue;
@@ -432,6 +453,7 @@ public final class ScenePreview {
     private void addEntity(EntityScript.Spawn spawn,Resolved selected,CompositionChoice motion) {
         int index = entities.size(); String definitionPath = "", problem = "";
         List<IdlePart> parts = new ArrayList<>();
+        ChapterTwoMonsterPhases bodyPhases=null;
         try {
             var kind = spawn.kind();
             Resolved resolved=selected==null?definitionFor(spawn):selected;
@@ -459,12 +481,31 @@ public final class ScenePreview {
             } else if (!definition.idle().isEmpty()) addIdlePart(parts, definitionPath, definition.idle(), 0);
             else if (!definition.action().isEmpty()) addActionParts(parts, definitionPath, definition.action());
             else if (!particle) problem = "没有 [" + kind.motion() + "] 或 [" + kind.action() + "] 待机动画（可能为逻辑对象）";
+            var outfit=kind==EntityScript.Kind.MONSTER ? NativeEquipmentRecipes.forMonster(spawn.id(),chapterTwo,resolved.text()) : NativeEquipmentRecipes.EMPTY;
+            if (chapterTwo && kind==EntityScript.Kind.MONSTER && !parts.isEmpty()) {
+                try {
+                    var nativeMotion=motion==null ? new CompositionChoice("waiting motion",0,definition.idle(),"") : motion;
+                    var plan=ChapterTwoMonsterPhases.plan(spawn.id(),nativeMotion,resolved.text());
+                    if (plan!=null) {
+                        String owner=definitionPath;
+                        bodyPhases=new ChapterTwoMonsterPhases(plan,reference -> {
+                            var part=loadIdlePart(owner,reference,0,variants);
+                            if (part==null) throw new IOException("阶段动画为空：" + reference);
+                            return new ChapterTwoMonsterPhases.Source(part.path(),scaled(part.animation(),outfit.bodyScale()));
+                        });
+                        parts.set(0,new IdlePart(bodyPhases.paths().get(0),bodyPhases.animation(),parts.get(0).layer()));
+                    }
+                } catch (IOException failure) {
+                    warn(spawn.label() + " 动作阶段：" + failure.getMessage());
+                }
+            }
             IdlePart body=parts.isEmpty()?null:parts.get(0);
             Map<String, Gear> worn = new LinkedHashMap<>();
-            var outfit=kind==EntityScript.Kind.MONSTER ? NativeEquipmentRecipes.forMonster(spawn.id(),chapterTwo) : NativeEquipmentRecipes.EMPTY;
             List<NativeEquipmentRecipes.Equipment> equipmentList = new ArrayList<>();
-            definition.equipment().forEach(path -> equipmentList.add(new NativeEquipmentRecipes.Equipment(path, List.of())));
+            definition.equipment().forEach(path -> equipmentList.add(new NativeEquipmentRecipes.Equipment(path, List.of(), outfit.declaredGearScale())));
             equipmentList.addAll(outfit.equipment());
+            for (String replacement : appearance.equipment())
+                equipmentList.add(new NativeEquipmentRecipes.Equipment(replacement, List.of()));
             for (var equipment : equipmentList) {
                 try {
                     Resolved gear = resolveEquipment(definitionPath, equipment.path());
@@ -474,9 +515,11 @@ public final class ScenePreview {
                             equipment.variation().isEmpty() ? part.variation() : equipment.variation(),equipment.animationScale()));
                 } catch (IOException failure) { warn(spawn.label() + " 装备 " + equipment.path() + "：" + failure.getMessage()); problem = "部分装备未加载"; }
             }
-            partStages=partStages && body!=null && MonsterAppearance.hasRequiredParts(worn.keySet());
-            if(partStages)worn.keySet().removeIf(appearance::removed);
-            else appearance=MonsterAppearance.FULL;
+            if (hasPartStages() && (body == null || !MonsterAppearance.hasRequiredParts(spawn.id(), worn.keySet()))) {
+                appearanceChoices = List.of(MonsterAppearance.FULL);
+                appearance = MonsterAppearance.FULL;
+            }
+            if (hasPartStages()) worn.keySet().removeIf(appearance::removed);
             Set<Integer> hidden = new HashSet<>(); worn.values().forEach(gear -> hidden.addAll(gear.part().hidden()));
             parts.removeIf(part -> hidden.contains(part.layer()));
             var equippedParts=new IdentityHashMap<IdlePart,Gear>();
@@ -492,6 +535,26 @@ public final class ScenePreview {
             }
             var attached=Collections.newSetFromMap(new IdentityHashMap<IdlePart,Boolean>());
             attached.addAll(parts);
+            var nativeParts=new IdentityHashMap<IdlePart,ChapterTwoMonsterEffects.Layer>();
+            if (chapterTwo && kind == EntityScript.Kind.MONSTER) {
+                for (var effect : ChapterTwoMonsterEffects.forAction(spawn.id(), motion, resolved.text())) {
+                    try {
+                        var part = loadIdlePart(definitionPath, effect.path(), effect.layer(), variants);
+                        if (part != null) {
+                            double y=effect.y();
+                            if (ChapterTwoMonsterEffects.castsAtActorTop(spawn.id()))
+                                y+=idleImageTop(definitionPath,definition.idle());
+                            var placed = new IdlePart(part.path(), part.animation(), effect.layer(),
+                                    effect.x(), y, 0, effect.lifetime()==ChapterTwoMonsterEffects.Lifetime.SPAWN ? -1 : 0);
+                            parts.add(placed);
+                            nativeParts.put(placed, effect);
+                        }
+                    } catch (IOException failure) {
+                        warn(spawn.label() + " 动作特效 " + effect.path() + "：" + failure.getMessage());
+                        problem = "部分动作特效未加载";
+                    }
+                }
+            }
             if(motion!=null && motion.tag().equals("ready action")){
                 for(var effect:EntityScript.preparationEffects(resolved.text()).getOrDefault(motion.ordinal(),List.of())) {
                     try{addIdlePart(parts,definitionPath,effect.path(),effect.layer());}
@@ -512,19 +575,25 @@ public final class ScenePreview {
                 int previous=tracks.size();
                 ResourceScript.Animation posed=part.animation();
                 Gear gear=equippedParts.get(part);
-                double scale=part==body ? outfit.bodyScale() : gear==null ? 1 : gear.animationScale();
-                if(scale!=1)posed=new ResourceScript.Animation(posed.loop(),
-                        posed.frames().stream().map(frame->frame.scaledWithBoxes(scale)).toList(),posed.warnings());
+                if (part==body && bodyPhases==null) posed=scaled(posed,outfit.bodyScale());
+                else if (gear!=null) posed=scaled(posed,gear.animationScale());
                 if(chapterTwo && kind==EntityScript.Kind.MONSTER && body!=null && gear!=null)
                     posed=withEquipmentDelays(posed,body.animation());
                 if(appearance.verticalShift()!=0) posed=new ResourceScript.Animation(posed.loop(),
                         posed.frames().stream().map(f->f.translated(0,appearance.verticalShift())).toList(),posed.warnings());
+                int loopStartFrame=part==body && bodyPhases!=null ? bodyPhases.loopStartFrame() : 0;
+                if (!actionPreview && part==body && bodyPhases!=null && bodyPhases.repeatsLastStage())
+                    posed=new ResourceScript.Animation(true,posed.frames(),posed.warnings());
                 addTrack(part.path(), posed, spawn.x() + (spawn.mirrored() ? -part.x() : part.x()),
-                    SceneCoordinates.screenY(spawn.y() + part.y(), spawn.z() + part.z()), stage, spawn.y(), scroll, false, spawn.mirrored(), index, period, spawn.source());
+                    SceneCoordinates.screenY(spawn.y() + part.y(), spawn.z() + part.z()), stage, spawn.y(), scroll, false, spawn.mirrored(), index, period, spawn.source(),loopStartFrame);
                 if(tracks.size()>previous){
                     var added=tracks.get(tracks.size()-1);
-                    if(part==body)bodies.put(index,added);
+                    if(part==body){
+                        bodies.put(index,added);
+                        if(bodyPhases!=null)phasedBodies.put(added,bodyPhases);
+                    }
                     if(chapterTwo && part.startFrame()>=0)actionStartFrames.put(added,part.startFrame());
+                    if(nativeParts.containsKey(part))nativeEffects.put(added,nativeParts.get(part));
                     if(chapterTwo && kind==EntityScript.Kind.MONSTER && gear!=null)synchronizedEquipment.add(added);
                     if(actionPreview)layerLabels.put(added,part==body?"身体":gear==null?"特效":gear.label());
                     if(kind==EntityScript.Kind.MONSTER && attached.contains(part))armorParts.add(added);
@@ -533,8 +602,28 @@ public final class ScenePreview {
             if (parts.isEmpty() && !particle && problem.isEmpty()) problem = "待机动画为空";
         } catch (IOException failure) { problem = failure.getMessage(); }
         if (!problem.isEmpty()) warn(spawn.label() + "：" + problem);
-        entities.add(new EntityInfo(spawn, definitionPath, parts.stream().map(IdlePart::path).toList(), problem));
+        var animationPaths = new ArrayList<>(parts.stream().map(IdlePart::path).toList());
+        if (bodyPhases != null) for (String path : bodyPhases.paths())
+            if (!animationPaths.contains(path)) animationPaths.add(path);
+        entities.add(new EntityInfo(spawn, definitionPath, List.copyOf(animationPaths), problem));
     }
+    // +E4 (0x406D90) is the actor's cached height. 0x4A6EB8..0x4A6ECE samples the
+    // first waiting frame's top edge, including the NPK crop and ANI image position/scale.
+    private int idleImageTop(String owner,String reference) throws IOException {
+        var idle=loadIdlePart(owner,reference,0,variants);
+        if (idle==null) return 0;
+        var frame=idle.animation().frames().get(0);
+        if (frame.image().isBlank()) return 0;
+        var img=sprites.info(NpkResources.substitute(frame.image(),variants),frame.index());
+        return (int)((frame.y()+img.y())*frame.scaleY());
+    }
+
+    private static ResourceScript.Animation scaled(ResourceScript.Animation animation,double scale) {
+        if (scale==1) return animation;
+        return new ResourceScript.Animation(animation.loop(),
+                animation.frames().stream().map(frame -> frame.scaledWithBoxes(scale)).toList(),animation.warnings());
+    }
+
     // Chapter Two 0x49FB08 -> 0x4B50A0: equip copies only the shared prefix of frame delays.
     private static ResourceScript.Animation withEquipmentDelays(ResourceScript.Animation child,ResourceScript.Animation body) {
         var frames=new ArrayList<>(child.frames());
@@ -562,12 +651,16 @@ public final class ScenePreview {
         }
     }
     private void addIdlePart(List<IdlePart> parts, String source, String reference, int layer, int[] variation) throws IOException {
-        if (reference.isEmpty()) return;
+        var part = loadIdlePart(source, reference, layer, variation);
+        if (part != null) parts.add(part);
+    }
+    private IdlePart loadIdlePart(String source, String reference, int layer, int[] variation) throws IOException {
+        if (reference.isEmpty()) return null;
         Resolved idle = resolve(source, reference); ResourceScript.Animation animation = ResourceScript.animation(idle.text());
         List<ResourceScript.Frame> frames = new ArrayList<>();
         for (var frame : animation.frames()) frames.add(frame.withImage(NpkResources.substitute(frame.image(), variation)));
         animation = new ResourceScript.Animation(animation.loop(), List.copyOf(frames), animation.warnings());
-        if (!animation.frames().isEmpty()) parts.add(new IdlePart(idle.path(), animation, layer));
+        return animation.frames().isEmpty() ? null : new IdlePart(idle.path(), animation, layer);
     }
     private Resolved resolveEquipment(String source, String reference) throws IOException {
         String path = reference.replace('\\', '/').toLowerCase(Locale.ROOT);
@@ -695,8 +788,14 @@ public final class ScenePreview {
     /** A scrubbed frame may have DELAY 0, sharing its timestamp with the next pose. */
     public Rendered render(long milliseconds,boolean forceLoop,boolean includeConditional,ArmorMode mode,long triggeredAt,
                            int motionPercent,long hitAt,int selectedFrame)throws IOException{
-        long poseTime=selectedFrame>=0 && playbackTrack!=null
-                ? playbackTrack.timeline().frameStart(selectedFrame) : motionTime(milliseconds,motionPercent);
+        long poseTime=motionTime(milliseconds,motionPercent);
+        if (selectedFrame>=0 && playbackTrack!=null) {
+            var timeline=playbackTrack.timeline();
+            long start=timeline.frameStart(selectedFrame);
+            long repeated=timeline.loopStart()>0 && start>=timeline.loopStart()
+                    ? poseTime-timeline.positionAt(poseTime,forceLoop) : 0;
+            poseTime=start+repeated;
+        }
         long hitAge=hitAt<0||milliseconds<hitAt||milliseconds-hitAt>=MonsterArmor.HIT_DURATION
                 ||!canPreviewArmorHit(hitAt,forceLoop,mode,triggeredAt,motionPercent)?-1:milliseconds-hitAt;
         var styles=new HashMap<Integer,MonsterArmor.Style>();
@@ -721,24 +820,51 @@ public final class ScenePreview {
             NpkResources.checkInterrupted();
             if (track.entity() >= 0 && entities.get(track.entity()).spawn().conditional() && !includeConditional) continue;
             long localTime=poseTime;
-            boolean trackLoop=forceLoop;
+            var effect=nativeEffects.get(track);
+            boolean trackLoop=forceLoop && effect==null;
             Integer startFrame=actionStartFrames.get(track);
             if(startFrame!=null){
                 Track body=bodies.get(track.entity());
                 if(body==null)continue;
-                localTime=subAnimationTime(body.timeline(),body.animation().loop(),startFrame,poseTime,body==playbackTrack?selectedFrame:-1,forceLoop);
+                int pinnedBodyFrame=body==playbackTrack?selectedFrame:-1;
+                localTime=subAnimationTime(body.timeline(),body.animation().loop(),startFrame,poseTime,pinnedBodyFrame,forceLoop);
                 if(localTime<0)continue;
+                if (effect != null && effect.lifetime().stage >= 0) {
+                    int phaseFrame = pinnedBodyFrame >= 0 ? pinnedBodyFrame : body.timeline().frameAt(poseTime,forceLoop);
+                    int stage = effect.lifetime().stage;
+                    var phases=phasedBodies.get(body);
+                    if (phases==null || phases.pose(phaseFrame).stage()!=stage) continue;
+                    if (phases.repeatsLastStage()) {
+                        localTime=poseTime;
+                        if (!forceLoop && actionPreview && pinnedBodyFrame<0 && poseTime>=body.timeline().duration())
+                            localTime=body.timeline().frameStart(body.timeline().frameCount()-1);
+                    }
+                    localTime-=phases.stageStart(stage);
+                }
+                int endFrame=effect==null ? -1 : effect.endBodyFrameExclusive();
+                if(endFrame>=0 && endFrame<body.timeline().frameCount()
+                        && (pinnedBodyFrame>=0 ? pinnedBodyFrame>=endFrame
+                            : localTime>=body.timeline().frameStart(endFrame)-body.timeline().frameStart(startFrame)))continue;
+                // 0x4894EC registers the native remove-on-end flag. 0x489915..0x489950
+                // checks each child ANI's finished flag and detaches it before drawing.
+                if(effect!=null && effect.lifetime()==ChapterTwoMonsterEffects.Lifetime.REMOVE_ON_END
+                        && !track.animation().loop() && localTime>=track.timeline().duration())continue;
                 trackLoop=false;
             }
             boolean pinned=useSelectedFrame(track,selectedFrame,poseTime);
             int index = pinned?selectedFrame:track.timeline().frameAt(localTime,trackLoop);
             if (index < 0) continue;
-            ResourceScript.Frame frame = pinned?track.timeline().frame(index):track.timeline().sample(localTime,trackLoop);
-            active.put(track.order() + ":" + track.path(), index);
-            addCombatLayer(combatLayers, frame, track.entity(), track.path(), track.x(), track.y(), track.mirrored(), track.scroll());
+            var bodyPhases=phasedBodies.get(track);
+            boolean phasedBody=bodyPhases!=null;
+            ResourceScript.Frame frame = sampleTrack(track,index,localTime,trackLoop,pinned);
+            String sourcePath = phasedBody ? bodyPhases.pose(index).path() : track.path();
+            int sourceIndex = phasedBody ? bodyPhases.pose(index).sourceFrame() : index;
+            if (phasedBody && track==playbackTrack) active.put("动作阶段时间轴",index);
+            active.put(track.order() + ":" + sourcePath,sourceIndex);
+            addCombatLayer(combatLayers, frame, track.entity(), sourcePath, track.x(), track.y(), track.mirrored(), track.scroll());
             try {
                 if(frame.image().isEmpty())continue;
-                var draw=trackDraw(track,frame,index);
+                var draw=trackDraw(track,frame,sourcePath,sourceIndex);
                 var prepared=draw.prepared();
                 if (images.add(prepared.image())) imageBytes += bytes(prepared);
                 if (imageBytes > FRAME_LIMIT) { warn("当前场景像素超过 96 MiB，部分图层未显示"); continue; }
@@ -764,7 +890,9 @@ public final class ScenePreview {
         for(var item:contourLayers.entrySet()){
             NpkResources.checkInterrupted();
             var track=item.getKey();var layer=item.getValue();var style=styles.get(track.entity());
-            var frame=useSelectedFrame(track,selectedFrame,poseTime)?track.timeline().frame(selectedFrame):track.timeline().sample(poseTime,forceLoop);
+            boolean pinned=useSelectedFrame(track,selectedFrame,poseTime);
+            int index=pinned ? selectedFrame : track.timeline().frameAt(poseTime,forceLoop);
+            var frame=sampleTrack(track,index,poseTime,forceLoop,pinned);
             var sprite=layer.prepared().source();
             var key=new Mask(sprite,style.color(),style.hit());
             boolean body=track==bodies.get(track.entity());
@@ -838,8 +966,18 @@ public final class ScenePreview {
         layers.add(new CombatDebug.Layer(frame.combat(),kind,path,x,y,mirrored,scroll));
     }
 
-    private Draw trackDraw(Track track,ResourceScript.Frame frame,int index)throws IOException {
-        var layer=actionPreview?new AnimationLayer("track:"+track.order()+":"+track.path(),layerLabels.getOrDefault(track,"特效"),track.path(),index):null;
+    private ResourceScript.Frame sampleTrack(Track track,int index,long time,boolean loop,boolean pinned) {
+        if (pinned) return track.timeline().frame(index);
+        var bodyPhases=phasedBodies.get(track);
+        if (bodyPhases==null) return track.timeline().sample(time,loop);
+        long local=Math.min(track.timeline().positionAt(time,loop),track.timeline().duration()-1);
+        if (bodyPhases.repeatsLastStage() && !loop && !track.animation().loop() && time>=track.timeline().duration())
+            local=track.timeline().frameStart(index);
+        return bodyPhases.sample(index,Math.max(0,local-track.timeline().frameStart(index)));
+    }
+
+    private Draw trackDraw(Track track,ResourceScript.Frame frame,String sourcePath,int index)throws IOException {
+        var layer=actionPreview?new AnimationLayer("track:"+track.order()+":"+sourcePath,layerLabels.getOrDefault(track,"特效"),sourcePath,index):null;
         return new Draw(prepare(frame),track.x(),track.y(),track.scroll(),track.repeat() || track.repeatPeriod()>0,
                 frame.scaleX(),frame.scaleY(),track.mirrored(),1,track.stage(),track.depth(),track.order(),track.repeatPeriod(),track.source(),layer);
     }

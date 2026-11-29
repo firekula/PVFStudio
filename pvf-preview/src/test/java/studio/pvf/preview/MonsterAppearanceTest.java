@@ -5,6 +5,18 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MonsterAppearanceTest {
+    @Test void woundedHeartAndRuneColorsAreExclusiveToTheirChapterTwoConstructors() {
+        assertEquals(List.of(MonsterAppearance.FULL, MonsterAppearance.GUARDIAN_UNCLOAKED),
+                MonsterAppearance.forMonster(true, List.of(1006)));
+        assertTrue(MonsterAppearance.GUARDIAN_UNCLOAKED.removed("breast avatar"));
+        assertEquals(List.of(MonsterAppearance.FULL, MonsterAppearance.HEART_WOUNDED),
+                MonsterAppearance.forMonster(true, List.of(50072)));
+        assertEquals(List.of(MonsterAppearance.FULL, MonsterAppearance.RUNE_BLUE, MonsterAppearance.RUNE_GOLD),
+                MonsterAppearance.forMonster(true, List.of(1086)));
+        assertEquals(List.of(MonsterAppearance.FULL), MonsterAppearance.forMonster(false, List.of(1086)));
+        assertEquals(List.of(MonsterAppearance.FULL), MonsterAppearance.forMonster(true, List.of(1086, 50072)));
+    }
+
     @Test void soldierPartLossAccumulatesByActualEquipmentSlot() {
         assertTrue(MonsterAppearance.supportsDispatch(true,List.of(701)));
         assertFalse(MonsterAppearance.supportsDispatch(false,List.of(701)));

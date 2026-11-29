@@ -206,3 +206,38 @@ DGN 可切换多套布局与起点/Boss，点击布局图切换房间，并选�
 原版静态链路：`0x475E30` 将模板图层写入对象 +220（对象信息 +12）；`0x4C7AE0` 按这个字段注册到对应图层，没有把通路门强制改为 normal。`0x556860 → 0x57C6E0` 加载门的各 ANI，调用虚函数 +220 对应的 `0x472FC0` 挂为同对象的附加动画；`0x472400` 在对象的绘制调用中画这些附加动画，不为尖刺建立独立前景对象。原始提取为 `build/client-layer-evidence/gate-layer.txt`、`gate-register.txt`，门加载函数另见 `build/client-coordinate-evidence/tile-and-object-draw.txt`。
 
 开/关门在 0、500、60061ms 的 6 张实际场景 PNG，与 0.13.4 输出逐字节一致。将门图层仅在内存改为 normal 的对照可恢复帐篷前的尖刺，证据目录见 [DGN 说明](dungeon-preview.md#雪山帐篷与冰刺的遮挡)。新增像素回归确认门的常驻和关闭附加动画继承对象图层，bottom 受 normal 场景遮挡，normal 则按地面 Y 排序；这是配置层级核对，不修改原包或改变渲染器的原版分层规则。
+
+## 第二章怪物工厂与逐帧复核
+
+以下 PowerShell 命令在 PVFStudio 工作目录执行。先将 `$client` 设为第二章测试安装的绝对路径。Python 需可导入 `pefile`、`capstone` 与 `unicorn`，运行 Java 审查使用 JDK 25 及本工作目录当前构建的 `pvf-studio.jar`。
+
+```powershell
+$nativeImage = Join-Path $client 'DNF-rebuilt-v3-probe.exe'
+$pvf = Join-Path $client 'Script.pvf'
+$packs = Join-Path $client 'ImagePacks2'
+$work = 'build/c2-monster-constructors'
+$oracle = "$work/factory"
+$classes = "$work/classes"
+$jar = 'pvf-product/build/libs/pvf-studio.jar'
+python -B validation/chapter_two_monster_factory.py $nativeImage $pvf $oracle
+python -B validation/chapter_two_monster_equipment.py --image $nativeImage --pvf $pvf --output $oracle
+New-Item -ItemType Directory -Force $classes | Out-Null
+javac -encoding UTF-8 -cp $jar -d $classes validation/ChapterTwoMonsterPoseAudit.java
+java -Xmx2g -cp "$classes;$jar" studio.pvf.preview.ChapterTwoMonsterPoseAudit $pvf $packs "$work/verified" --require-clean "--equipment-oracle=$oracle/equipment-oracle.tsv"
+```
+
+两份 Python 检查都核对原生映像 SHA-256 `e78e03195c2871e7b2ae62929650487be302bacc4f9d866a4b9d76a54dae0711`。第一份以真实 `monster/monster.lst` 的编号执行离线分派，到分配后的首个构造调用或空返回为止。`factory.tsv` 保存每个编号的路径、调用点与经过的指令。`constructors.tsv` 和 `initializer-calls.tsv` 保存可达直接调用、基类构造及从主虚表取得的 MSVC RTTI。第二份沿已验证的初始化分支读取 EQU 路径和变体，输出 `equipment-oracle.tsv`。两份脚本均只读游戏安装。
+
+本次读取的客户端 Script.pvf 的 SHA-256 为 `d2157c2009be15987f645e858de47add79736a28c7a99c9b6c5e356f9e520cd6`。400 个登记编号里有 360 个进入专用构造，31 个进入通用 `CNAIMonster`，9 个在此工厂返回空指针。常规生成路径在 `0x47A605` 调用该工厂，返回空时走 `0x47A630` 跳过此次生成。`factory-unhandled` 单列这 9 个编号；浏览这类 MOB 时可检查脚本素材，其他入口的实例外观需单独举证。装备核对以完整、无召唤者的默认状态为基准，Java 审查在原生 EQU 之前先应用 MOB 装备，再按实际 EQU 槽位、动作和图像变体核对合成结果。可切换状态另检受伤替换、符文替换、守护者脱披风与士兵脱落阶段。`equipment-coverage.tsv` 记录每个登记编号是否参与独立装备核对。`constructor-layers.tsv` 记录装备和附效来源、遮挡次序与缺失的原资源。`frames.tsv`、`geometry.tsv` 和 `act-cycles.tsv` 分别保留帧序、图像几何及跨动作周期的时钟核对。
+
+巨型黑章鱼（251）的第六个攻击用 `starfish-phases.tsv` 单独核对。原生处理在 `0x775591` 检查 2000 ms 准备时长，切换身体 ANI 并卸下准备光效，在 `0x775639` 检查 10000 ms 滚动时长。审查按两份身体 ANI 的原始延迟生成 170 个停靠帧，保留零时长源帧，核对暂停时选层的 ANI 路径、源帧号和碰撞框。同时取样播放时间，以覆盖 1999/2000 ms 的切换、11999/12000 ms 的循环边界、身体 1.5 倍缩放、原始姿势插值及独立光效的时钟。
+
+`validation/chapter_two_monster_effects.py --image $nativeImage --factory $oracle --output "$work/effects"` 可复核客户端函数索引。`validation/chapter_two_monster_effect_branches.tsv` 记录这些挂接点的条件和渲染范围。区分挂到怪物自身、挂到目标、发射后独立存在和依赖战斗状态的动画，保留层序、支点以及起止条件。精灵王（904）的普通波、巨浪和激光按各自的偏移绘制。
+
+戮蛊成虫（1084）第二个攻击的源帧记录在 `nugol-phases.tsv`。原生 `0x7331C9` 进入伸刺，`0x732408` 等待第一段结束后进入旋转，`0x732675` 按本包 `int data[0]` 的 3000 ms 收刺。三段合计 4220 ms，有 48 个可暂停的身体源帧；旋转阶段独立播放 `SpineSpinBackGround.ani`。虫王（1085）也可到达父类处理，但本包攻击列表的同一槽位为空。 桌面另在第 6 帧（820 ms）和第 44 帧（3820 ms）分别核对背景挂入和卸下。
+
+格斗分身（60001、60040）接受创建后进入稳定状态的核对。两种分身都在第 500 ms 切换身体及光效；稳定身体一圈为 1200 ms，普通分身光效为 1200 ms，爆炸分身光效为 900 ms。`illusion-60001-phases.tsv` 和 `illusion-60040-phases.tsv` 记录暂停与播放时的独立源帧。`illusion-map.tsv` 对两个位置分别核对 MAP 中所绘的源图和源帧。该检查在内存中给第二章 `map/amon/e1602.map` 添加两条召唤物摆放记录，原版 MAP 的怪物段没有这两个技能召唤物。
+
+锤王（711）与光之守卫（50068）的施法光环还要核对离地高度。高度来自待机 ANI 首帧的 IMG 裁剪顶边、ANI 的纵向位置和缩放。怨恨之摩根（402）的单投与双投分别使用两种颅骨炸弹。核对手持道具在身体零基第 3／9 帧卸下，也逐一检查道具 ANI 的空图帧。
+
+普通 ANI 的回环插值以原始首帧为终点。若首帧 DELAY 为零，自动播放会在时刻 0 选择后续可见帧，但末帧插值仍指向原始零帧。`zero-frame-loop-targets.tsv` 扫描全包里这两个帧变换不同、且末帧启用插值的 ANI，逐项比较坐标、缩放、旋转与 RGBA，分别覆盖强制循环开和关。
