@@ -10,9 +10,11 @@ public final class CharacterAppearance {
     public record Part(String animation,List<Integer> variation,int layer,String slot,String owner) {}
     public record Model(String job,List<Part> parts,Map<String,String> actions,Map<String,String> wearing,List<String> warnings,String action,String bodyAnimation) {}
     private static final Set<String> MOTIONS=Set.of("waiting motion","move motion","sit motion","damage motion 1","damage motion 2","down motion","overturn motion","jump motion","jumpattack motion","rest motion","dash motion","dashattack motion","buff motion","getitem motion","attack motion","etc motion","throw motion 1-1","throw motion 1-2","throw motion 2-1","throw motion 2-2","throw motion 3-1","throw motion 3-2","throw motion 4-1","throw motion 4-2");
-    public static Map<String,String> motions(String text) {
+    static boolean simpleMotion(String action){return action.equals("simple rest motion")||action.equals("simple move motion");}
+    public static Map<String,String> motions(String text) {return motions(text,false);}
+    static Map<String,String> motions(String text,boolean chapterTwo) {
         var actions=new LinkedHashMap<String,String>();
-        for(var f:GameScript.fields(text))if(MOTIONS.contains(f.tag()))for(int i=0;i<f.values().size();i++){
+        for(var f:GameScript.fields(text))if(MOTIONS.contains(f.tag())||chapterTwo&&simpleMotion(f.tag()))for(int i=0;i<f.values().size();i++){
             String path=f.values().get(i);if(!path.toLowerCase(Locale.ROOT).endsWith(".ani"))continue;
             actions.put(f.tag()+(f.values().size()>1?":"+i:""),path);
         }
@@ -48,21 +50,26 @@ public final class CharacterAppearance {
     }
     public static String slot(String text){return GameScript.flag(GameScript.value(GameScript.fields(text),"equipment type"));}
     public static Model load(String path,String text,GameScript.Lookup rawLookup,Set<String> paths,String requested,String action,Map<String,String> outfit) throws IOException {
-        return load(path,text,rawLookup,paths,requested,action,outfit,true);
+        return load(path,text,rawLookup,paths,requested,action,outfit,false);
     }
     static Model load(String path,String text,GameScript.Lookup rawLookup,Set<String> paths,String requested,String action,
-                      Map<String,String> outfit,boolean discoverDefaults) throws IOException {
+                      Map<String,String> outfit,boolean chapterTwo) throws IOException {
         GameScript.Lookup bounded=GameScript.boundedLookup(rawLookup,1024,16L*1024*1024);GameScript.Lookup lookup=p->p.equals(path)?text:bounded.read(p);String job=inferJob(path,text,requested,paths);
         String chr=path.endsWith(".chr")?path:characterFile(job,paths),body=lookup.read(chr);var warnings=new ArrayList<String>();
         if(body==null)return new Model(job,List.of(),Map.of(),Map.of(),List.of("找不到职业配置 "+chr),action,null);
-        Map<String,String> actions=motions(body);String chosen=actions.containsKey(action)?action:"waiting motion";
+        Map<String,String> actions=motions(body,chapterTwo);String chosen=actions.containsKey(action)?action:"waiting motion";
         if(!actions.containsKey(chosen)&&!actions.isEmpty())chosen=actions.keySet().iterator().next();
         String reference=actions.get(chosen),bodyAnimation=reference==null?null:resolvedPath(chr,reference,lookup);
         var wearing=new LinkedHashMap<String,String>();
-        if(discoverDefaults)for(String candidate:paths.stream().filter(p->p.startsWith("equipment/character/"+job+"/avatar/")&&p.endsWith("_default.equ")).sorted().toList()){
+        if(!chapterTwo)for(String candidate:paths.stream().filter(p->p.startsWith("equipment/character/"+job+"/avatar/")&&p.endsWith("_default.equ")).sorted().toList()){
             try{String value=lookup.read(candidate);if(value!=null)wearing.putIfAbsent(slot(value),candidate);}catch(IOException failure){warnings.add(failure.getMessage());break;}
         }
         String ownSlot=path.endsWith(".equ")?slot(text):"";if(!ownSlot.isEmpty())wearing.put(ownSlot,path);wearing.putAll(outfit);
+        // The client stores standalone simple poses separately from the equipped actor at +0x200/+0x204.
+        if(chapterTwo && simpleMotion(chosen) && bodyAnimation!=null){
+            var simple=new Part(bodyAnimation,List.of(),0,"body",chr);
+            return new Model(job,List.of(simple),actions,Collections.unmodifiableMap(wearing),List.copyOf(warnings),chosen,bodyAnimation);
+        }
         var parts=new ArrayList<Part>();var hidden=new HashMap<Integer,Set<String>>();int skin=0;var budget=new ExpansionBudget();
         for(var entry:wearing.entrySet()) {
             String owner=entry.getValue();if(owner.isEmpty())continue;
@@ -133,6 +140,6 @@ public final class CharacterAppearance {
         }finally{active.remove(current);}
     }
     public static String actionLabel(String key) {
-        return switch(key){case "waiting motion"->"待机";case "move motion"->"移动";case "jump motion"->"跳跃";case "dash motion"->"奔跑";case "sit motion"->"蹲下";case "rest motion"->"休息";case "buff motion"->"施放增益";case "throw motion 1-1"->"投掷一 · 准备";case "throw motion 1-2"->"投掷一 · 出手";case "throw motion 2-1"->"投掷二 · 准备";case "throw motion 2-2"->"投掷二 · 出手";case "throw motion 3-1"->"投掷三 · 准备";case "throw motion 3-2"->"投掷三 · 出手";case "throw motion 4-1"->"投掷四 · 准备";case "throw motion 4-2"->"投掷四 · 出手";case "attack motion:0","attack motion"->"普通攻击 1";case "attack motion:1"->"普通攻击 2";default->key;};
+        return switch(key){case "waiting motion"->"待机";case "move motion"->"移动";case "jump motion"->"跳跃";case "dash motion"->"奔跑";case "sit motion"->"蹲下";case "rest motion"->"休息";case "simple rest motion"->"简化待机";case "simple move motion"->"简化移动";case "buff motion"->"施放增益";case "throw motion 1-1"->"投掷一 · 准备";case "throw motion 1-2"->"投掷一 · 出手";case "throw motion 2-1"->"投掷二 · 准备";case "throw motion 2-2"->"投掷二 · 出手";case "throw motion 3-1"->"投掷三 · 准备";case "throw motion 3-2"->"投掷三 · 出手";case "throw motion 4-1"->"投掷四 · 准备";case "throw motion 4-2"->"投掷四 · 出手";case "attack motion:0","attack motion"->"普通攻击 1";case "attack motion:1"->"普通攻击 2";default->key;};
     }
 }

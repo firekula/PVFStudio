@@ -55,6 +55,14 @@ python -B -X utf8 tools/check_product.py --product pvf-product/build/product/PVF
 
 存在 `[ready action]` 的怪物会把每组已登记的准备附效和它指向的攻击列为「攻击准备」。无头骑士的旋风准备包含骑手、装备、魔法效果和三层旋风尘土，按脚本层号 -100/100 合成。时间轴展示选中准备动作内的动画，AI 选择进入准备状态的时机由游戏决定。
 
+## 第二章图层与帧时钟
+
+在黄金石巨人移动动作的第 2 帧（300 ms），身体和五件装备都应取各自 ANI 的第 2 帧。GBL 网炮的射击动作中，540 和 600 ms 的喷气都应处于第 9 帧。挂接与循环的客户端规则见[第二章组合怪物逐帧核对](#第二章组合怪物逐帧核对)。
+
+职业技能画面须区分挂在身体上的图层、独立动画和战斗中产生的对象。盖波加的手中开关属于穿戴树，优先级 2151。身体进入第 5 帧后，客户端从角色当前位置生成单独的闪光，使用开关闪光自己的三个 70 ms 帧。普通鬼斩从优先级 1、2 提交两层刀光；龙牙的尖端位置取身体与穿戴第 6 帧攻击框的最右边缘减 5，纵向偏移为 −41。可用 `validation/ChapterTwoSkillFrameCapture.java` 对两个产品以同一套素材、时间和穿戴输出画面与图层清单。
+
+五职业动作和装备的复核命令见[桌面面板手册](desktop-panel-writeback.md)。`validation/ChapterTwoSkillPoseAudit.java` 与 `validation/ChapterTwoMonsterPoseAudit.java` 分别接受原包、ImagePacks2 和输出目录。将它们编译到单独的验证目录，类路径指向所测产品的 `app/lib/pvf-studio.jar`。技能核对随后运行 `python -B validation/verify_chapter_two_skill_frames.py <PVF> <技能输出目录>`。核对原包里的 ANI 时也应检查 warnings、空图及缺失素材记录。
+
 ## 第二章证据
 
 使用 `F:/DNFS1C2/Script.pvf`，源 SHA-256 为 `d2157c2009be15987f645e858de47add79736a28c7a99c9b6c5e356f9e520cd6`。贴图和界面用字分别读取同目录 ImagePacks2 及 DNF.exe。
@@ -88,3 +96,11 @@ python -B -X utf8 tools/check_product.py --product pvf-product/build/product/PVF
 ```powershell
 python -B -X utf8 validation/compare_monster_armor.py D:/Downloads/QQ/QQ20261128-225333-HD.mp4 build/composed-c2-bfd0d9bb/smoke-results build/tau-video-check
 ```
+
+### 第二章组合怪物逐帧核对
+
+怪物装备挂载使用客户端 `0x49FB08 → 0x4B50A0` 的帧延时复制。身体和装备的共同帧段采用身体延时。装备的贴图、坐标、变换及多出的帧仍来自装备 ANI。石巨人的头、角和双臂，牛头兵的武器及人偶师的宝石均走此路径。部分巨型石巨人的原包在计数装备列表之后重复空的 `[equipment]` 标记，读取器保留前面已经解析的列表。
+
+ACT 在 `0x990147` 和 `0x990164` 读取子层启动帧和层序，在 `0x981EE3–0x981F32` 按身体帧挂上未启动的子层。`0x98185C–0x98188C` 将当前身体时间减去触发帧的起点，再定位子层。身体 ANI 自循环时，已挂上的子层继续使用自己的时钟。界面重播非循环动作时，身体和其 ACT 子层一起重开。逐帧检查允许选中同一时刻的多个零延时身体帧，独立特效保留自己的帧序。第二章地图、选中房间和粒子被动对象使用同一章别的规则。
+
+使用 JDK 25 把 `validation/ChapterTwoMonsterPoseAudit.java` 编译到已有的验证输出目录，classpath 指向桌面产品的 `app/lib/pvf-studio.jar`。启动类 `studio.pvf.preview.ChapterTwoMonsterPoseAudit` 接收 PVF 路径、ImagePacks2 路径和输出目录三个参数。基线和修复版分别写入各自目录。修复版可再传入 `--require-clean`，使未采到帧、轨道时序、跨圈检查或几何误差返回非零退出码。结果包括登记表、资源清单、动作与各外观、逐帧轨道序号、实际 IMG 与双向变换检查、ACT 跨周期抽样、无法解析的引用及对比原图。表中动作 ordinal 从 0 开始，显示帧号从 1 开始，轨道值 0 表示当帧没有该层。缺图、脚本没有实际帧或客户端运行时才创建的部件须单独核对。

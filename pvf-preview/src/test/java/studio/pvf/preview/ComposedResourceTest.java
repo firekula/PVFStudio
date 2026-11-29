@@ -123,6 +123,107 @@ class ComposedResourceTest {
         assertTrue(layers.stream().allMatch(l->l.frameIndex()==1));
     }
 
+    @Test void chapterTwoMonsterGearCopiesSharedBodyDelaysAndKeepsItsOwnTail() throws Exception {
+        String mob="[waiting motion] `idle.ani` [equipment] 1 `test.equ`";
+        var files=Map.of("monster/idle.ani","[FRAME000] [IMAGE] `body.img` 1 [DELAY] 80 [FRAME001] [IMAGE] `body.img` 2 [DELAY] 120",
+                "equipment/test.equ","[equipment type] `[weapon]` [waiting motion] `blade.ani`",
+                "equipment/blade.ani","[FRAME000] [IMAGE] `weapon.img` 17 [DELAY] 10 [FRAME001] [IMAGE] `weapon.img` 18 [DELAY] 20 [FRAME002] [IMAGE] `weapon.img` 19 [DELAY] 50");
+        var choice=CompositionChoice.forSource("monster/test.mob",mob).get(0);
+        var scene=ScenePreview.actor("monster/test.mob",mob,choice,MonsterAppearance.FULL,true,files::get,IMAGES);
+        for(var sample:List.of(new int[]{79,17},new int[]{80,18},new int[]{199,18},new int[]{200,19})){
+            var blade=scene.render(sample[0],false).draws().stream().filter(d->d.layer().path().equals("equipment/blade.ani")).findFirst().orElseThrow();
+            assertEquals(sample[1],blade.prepared().source().requestedFrame());
+        }
+    }
+
+    @Test void chapterTwoIndependentActEffectsSkipTheirOwnZeroDelayPoseDuringBodyFrameStepping() throws Exception {
+        String path="monster/colossus.mob", mob="[attack action] `fire.act`";
+        var files=Map.of("monster/fire.act","[MOTION] [BASE ANI] `body.ani` [SUB ANI] `eyes.ani` 0 2 [/SUB ANI] [/MOTION]",
+                "monster/body.ani","[FRAME000] [IMAGE] `body.img` 1 [DELAY] 100",
+                "monster/eyes.ani","[FRAME000] [IMAGE] `eyes.img` 7 [DELAY] 0 [FRAME001] [IMAGE] `eyes.img` 8 [DELAY] 100");
+        var scene=ScenePreview.actor(path,mob,CompositionChoice.forSource(path,mob).get(0),MonsterAppearance.FULL,true,files::get,IMAGES);
+        var pose=scene.render(0,false,false,ScenePreview.ArmorMode.OFF,0,100,-1,0);
+        assertEquals(1,pose.draws().stream().map(ScenePreview.Draw::layer).filter(l->l.path().equals("monster/eyes.ani")).findFirst().orElseThrow().frameIndex());
+    }
+
+    @Test void chapterTwoSubAniStartsOnItsAuthoredBodyFrameAndRestartsWithTheAction() throws Exception {
+        String path="monster/cannon.mob", mob="[attack action] `fire.act`";
+        var files=Map.of("monster/fire.act","[MOTION] [BASE ANI] `body.ani` [SUB ANI] `eyes.ani` 1 2 [/SUB ANI] [/MOTION]",
+                "monster/body.ani","[FRAME000] [IMAGE] `body.img` 1 [DELAY] 80 [FRAME001] [IMAGE] `body.img` 2 [DELAY] 100",
+                "monster/eyes.ani","[FRAME000] [IMAGE] `eyes.img` 7 [DELAY] 30 [FRAME001] [IMAGE] `eyes.img` 8 [DELAY] 70");
+        var scene=ScenePreview.actor(path,mob,CompositionChoice.forSource(path,mob).get(0),MonsterAppearance.FULL,true,files::get,IMAGES);
+        for(var sample:List.of(new int[]{79,-1},new int[]{80,0},new int[]{110,1},new int[]{180,-1},new int[]{260,0})){
+            var index=scene.render(sample[0],true).draws().stream().map(ScenePreview.Draw::layer)
+                    .filter(l->l.path().equals("monster/eyes.ani")).mapToInt(AnimationLayer::frameIndex).findFirst().orElse(-1);
+            assertEquals(sample[1],index);
+        }
+    }
+
+    @Test void chapterTwoZeroStartSubAniResetsWithTheBodyCycle() throws Exception {
+        String path="monster/test.mob", mob="[waiting action] `stay.act`";
+        var files=Map.of("monster/stay.act","[MOTION] [BASE ANI] `body.ani` [SUB ANI] `eyes.ani` 0 2 [/SUB ANI] [/MOTION]",
+                "monster/body.ani","[FRAME000] [IMAGE] `body.img` 0 [DELAY] 100",
+                "monster/eyes.ani","[FRAME000] [IMAGE] `eyes.img` 0 [DELAY] 30 [FRAME001] [IMAGE] `eyes.img` 1 [DELAY] 35");
+        var scene=ScenePreview.actor(path,mob,CompositionChoice.forSource(path,mob).get(0),MonsterAppearance.FULL,true,files::get,IMAGES);
+        var eyes=scene.render(100,true).draws().stream().map(ScenePreview.Draw::layer).filter(l->l.path().endsWith("eyes.ani")).findFirst().orElseThrow();
+        assertEquals(0,eyes.frameIndex());
+    }
+
+    @Test void authoredBodyLoopDoesNotRestartAnAlreadyAttachedEffect() throws Exception {
+        String path="monster/queen.mob", mob="[waiting action] `move.act`";
+        var files=Map.of("monster/move.act","[MOTION] [BASE ANI] `body.ani` [SUB ANI] `crystal.ani` 1 3 [/SUB ANI] [/MOTION]",
+                "monster/body.ani","[LOOP] 1 [FRAME000] [IMAGE] `body.img` 0 [DELAY] 80 [FRAME001] [IMAGE] `body.img` 1 [DELAY] 160",
+                "monster/crystal.ani","[LOOP] 1 [FRAME000] [IMAGE] `fx.img` 0 [DELAY] 120 [FRAME001] [IMAGE] `fx.img` 1 [DELAY] 360");
+        var scene=ScenePreview.actor(path,mob,CompositionChoice.forSource(path,mob).get(0),MonsterAppearance.FULL,true,files::get,IMAGES);
+        for(boolean repeat:List.of(false,true)){
+            var crystal=scene.render(240,repeat).draws().stream().map(ScenePreview.Draw::layer)
+                    .filter(l->l.path().endsWith("crystal.ani")).findFirst().orElseThrow();
+            assertEquals(1,crystal.frameIndex());
+        }
+    }
+
+    @Test void chapterTwoParticlePassiveActionUsesTheLocalBodyClockForSubLayers() throws Exception {
+        String ptl="[life time] 800 [creation frequency] -1 [maximum create number] 1 [object type] `[passive object]` [object] `` 20 [/object]";
+        var files=Map.of("passiveobject/passiveobject.lst","20 `actor.obj`",
+                "passiveobject/actor.obj","[basic action] `stay.act`",
+                "passiveobject/stay.act","[MOTION] [BASE ANI] `body.ani` [SUB ANI] `eyes.ani` 1 -2 [/SUB ANI] [/MOTION]",
+                "passiveobject/body.ani","[LOOP] 1 [FRAME000] [IMAGE] `body.img` 0 [DELAY] 80 [FRAME001] [IMAGE] `body.img` 1 [DELAY] 100",
+                "passiveobject/eyes.ani","[FRAME000] [IMAGE] `eyes.img` 7 [DELAY] 30 [FRAME001] [IMAGE] `eyes.img` 8 [DELAY] 70");
+        var scene=ScenePreview.load("passiveobject/test.ptl",ptl,files::get,IMAGES,true);
+        for(var sample:List.of(new int[]{79,-1},new int[]{80,7},new int[]{110,8})){
+            var image=scene.render(sample[0],false).draws().stream().map(d->d.prepared().source())
+                    .filter(s->s.img().endsWith("eyes.img")).mapToInt(NpkResources.Sprite::requestedFrame).findFirst().orElse(-1);
+            assertEquals(sample[1],image);
+        }
+    }
+
+    @Test void pinnedFinalZeroDelayBodyFrameCanReleaseItsSubAniWithReplayEnabled() throws Exception {
+        String path="monster/test.mob",mob="[waiting action] `stay.act`";
+        var files=Map.of("monster/stay.act","[MOTION] [BASE ANI] `body.ani` [SUB ANI] `eyes.ani` 1 2 [/SUB ANI] [/MOTION]",
+                "monster/body.ani","[FRAME000] [IMAGE] `body.img` 0 [DELAY] 50 [FRAME001] [IMAGE] `body.img` 1 [DELAY] 0",
+                "monster/eyes.ani","[FRAME000] [IMAGE] `eyes.img` 7 [DELAY] 100");
+        var scene=ScenePreview.actor(path,mob,CompositionChoice.forSource(path,mob).get(0),MonsterAppearance.FULL,true,files::get,IMAGES);
+        var pose=scene.render(50,true,false,ScenePreview.ArmorMode.OFF,0,100,-1,1);
+        assertTrue(pose.draws().stream().map(ScenePreview.Draw::layer).anyMatch(l->l.path().endsWith("eyes.ani")));
+    }
+
+    @Test void chapterTwoMapMonstersUseTheirOwnBodyWhenTimingGear() throws Exception {
+        String map="[tile] `a.til` [/tile]\n[monster]\n99001 1 0 20 30 0 1 1 `[fixed]` `[normal]`\n[/monster]";
+        var files=Map.of("map/a.til","[IMAGE] `` 0 [pass type] "+"0 ".repeat(420),
+                "monster/monster.lst","99001 `a.mob`", "monster/a.mob","[waiting motion] `body.ani` [equipment] 1 `gear.equ`",
+                "monster/body.ani","[FRAME000] [IMAGE] `body.img` 0 [DELAY] 100 [FRAME001] [IMAGE] `body.img` 1 [DELAY] 100",
+                "equipment/gear.equ","[waiting motion] `gear.ani`","equipment/gear.ani","[FRAME000] [IMAGE] `gear.img` 7 [DELAY] 10 [FRAME001] [IMAGE] `gear.img` 8 [DELAY] 90");
+        var scene=ScenePreview.load("map/a.map",map,files::get,IMAGES,true);
+        var pose=scene.render(50,false);
+        assertTrue(pose.draws().stream().map(d->d.prepared().source()).anyMatch(s->s.img().endsWith("gear.img") && s.requestedFrame()==7));
+    }
+
+    @Test void countedMonsterEquipmentMayEndWithItsOpeningMarker() throws Exception {
+        var definition=EntityScript.definition("[equipment] 1 `monster/arm.equ` [equipment] [width] 40 10",EntityScript.Kind.MONSTER);
+        assertEquals(List.of("monster/arm.equ"),definition.equipment());
+        assertThrows(java.io.IOException.class,()->EntityScript.definition("[equipment] 2 `monster/arm.equ` [equipment]",EntityScript.Kind.MONSTER));
+    }
+
     @Test void nativeMonochromeParticleUsesAuthoredColorAndSpriteAlpha() throws Exception {
         var ani=ResourceScript.animation("[FRAME000] [IMAGE] `p.img` 0 [GRAPHIC EFFECT] `MONOCHROME` 255 150 0 [RGBA] 255 255 255 128 [DELAY] 80");
         var frame=ani.frames().get(0);assertTrue(ani.warnings().isEmpty());

@@ -25,6 +25,8 @@ public final class ScenePreview {
     private final Map<String,NpkResources.Sprite> interfaceLabels=new HashMap<>();
     private final Map<Integer,MonsterArmor.State> armorStates = new HashMap<>();
     private boolean attackMotion,recoveringMotion;
+    private final Map<Track,Integer> actionStartFrames=new IdentityHashMap<>();
+    private final Set<Track> synchronizedEquipment=Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Track> armorParts=Collections.newSetFromMap(new IdentityHashMap<>());
     private AnimationTimeline hitFlash;
     private EmitterVisual hitParticles;
@@ -33,6 +35,7 @@ public final class ScenePreview {
     private Track playbackTrack;
     private final Map<Track,String> layerLabels=new IdentityHashMap<>();
     private boolean actionPreview;
+    private boolean chapterTwo;
     private final List<Emitter> emitters = new ArrayList<>();
     private final List<ObjectCollision> objectCollisions = new ArrayList<>();
     private final Map<String, Double> scrolls = new HashMap<>();
@@ -63,6 +66,10 @@ public final class ScenePreview {
     }
 
     public static ScenePreview load(String path, String text, TextLookup lookup, SpriteLookup sprites, int... variants) throws IOException {
+        return load(path,text,lookup,sprites,false,variants);
+    }
+
+    public static ScenePreview load(String path,String text,TextLookup lookup,SpriteLookup sprites,boolean chapterTwo,int... variants) throws IOException {
         if(path.endsWith(".ui") || path.endsWith(".ui.bk")) return interfaceLayout(path,text,lookup,sprites,variants);
         if (ParticleScript.isResourcePath(path)) {
             ParticleScript script = ParticleScript.parse(text); var p = script.position();
@@ -70,6 +77,7 @@ public final class ScenePreview {
             double height = Math.max(600, Math.min(4096, script.area().y() * .29 + script.area().z() + 400));
             ScenePreview scene = new ScenePreview(lookup, sprites, variants,
                     new Rectangle2D.Double(p.x() - width / 2, SceneCoordinates.screenY(p.y(), p.z()) - height / 2, width, height), List.of(), false);
+            scene.chapterTwo=chapterTwo;
             scene.scripts.put(path + "\0" + path, new Resolved(path, text));
             EmitterVisual visual = scene.loadEmitter(new Resolved(path, text), 0, false, new HashSet<>());
             scene.emitters.add(new Emitter(visual, p.x(), p.y(), p.z(), false, -1, path.hashCode()));
@@ -82,6 +90,7 @@ public final class ScenePreview {
                         tile ? SceneScript.tile(text).height() : 480),
                 tile ? List.of() : map.movable().stream().map(area -> new Rectangle2D.Double(area.x,
                         SceneCoordinates.screenY(area.y, 0), area.width, area.height)).toList(), tile);
+        scene.chapterTwo=chapterTwo;
         if (tile) {
             var parsed = SceneScript.tile(text);
             scene.addTile(path, parsed, 0, 0, parsed.extended() ? 0 : SceneCoordinates.ORIGIN_Y);
@@ -163,6 +172,7 @@ public final class ScenePreview {
         if(kind==null)throw new IOException("该文件没有角色动作");
         ScenePreview scene=new ScenePreview(lookup,sprites,variants,new Rectangle2D.Double(-1,-1,2,2),List.of(),true);
         scene.actionPreview=true;
+        scene.chapterTwo=chapterTwo;
         scene.attackMotion=motion.tag().equals("attack motion")||motion.tag().equals("attack action");
         scene.recoveringMotion=motion.tag().startsWith("damage motion")||motion.tag().equals("down motion")||motion.tag().equals("overturn motion");
         var registrations=new ArrayList<Integer>();
@@ -290,7 +300,12 @@ public final class ScenePreview {
     /** DGN creates the four native path gates after loading the MAP (0x467190). */
     public static ScenePreview loadRoom(String path, String text, TextLookup lookup, SpriteLookup sprites,
                                         List<DungeonPreview.Gate> gates, int... variants) throws IOException {
-        ScenePreview scene = load(path, text, lookup, sprites, variants);
+        return loadRoom(path,text,lookup,sprites,gates,false,variants);
+    }
+
+    public static ScenePreview loadRoom(String path,String text,TextLookup lookup,SpriteLookup sprites,
+                                       List<DungeonPreview.Gate> gates,boolean chapterTwo,int... variants) throws IOException {
+        ScenePreview scene = load(path,text,lookup,sprites,chapterTwo,variants);
         for (var gate : gates) scene.addGate(gate);
         scene.sortTracks();
         return scene;
@@ -469,7 +484,7 @@ public final class ScenePreview {
                     for (var gearMotion : gear.part().motions()) if (!gearMotion.path().isEmpty() && !hidden.contains(gearMotion.layer())) {
                         int before=parts.size();
                         addIdlePart(parts, gear.path(), gearMotion.path(), gearMotion.layer(), gear.variation().stream().mapToInt(Integer::intValue).toArray());
-                        if(actionPreview && parts.size()>before)
+                        if(parts.size()>before)
                             gearLabels.put(parts.get(before),"装备"+(gear.part().slot().isBlank()?"":" · "+gear.part().slot()));
                     }
                 } catch (IOException failure) { warn(spawn.label() + " 装备待机 " + gear.path() + "：" + failure.getMessage()); problem = "部分装备未加载"; }
@@ -495,6 +510,8 @@ public final class ScenePreview {
             for (IdlePart part : parts) {
                 int previous=tracks.size();
                 ResourceScript.Animation posed=part.animation();
+                if(chapterTwo && kind==EntityScript.Kind.MONSTER && body!=null && gearLabels.containsKey(part))
+                    posed=withEquipmentDelays(posed,body.animation());
                 if(appearance.verticalShift()!=0) posed=new ResourceScript.Animation(posed.loop(),
                         posed.frames().stream().map(f->f.translated(0,appearance.verticalShift())).toList(),posed.warnings());
                 addTrack(part.path(), posed, spawn.x() + (spawn.mirrored() ? -part.x() : part.x()),
@@ -502,6 +519,8 @@ public final class ScenePreview {
                 if(tracks.size()>previous){
                     var added=tracks.get(tracks.size()-1);
                     if(part==body)bodies.put(index,added);
+                    if(chapterTwo && part.startFrame()>=0)actionStartFrames.put(added,part.startFrame());
+                    if(chapterTwo && kind==EntityScript.Kind.MONSTER && gearLabels.containsKey(part))synchronizedEquipment.add(added);
                     if(actionPreview)layerLabels.put(added,part==body?"身体":gearLabels.getOrDefault(part,"特效"));
                     if(kind==EntityScript.Kind.MONSTER && attached.contains(part))armorParts.add(added);
                 }
@@ -511,6 +530,14 @@ public final class ScenePreview {
         if (!problem.isEmpty()) warn(spawn.label() + "：" + problem);
         entities.add(new EntityInfo(spawn, definitionPath, parts.stream().map(IdlePart::path).toList(), problem));
     }
+    // Chapter Two 0x49FB08 -> 0x4B50A0: equip copies only the shared prefix of frame delays.
+    private static ResourceScript.Animation withEquipmentDelays(ResourceScript.Animation child,ResourceScript.Animation body) {
+        var frames=new ArrayList<>(child.frames());
+        for(int i=0;i<Math.min(frames.size(),body.frames().size());i++)
+            frames.set(i,frames.get(i).withDelay(body.frames().get(i).delay()));
+        return new ResourceScript.Animation(child.loop(),List.copyOf(frames),child.warnings());
+    }
+
     private void addIdlePart(List<IdlePart> parts, String source, String reference, int layer) throws IOException {
         addIdlePart(parts, source, reference, layer, variants);
     }
@@ -522,10 +549,10 @@ public final class ScenePreview {
         try { addIdlePart(parts, action.path(), motion.base(), 0); }
         catch (IOException failure) { warn(action.path() + " BASE ANI：" + failure.getMessage()); }
         for (var sub : motion.parts()) {
-            if (sub.startFrame() != 0) { warn(action.path() + " " + sub.path() + "：暂未模拟非零起始帧 " + sub.startFrame()); continue; }
+            if (!chapterTwo && sub.startFrame() != 0) { warn(action.path() + " " + sub.path() + "：暂未模拟非零起始帧 " + sub.startFrame()); continue; }
             try {
                 List<IdlePart> loaded = new ArrayList<>(); addIdlePart(loaded, action.path(), sub.path(), sub.layer());
-                for (var part : loaded) parts.add(new IdlePart(part.path(), part.animation(), part.layer(), sub.x(), sub.y(), sub.z()));
+                for (var part : loaded) parts.add(new IdlePart(part.path(), part.animation(), part.layer(), sub.x(), sub.y(), sub.z(),sub.startFrame()));
             } catch (IOException failure) { warn(action.path() + " " + sub.path() + "：" + failure.getMessage()); }
         }
     }
@@ -586,9 +613,10 @@ public final class ScenePreview {
                     if (parts.isEmpty() && child == null) throw new IOException("被动粒子没有初始视觉定义 #" + object.index());
                 }
             } catch (IOException failure) { warn(ptl.path() + " 粒子对象 " + object.path() + " #" + object.index() + "：" + failure.getMessage()); }
+            IdlePart actionBody=parts.isEmpty()?null:parts.get(0);
             parts.sort(Comparator.comparingInt(IdlePart::layer));
             for (var part : parts) part.animation().warnings().forEach(message -> warn(part.path() + "：" + message));
-            visuals.add(new ParticleVisual(List.copyOf(parts), parts.stream().map(part -> new AnimationTimeline(part.animation())).toList(),
+            visuals.add(new ParticleVisual(List.copyOf(parts), parts.stream().map(part -> new AnimationTimeline(part.animation())).toList(),parts.indexOf(actionBody),
                     SceneScript.stage(new SceneScript.Placement("", layer, false, false, 0, 0, 0)), scrolls.getOrDefault(layer, 1.0), child));
         }
         if (script.objects().isEmpty()) warn(ptl.path() + "：没有粒子对象");
@@ -687,10 +715,20 @@ public final class ScenePreview {
         for (Track track : tracks) {
             NpkResources.checkInterrupted();
             if (track.entity() >= 0 && entities.get(track.entity()).spawn().conditional() && !includeConditional) continue;
+            long localTime=poseTime;
+            boolean trackLoop=forceLoop;
+            Integer startFrame=actionStartFrames.get(track);
+            if(startFrame!=null){
+                Track body=bodies.get(track.entity());
+                if(body==null)continue;
+                localTime=subAnimationTime(body.timeline(),body.animation().loop(),startFrame,poseTime,body==playbackTrack?selectedFrame:-1,forceLoop);
+                if(localTime<0)continue;
+                trackLoop=false;
+            }
             boolean pinned=useSelectedFrame(track,selectedFrame,poseTime);
-            int index = pinned?selectedFrame:track.timeline().frameAt(poseTime, forceLoop);
+            int index = pinned?selectedFrame:track.timeline().frameAt(localTime,trackLoop);
             if (index < 0) continue;
-            ResourceScript.Frame frame = pinned?track.timeline().frame(index):track.timeline().sample(poseTime, forceLoop);
+            ResourceScript.Frame frame = pinned?track.timeline().frame(index):track.timeline().sample(localTime,trackLoop);
             active.put(track.order() + ":" + track.path(), index);
             addCombatLayer(combatLayers, frame, track.entity(), track.path(), track.x(), track.y(), track.mirrored(), track.scroll());
             try {
@@ -771,9 +809,19 @@ public final class ScenePreview {
                 (int) entities.stream().filter(entity -> entity.spawn().conditional()).count(), List.copyOf(objectCollisions), emitters.size()+(hitAge>=0 && hitParticles!=null?1:0), particles.count, cameraLimits, town, List.copyOf(combatLayers));
     }
 
+    // ACT frame change 0x981EEB and seek 0x98185C: child time is relative to the triggering body frame.
+    private static long subAnimationTime(AnimationTimeline body,boolean authoredLoop,int startFrame,long time,int selectedFrame,boolean replay){
+        if(startFrame>=body.frameCount() || selectedFrame>=0 && selectedFrame<startFrame)return -1;
+        // The action's started flag survives the body's native ANI loop (0x981EE3). An explicit
+        // replay of a completed, nonlooping action starts a new instance, including its children.
+        if(selectedFrame<0 && replay && !authoredLoop && body.duration()>0)time%=body.duration();
+        return time-body.frameStart(startFrame);
+    }
+
     private boolean useSelectedFrame(Track track,int selected,long time){
         if(selected<0 || playbackTrack==null)return false;
-        return track==playbackTrack || armorParts.contains(track) && selected<track.timeline().frameCount()
+        var pinnedParts=chapterTwo?synchronizedEquipment:armorParts;
+        return track==playbackTrack || pinnedParts.contains(track) && selected<track.timeline().frameCount()
                 && track.timeline().frameStart(selected)==time;
     }
 
@@ -843,8 +891,21 @@ public final class ScenePreview {
             String particleKey=actionPreview?instance+"/"+particle.sequence()+":"+particle.object():"";
             double screenY = SceneCoordinates.screenY(particle.y(), particle.z()), alpha = opacity * particle.alpha();
             for (int i = 0; i < visual.parts().size(); i++) {
-                var part = visual.parts().get(i); int index = visual.timelines().get(i).frameAt(particle.age(), forceLoop);
-                if (index < 0) continue; var frame = visual.timelines().get(i).sample(particle.age(), forceLoop);
+                var part=visual.parts().get(i);
+                long localTime=particle.age();
+                boolean trackLoop=forceLoop;
+                if(chapterTwo && part.startFrame()>=0){
+                    int body=visual.bodyIndex();
+                    if(body<0)continue;
+                    localTime=subAnimationTime(visual.timelines().get(body),visual.parts().get(body).animation().loop(),
+                            part.startFrame(),localTime,-1,forceLoop);
+                    if(localTime<0)continue;
+                    trackLoop=false;
+                }
+                var timeline=visual.timelines().get(i);
+                int index=timeline.frameAt(localTime,trackLoop);
+                if(index<0)continue;
+                var frame=timeline.sample(localTime,trackLoop);
                 double partX = particle.x() + (mirrored ? -part.x() : part.x()), partY = screenY + part.y() - part.z();
                 addCombatLayer(state.combatLayers,frame,entity,part.path(),partX,partY,mirrored,visual.scroll());
                 if (frame.image().isEmpty() || alpha <= 0) continue;
@@ -1089,11 +1150,11 @@ public final class ScenePreview {
     public record EntityView(EntityInfo info, Rectangle2D bounds, String problem) {}
     private record Track(String path, ResourceScript.Animation animation, AnimationTimeline timeline, double x, double y,
                          int stage, double depth, double scroll, boolean repeat, int order, boolean mirrored, int entity, double repeatPeriod, SceneSource source) {}
-    private record IdlePart(String path, ResourceScript.Animation animation, int layer, double x, double y, double z) {
-        IdlePart(String path, ResourceScript.Animation animation, int layer) { this(path, animation, layer, 0, 0, 0); }
+    private record IdlePart(String path, ResourceScript.Animation animation, int layer, double x, double y, double z,int startFrame) {
+        IdlePart(String path, ResourceScript.Animation animation, int layer) { this(path, animation, layer, 0, 0, 0,-1); }
     }
     private record Gear(String path, EntityScript.Part part, List<Integer> variation) {}
-    private record ParticleVisual(List<IdlePart> parts, List<AnimationTimeline> timelines, int stage, double scroll, EmitterVisual child) {}
+    private record ParticleVisual(List<IdlePart> parts, List<AnimationTimeline> timelines, int bodyIndex,int stage, double scroll, EmitterVisual child) {}
     private record EmitterVisual(String path, ParticleScript script, long initial, List<ParticleVisual> visuals) {}
     private record Emitter(EmitterVisual visual, double x, double y, double z, boolean mirrored, int entity, long seed) {}
     private record Resolved(String path, String text) {}

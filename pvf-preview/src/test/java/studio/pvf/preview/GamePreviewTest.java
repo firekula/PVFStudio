@@ -10,6 +10,24 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GamePreviewTest {
+    @Test void chapterTwoSimpleCharacterMotionPlaysItsOwnAnimationWithoutEquipment() throws Exception {
+        var files=data();
+        String chr="character/gunner/gunner.chr";
+        files.put(chr,"[waiting motion] `body.ani` [simple rest motion] `simple.ani` [simple move motion] `simple.ani`");
+        files.put("character/gunner/simple.ani",laserAni("simple",100,100,125));
+        files.put("equipment/gun.equ","[equipment type] `[weapon]` [waiting motion] `gun.ani`");
+        files.put("equipment/title.equ","[equipment type] `[title name]` [custom animation] `gun.ani`");
+        files.put("equipment/gun.ani",laserAni("weapon",50));
+        var outfit=Map.of("weapon","equipment/gun.equ","title name","equipment/title.equ");
+        for(String action:List.of("simple move motion","simple rest motion")){
+            var options=new GamePreview.Options("gunner",action,outfit,1,false,"",true);
+            var preview=GamePreview.load(chr,files.get(chr),files::get,files.keySet(),new Pixels(),options);
+            assertEquals(action,preview.appearance().action());
+            assertEquals(List.of("body"),preview.renderFrame(1,false,false,false).draws().stream().map(GamePreview.Draw::label).toList());
+            assertEquals(action.equals("simple move motion")?166:200,preview.frameStart(2));
+        }
+    }
+
     @Test void characterTransportCountsAllBodyFramesIncludingZeroDelayAndLongHolds() throws Exception {
         var files=data();
         String owner="character/gunner/gunner.chr";
@@ -104,14 +122,62 @@ class GamePreviewTest {
         var actions=new ArrayList<>(Collections.nCopies(41,"`missing.ani`"));
         actions.add("`body.ani`");
         files.put(owner,"[etc motion] "+String.join(" ",actions));
-        var options=new GamePreview.Options("gunner","etc motion:41",Map.of(),1,false,"",true);
+        String coat="equipment/poncho.ani",back="equipment/liner.ani";
+        files.put("equipment/poncho.equ","[equipment type] `[coat avatar]` [layer] 1800 [etc motion] "
+                +String.join(" ",actions).replace("body.ani","liner.ani")+" [layer] 2300 [etc motion] "
+                +String.join(" ",actions).replace("body.ani","poncho.ani"));
+        files.put(coat,files.get("character/gunner/body.ani"));
+        files.put(back,files.get("character/gunner/body.ani"));
+        var options=new GamePreview.Options("gunner","etc motion:41",Map.of("coat avatar","equipment/poncho.equ"),1,false,"",true);
         for(String path:List.of(owner,target)){
             var model=GamePreview.load(path,files.get(path),files::get,files.keySet(),new Pixels(),options);
             assertEquals(target,model.boundSkill());
             assertTrue(model.animationSources().contains(effect));
+            for(boolean mirrored:List.of(false,true))
+                assertEquals(List.of("character/gunner/body.ani",back,effect,coat),model.renderFrame(0,mirrored,false,false)
+                        .draws().stream().map(draw->draw.layer().path()).toList());
         }
         files.put("skill/gunnerskill.lst","68 `gunner/renamed.skl`");
         assertTrue(GamePreview.load(owner,files.get(owner),files::get,files.keySet(),new Pixels(),options).boundSkill().isEmpty());
+    }
+
+    @Test void chapterTwoGunnerClickUsesItsOwnClockStartingAtBodyFrameFive() throws Exception {
+        var files=data();
+        String owner="character/gunner/gunner.chr",skill="skill/gunner/remote.skl";
+        files.put("skill/gunnerskill.lst","67 `gunner/remote.skl`");
+        files.put(skill,"[type] `[active]`");
+        var actions=new ArrayList<>(Collections.nCopies(41,"`missing.ani`"));
+        actions.add("`body.ani`");
+        files.put(owner,"[etc motion] "+String.join(" ",actions));
+        files.put("character/gunner/body.ani",java.util.stream.IntStream.range(0,6)
+                .mapToObj(i->"[FRAME00"+i+"] [IMAGE] `body.img` 0 [DELAY] 100").collect(java.util.stream.Collectors.joining(" ")));
+        String root="character/gunner/effect/animation/";
+        files.put(root+"gaebolgpunch.ani",files.get("character/gunner/body.ani"));
+        String click=root+"gaebolgpunchclick.ani";
+        files.put(click,"[FRAME000] [IMAGE] `light.img` 0 [DELAY] 30 [FRAME001] [IMAGE] `light.img` 1 [DELAY] 40");
+        var model=GamePreview.load(skill,files.get(skill),files::get,files.keySet(),new Pixels(),
+                new GamePreview.Options("gunner","",Map.of(),1,false,"",true));
+        for(long ms:List.of(399L,400L,430L,470L)){
+            var hits=model.render(ms,false).draws().stream().filter(d->d.layer().path().equals(click)).toList();
+            assertEquals(ms==400||ms==430?1:0,hits.size(),"click at "+ms);
+            if(!hits.isEmpty())assertEquals(ms==400?0:1,hits.get(0).layer().frameIndex());
+        }
+    }
+
+    @Test void chapterTwoNormalGhostSlashUsesBothScaledSwordEffects() throws Exception {
+        var files=data();
+        String owner="character/swordman/swordman.chr",skill="skill/swordman/slash.skl",root="character/swordman/effect/animation/";
+        files.put(owner,"[etc motion] `missing.ani` `attack.ani`");
+        files.put("skill/swordmanskill.lst","5 `swordman/slash.skl`");
+        files.put(skill,"[static data] 125 [/static data]");
+        for(String path:List.of("character/swordman/attack.ani",root+"hardattack1.ani",root+"hardattack2.ani"))
+            files.put(path,files.get("character/gunner/body.ani"));
+        var model=GamePreview.load(skill,files.get(skill),files::get,files.keySet(),new Pixels(),
+                new GamePreview.Options("swordman","",Map.of(),1,false,"",true));
+        var draws=model.render(0,false).draws();
+        assertEquals(List.of("character/swordman/attack.ani",root+"hardattack1.ani",root+"hardattack2.ani"),
+                draws.stream().map(d->d.layer().path()).toList());
+        assertEquals(1.25,draws.get(1).prepared().transform().getScaleX());
     }
 
     @Test void attachedSkillKeepsAZeroDelayBodyPoseAtTheSameTimeAsItsNextFrame() throws Exception {
@@ -168,6 +234,24 @@ class GamePreviewTest {
         assertEquals("atgunner",g.appearance().job());
         assertTrue(g.animationSources().contains("character/gunner/female/spark.ani"));
         assertFalse(g.animationSources().contains("character/gunner/body.ani"));
+    }
+
+    @Test void chapterTwoSameNameMotionKeepsClothingAndAuthoredHold() throws Exception {
+        var files=data();
+        String body="character/gunner/animation/testguard.ani",fx="character/gunner/effect/animation/testguard1.ani";
+        files.put("character/gunner/gunner.chr","[etc motion] `animation/testguard.ani`");
+        files.put(body,laserAni("body",10000,150));
+        files.put(fx,laserAni("effect",80,20));
+        String path="skill/gunner/testguard.skl";
+        var options=new GamePreview.Options("gunner","waiting motion",Map.of(),1,false,"",true);
+        for(String selected:List.of("","clip:"+body,"clip:"+fx)){
+            var preview=GamePreview.load(path,"[type] `[active]`",files::get,files.keySet(),new Pixels(),options.withEffect(selected));
+            var pose=preview.render(350,false,false).draws();
+            assertEquals(1,pose.stream().filter(d->d.layer()!=null&&body.equals(d.layer().path())).count());
+            assertEquals(0,pose.stream().filter(d->d.label().equals("body")).findFirst().orElseThrow().layer().frameIndex());
+            assertEquals(selected.equals("clip:"+fx),preview.render(0,false,false).draws().stream()
+                    .anyMatch(d->d.layer()!=null&&fx.equals(d.layer().path())));
+        }
     }
 
     @Test void laterSkillExposesAuthoredClipsAndDistinctJobLocalCandidates() throws Exception {

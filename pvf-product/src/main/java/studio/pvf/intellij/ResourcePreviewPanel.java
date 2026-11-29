@@ -536,10 +536,10 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
                 if(selected instanceof CompositionChoice c && c.tag().equals("area")){
                     path=c.reference();text=snapshot.lookup().read(path);
                     if(text==null)throw new IOException("区域地图未找到："+path);
-                    loaded=ScenePreview.load(path,text,snapshot.lookup()::read,indexed,values);
+                    loaded=ScenePreview.load(path,text,snapshot.lookup()::read,indexed,snapshot.chapterTwo(),values);
                 }else if(selected instanceof CompositionChoice c){
                     loaded=ScenePreview.actor(path,text,c,selectedAppearance,snapshot.chapterTwo(),snapshot.lookup()::read,indexed,values);
-                }else loaded=ScenePreview.load(path, text, snapshot.lookup()::read, indexed, values);
+                }else loaded=ScenePreview.load(path, text, snapshot.lookup()::read, indexed,snapshot.chapterTwo(), values);
                 return new SceneLoaded(loaded,loaded.render(0,false,conditional,armor,0,100,-1,loaded.playbackTimeline()==null?-1:0),path,text);
             }, loaded -> {
                 acceptLoadedScene(loaded, loaded.sourcePath());
@@ -746,7 +746,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
             String path = selection.map().path(), text = snapshot.lookup().read(path);
             if (text == null) throw new IOException("找不到房间 MAP " + path);
             var gates = selection.dungeon().gates(selection.layout(), selection.room(), selection.map(), selection.cleared(), selection.bossCondition());
-            var loaded = ScenePreview.loadRoom(path, text, snapshot.lookup()::read, indexed, gates, values);
+            var loaded = ScenePreview.loadRoom(path, text, snapshot.lookup()::read, indexed, gates,snapshot.chapterTwo(), values);
             return new SceneLoaded(loaded, loaded.render(0, false, conditional),path,text);
         }, loaded -> {
             acceptLoadedScene(loaded, selection.map().path());
@@ -903,7 +903,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
                                 if(factory!=null)description+="\n已识别粒子工厂 → "+factory.path();
                             }
                         }
-                        var scene=ScenePreview.load(scenePath,text,p -> p.equals("map/__thumbnail__.til")?"[pass type] "+"0 ".repeat(420):snapshot.lookup().read(p),indexed,0,0).render(200,false,true);
+                        var scene=ScenePreview.load(scenePath,text,p -> p.equals("map/__thumbnail__.til")?"[pass type] "+"0 ".repeat(420):snapshot.lookup().read(p),indexed,snapshot.chapterTwo(),0,0).render(200,false,true);
                         Rectangle2D bounds=null;
                         for(var draw:scene.draws()) { var part=draw.prepared().bounds(draw.mirrored()); var positioned=new Rectangle2D.Double(draw.x()+part.getX(),draw.y()+part.getY(),part.getWidth(),part.getHeight()); bounds=bounds==null?positioned:bounds.createUnion(positioned); }
                         if(bounds==null)throw new IOException("逻辑对象或当前帧没有图像；仍可放置并编辑原生参数");

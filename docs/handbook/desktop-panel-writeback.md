@@ -102,15 +102,28 @@ SKL 支持单独查看地下城和决斗场的等级参数。技能面板可以�
 
 第二章使用客户端按职业和部位登记的默认装备编号（`0x4B40D0`）。打开 CHR 后，编辑器从当前包的 `equipment/equipment.lst` 读取这套装备，使用当前打开的 CHR 动作和 NPK 帧来组合身体、穿戴及武器。五职业默认武器编号依次为鬼剑士 27900、格斗家 29000、神枪手 31300、魔法师 33300 和圣职者 35000。角色字段位于同页的「角色定义」中。
 
+五职业 CHR 的「简化待机」和「简化移动」各有独立 ANI，在动作下拉框中直接选择。第二章客户端读取 `[simple rest motion]` 和 `[simple move motion]`，分别构建整身剪影；后者以 120% 播放速度为每一帧换算毫秒数。原包中 100 ms 的帧在简化移动中持续 83 ms，普通待机和穿戴动作沿用各自的设定。重建映像在 `0x821CF2`、`0x821D1B` 读取两项，在 `0x494D3B` 设置简化移动速度。
+
+可用第二章原包复核桌面模型的全部 CHR 动作。审核分别读取 CHR 的动作表、默认物品的 LAY 引用和原始 ANI，对照 NPK 的帧号、裁切位置、缩放与旋转，以及默认穿戴的绘制顺序。每个身体帧分别检查暂停与帧内播放、朝左与朝右。结果按职业、动作和帧写入三个 TSV 文件。`--samples` 另从当前包按职业及 `[sub type]` 选取不同于默认外观的武器，并为每个职业同时更换发型、上衣、裤子和鞋。`samples.tsv` 记录实际物品编号、路径和外观参数。每种武器和每套换装分别核对全部 CHR 动作。`--samples` 选取所登记图像齐全的服装，`--first-samples` 可复查装备表里最先遇到的非默认外观。第二章格斗家 43401 登记的 `ft_hair0100d.img` 在该版本的两套图包中都缺失，后一种检查会报告这个后发图层。
+
+```powershell
+$poseJar = 'pvf-product/build/product/PVFStudio-0.15.27/app/lib/pvf-studio.jar'
+$poseDir = 'build/c2-pose-audit/characters'
+New-Item -ItemType Directory -Force -Path "$poseDir/classes" | Out-Null
+javac -encoding UTF-8 -cp $poseJar -d "$poseDir/classes" validation/ChapterTwoCharacterPoseAudit.java
+java -Xmx1500m -cp "$poseDir/classes;$poseJar" studio.pvf.preview.ChapterTwoCharacterPoseAudit F:/DNFS1C2/Script.pvf F:/DNFS1C2/ImagePacks2 "$poseDir/after"
+java -Xmx1500m -cp "$poseDir/classes;$poseJar" studio.pvf.preview.ChapterTwoCharacterPoseAudit F:/DNFS1C2/Script.pvf F:/DNFS1C2/ImagePacks2 "$poseDir/samples" --samples
+```
+
 在角色预览中切换动作，若第二章客户端为该动作绑定了已核实的技能，工具栏会出现「打开关联技能」。技能页可通过「编辑所选 ANI」打开源动画。关联依据为当前职业技能表的编号和 CHR 的扩展动作序号。以下记录的序号从 0 开始。
 
 | 职业 | 技能编号 | CHR 扩展动作 | 已组合的表现 |
 | --- | ---: | ---: | --- |
 | 格斗家 | 60、52、75 | 19、35、36 | 砖袭的三层砖块和挥击、天罗地网的网线与网面、毒影针 |
-| 神枪手 | 67 | 41 | 盖波加之拳手中开关，按身体动作同步各帧时长 |
-| 魔法师 | 12 | 2、28 | 天击普通动作和粉末动作共用的挑击效果 |
-| 圣职者 | 33、43 | 20、25 | 破碎之锤的挥击效果、纯白之刃两层施放效果 |
-| 鬼剑士 | 64 | 25 | 十字斩两层刀光 |
+| 神枪手 | 67 | 41 | 盖波加之拳手中开关位于穿戴层 2151，身体第 5 帧触发独立的开关闪光 |
+| 魔法师 | 4、12、20 | 1/29、2/28、5 | 龙牙的前后两层以第 6 帧攻击框定位，天击及龙牙支持普通和粉末姿态，鞭挞组合鞭影 |
+| 圣职者 | 31、33、43 | 19、20、25 | 圣拳连击、破碎之锤的挥击效果、纯白之刃两层施放效果 |
+| 鬼剑士 | 5、64 | 1、25 | 普通鬼斩按当前 SKL 的范围百分数绘制两层刀光，十字斩绘制两层施放刀光 |
 
 其他技能可能依赖命中目标、觉醒召唤物或职业状态机。「打开关联技能」只对已确认的绑定显示。怪物的准备动作、投射物、受损部件、判定框与霸体受击的操作见[组合预览手册](composed-resource-preview.md)。
 

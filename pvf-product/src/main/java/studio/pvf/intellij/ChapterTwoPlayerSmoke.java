@@ -31,6 +31,20 @@ final class ChapterTwoPlayerSmoke {
                 rows.add(job+"\t"+model.wearing()+"\t"+rendered(game).draws().stream().map(d->d.label()).toList());
                 return null;
             });
+            selectMotion(game,"简化移动");
+            await(()->current(game)!=null && current(game).appearance().action().equals("simple move motion")
+                    && rendered(game)!=null && rendered(game).draws().size()==1);
+            edt(()->{game.seekMilliseconds(83);return null;});
+            await(()->rendered(game)!=null && rendered(game).milliseconds()==83 && rendered(game).draws().size()==1
+                    && rendered(game).draws().getFirst().layer().frameIndex()==1);
+            edt(()->{
+                rows.add(job+"\tsimple move motion\t83 ms\t"+rendered(game).draws().getFirst().layer().path());
+                if(job.equals("mage"))screenshot(frame,output.resolve("mage-simple-move.png"));
+                return null;
+            });
+            selectMotion(game,"待机");
+            await(()->current(game)!=null && current(game).appearance().action().equals("waiting motion")
+                    && rendered(game)!=null && rendered(game).draws().size()>3);
             if(job.equals("gunner")){
                 selectMotion(game,"gaebolgpunch.ani");
                 await(()->current(game)!=null&&current(game).boundSkill().equals("skill/gunner/gaebolgpunch.skl"));

@@ -154,6 +154,8 @@ public final class EntityScript {
                 action = section.values().get(0);
             } else if (section.tag().equals("layer") && !section.values().isEmpty()) layer = SceneScript.flag(section.values().get(0));
             else if (kind == Kind.MONSTER && section.tag().equals("equipment")) {
+                // Chapter Two greatgoleml/r repeat the bare opening tag after the counted list.
+                if (section.values().isEmpty() && !equipment.isEmpty()) continue;
                 int count = integer(section.values(), 0);
                 if (count < 0 || count > 128 || section.values().size() != count + 1) throw new IOException("怪物装备数量与列表不符");
                 equipment.addAll(section.values().subList(1, section.values().size()));

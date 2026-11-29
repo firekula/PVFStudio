@@ -44,7 +44,7 @@ final class TownOverview {
                     var scene=ScenePreview.load(map,text,path->{
                         if(ticket!=generation)throw new IOException("已切换城镇");
                         return source.lookup().read(path);
-                    },resources,0,0).render(0,false,false);
+                    },resources,source.chapterTwo(),0,0).render(0,false,false);
                     if(scene.draws().isEmpty())continue;
                     var image=thumbnail(scene);
                     SwingUtilities.invokeLater(()->{if(ticket==generation)panel.installRoomImage(map,image);});

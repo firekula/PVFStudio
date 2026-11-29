@@ -140,6 +140,29 @@ final class FramePlaybackSmoke {
             waitFor(()->player.at(7,7)&&rendered(game)!=null&&rendered(game).milliseconds()==400&&bodySprite(game)==127,
                     "brick ends on the seventh pose at 400 ms");
             edt(()->{screenshot(window,output.resolve("skill-last.png"));rows.add("blockbuster\t"+player.label().getText()+"\t400 ms\tIMG #127");return null;});
+            edt(()->{window.openEntry("skill/swordman/hardattack.skl");return null;});
+            waitFor(()->current(game)!=null && current(game).boundSkill().equals("skill/swordman/hardattack.skl"),"normal Ghost Slash");
+            edt(()->{game.seekMilliseconds(150);return null;});
+            waitFor(()->rendered(game)!=null && rendered(game).milliseconds()==150
+                    && rendered(game).draws().stream().filter(d->d.label().matches("hardattack[12]")).count()==2,
+                    "both Ghost Slash arcs at 150 ms");
+            edt(()->{screenshot(window,output.resolve("ghost-slash-150.png"));return null;});
+            rows.add("鬼斩\t150 ms\t两层刀光");
+
+            edt(()->{window.openEntry("monster/new_golem/platany.mob");return null;});
+            Predicate<Object> golemMove=x->x instanceof CompositionChoice c && c.tag().equals("move motion")
+                    && c.reference().equalsIgnoreCase("Animation_Platany/Move.ani");
+            waitFor(()->hasBody(preview,"animation_platany/stay.ani") && !refresh.isRunning()
+                    && components(preview,JComboBox.class).stream().anyMatch(combo->tryChoose(combo,golemMove)),
+                    "select Gold Golem movement");
+            waitFor(()->hasBody(preview,"animation_platany/move.ani"),"Gold Golem movement ready");
+            edt(()->{ui.options(false,false);if(ui.playing())ui.play().doClick();ui.bar().setValue(2);return null;});
+            waitFor(()->preview.renderedScene()!=null && preview.renderedScene().milliseconds()==300
+                    && preview.renderedScene().activeFrames().size()==6
+                    && preview.renderedScene().activeFrames().values().stream().allMatch(i->i==1),
+                    "body and five equipment layers on the second frame");
+            edt(()->{screenshot(window,output.resolve("gold-golem-300.png"));return null;});
+            rows.add("黄金石巨人\t300 ms\t身体与五件装备均为第 2 帧");
             Files.write(output.resolve("frame-playback.tsv"),rows);
         } catch (Exception | AssertionError e) {
             edt(()->{screenshot(window,output.resolve("failure.png"));return null;});throw e;

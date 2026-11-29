@@ -104,7 +104,7 @@ public final class GamePreview {
     private final GameItemInfo info;
     private final List<GameEffectRecipes.Effect> effects;
     private final boolean act1;
-    private final boolean syncWearableDelays;
+    private final boolean chapterTwo;
     private List<Act1SkillSequence.Pose> sequencePoses=List.of();
     private Rectangle2D bounds;
     private Rectangle2D actorBounds;
@@ -127,7 +127,7 @@ public final class GamePreview {
         this.info=info;
         this.effects=effects;
         this.act1=options.act1();
-        this.syncWearableDelays=options.act1() || options.chapterTwo();
+        this.chapterTwo=options.chapterTwo();
         warnings.addAll(appearance.warnings());
         warnings.addAll(info.warnings());
     }
@@ -170,7 +170,7 @@ public final class GamePreview {
             default -> normalLaser;
         };
         String character=path.endsWith(".chr")?path:CharacterAppearance.characterFile(job,paths);
-        var available=CharacterAppearance.motions(Optional.ofNullable(lookup.read(character)).orElse(""));
+        var available=CharacterAppearance.motions(Optional.ofNullable(lookup.read(character)).orElse(""),options.chapterTwo());
         var cast=recipeChoice.isEmpty()?Act1GunnerCast.find(path,text,lookup,available,options.level(),options.act1(),sprites):null;
         var sequence=Act1SkillSequence.find(path,text,lookup,available,options.level(),recipeChoice,options.act1(),
                 buffJob->Act1BuffCast.standingHeight(CharacterAppearance.load(path,text,lookup,paths,buffJob,"waiting motion",options.outfit()),lookup,sprites),
@@ -190,7 +190,7 @@ public final class GamePreview {
         else if(attached!=null)action=attached.action();
         else if(sequence!=null)action=sequence.poses().get(0).action();
         else if(!matched.isEmpty())action=matched;
-        var appearance=CharacterAppearance.load(path,text,lookup,paths,job,action,options.outfit(),!options.chapterTwo());
+        var appearance=CharacterAppearance.load(path,text,lookup,paths,job,action,options.outfit(),options.chapterTwo());
         var choices=new ArrayList<>(GameEffectRecipes.skillClips(path,text,lookup,paths,options.act1()));
         var grabMiss=Act1SkillSequence.grabMissChoice(path,lookup,options.act1());
         if(grabMiss!=null)choices.add(grabMiss);
@@ -256,7 +256,7 @@ public final class GamePreview {
         boolean motionOnly=skill&&!matched.isEmpty()&&laser==null&&cast==null&&attached==null&&sequence==null;
         if(sequence!=null)model.addSequenceActors(sequence,path,text,lookup,paths,options,job);
         else if(laser!=null)model.addLaser(path,text,lookup,paths,options,laser,available,chargeLevel,normalLaser.fireAt());
-        else if(showActor)model.addActor(appearance,lookup,0,transition,true,motionOnly?300:null,cast==null?-1:cast.firstFrameDelay());
+        else if(showActor)model.addActor(appearance,lookup,0,transition,true,motionOnly&&!options.chapterTwo()?300:null,cast==null?-1:cast.firstFrameDelay());
         if(laser==null)model.actorBounds=model.bounds==null?null:(Rectangle2D)model.bounds.clone();
         if(cast!=null)model.addCast(path,text,lookup,paths,options,cast);
         if(sequence!=null){
@@ -266,24 +266,36 @@ public final class GamePreview {
             model.warn(sequence.note());
         }
         if(attached!=null){
-            var copiedDelays=binding==null?List.<Integer>of():binding.copiedDelays();
-            for(var clip:attached.clips())model.add(clip.path(),lookup,List.of(),clip.renderLayer(),clip.label(),
-                    clip.start(),clip.end(),clip.x(),clip.y(),false,0,copiedDelays,null);
+            boolean thrust=binding!=null && binding.skill().job().equals("mage") && binding.skill().id()==4;
+            double tipX=thrust?ChapterTwoPlayer.thrustTipX(appearance,lookup):0;
+            for(var clip:attached.clips()){
+                boolean bodyChild=binding!=null && clip.path().equals(binding.bodyChildPath());
+                int layer=bodyChild?wearableLayer(clip.layer()):clip.renderLayer();
+                var style=new TrackStyle(0,bodyChild?binding.copiedDelays():List.of(),null,null,
+                        binding==null?1:binding.effectScale(),true,0,Integer.MAX_VALUE,Act1SkillSequence.VisualStyle.DEFAULT);
+                model.add(clip.path(),lookup,List.of(),layer,clip.label(),
+                        clip.start(),clip.end(),thrust?tipX:clip.x(),thrust?-41:clip.y(),false,style);
+            }
             model.warn(attached.note());
         }
         if(appearance.parts().stream().noneMatch(p->p.owner().equals(path))&&path.endsWith(".equ"))model.warn(options.outfit().containsKey(CharacterAppearance.slot(text))?"当前部位已隐藏或由搭配替换":"配置未定义独立穿戴外观；当前显示参考角色");
         String selectedEffect=options.effect();
         if(skill&&selectedEffect.isEmpty()&&laser==null&&cast==null&&attached==null&&sequence==null){
-            selectedEffect=choices.stream().filter(e->!e.path().isEmpty()).map(GameEffectRecipes.Effect::key).findFirst().orElse("");
+            selectedEffect=choices.stream().filter(e->!e.path().isEmpty())
+                    .filter(e->!options.chapterTwo()||!motionOnly||!e.key().startsWith("clip:"))
+                    .map(GameEffectRecipes.Effect::key).findFirst().orElse("");
         }
         for(var effect:model.effects)if(effect.key().equals(selectedEffect)) {
+            if(options.chapterTwo()&&showActor&&effect.path().equals(appearance.bodyAnimation()))continue;
             model.warn(effect.note());
             if(effect.path().endsWith(".ani"))model.add(effect.path(),lookup,List.of(0,0),5000,effect.label(),0,Long.MAX_VALUE,effect.x(),effect.y(),false);
             else if(effect.path().endsWith(".ptl"))model.addParticles(
                     new SkillParticleEmitter(effect.path(),effect.label(),0,0,0,effect.x(),-effect.y()),lookup);
         }
         model.wholeSequence=skill&&!actorOnly&&(!model.tracks.isEmpty()||!model.particles.isEmpty());
-        if(motionOnly)model.warn("当前播放 CHR 中唯一同名动作，尚未关联技能特效时序");
+        if(motionOnly)model.warn(options.chapterTwo()
+                ?"当前播放 CHR 中唯一同名动作，按 ANI 原始帧时长预览；客户端解除等待和触发特效的时机尚未核实"
+                :"当前播放 CHR 中唯一同名动作，尚未关联技能特效时序");
         if(skill&&!actorOnly&&model.tracks.isEmpty()&&model.particles.isEmpty()){
             String type=GameScript.flag(GameScript.value(GameScript.fields(text),"type"));
             model.unavailableReason=type.equals("passive")?"此被动技能没有可关联的独立动画":"未找到可播放的技能动画";
@@ -325,8 +337,11 @@ public final class GamePreview {
     private void addActor(CharacterAppearance.Model actor,GameScript.Lookup lookup,long start,long end,boolean title,
                           Integer holdDelay,int firstFrameDelay,SkillMotion motion,long fitDuration,int firstFrame,int endFrame,
                           boolean reverseFacing,List<Act1SkillSequence.VisualKeyframe> keyframes,boolean secondary){
-        List<Integer> poseDelays=syncWearableDelays?actorDelays(actor.bodyAnimation(),lookup,holdDelay,firstFrameDelay,fitDuration,
+        List<Integer> poseDelays=(act1||chapterTwo)?actorDelays(actor.bodyAnimation(),lookup,holdDelay,firstFrameDelay,fitDuration,
                 firstFrame,endFrame):List.of();
+        // C2 initializes the separate simple-move ANI at 120% (0x494D27..0x494D3B).
+        if(chapterTwo && actor.action().equals("simple move motion"))
+            poseDelays=poseDelays.stream().map(delay->(int)(delay*100L/120)).toList();
         addActor(actor,lookup,start,end,title,holdDelay,motion,firstFrame,endFrame,reverseFacing,keyframes,secondary,poseDelays);
     }
 
@@ -340,7 +355,7 @@ public final class GamePreview {
         for(var part:actor.parts()){
             if(part.slot().equals("title name"))continue;
             // Keep the actor's signed EQU order between the existing rear and front skill tracks.
-            int layer=1000+Math.max(-499,Math.min(2399,part.layer()));
+            int layer=wearableLayer(part.layer());
             if(secondary)layer=-100+Math.max(-100,Math.min(100,part.layer()/10));
             String label=secondary?"附加角色 · "+part.slot():part.slot();
             var partBounds=add(part.animation(),lookup,part.variation(),layer,label,start,end,0,0,false,style,
@@ -355,6 +370,11 @@ public final class GamePreview {
                         start,Long.MAX_VALUE,0,Double.isFinite(top)?top:-140,false,titleStyle);
             }
         }
+    }
+
+    // Reserve the bands outside the actor for independently drawn world effects.
+    private static int wearableLayer(int nativePriority){
+        return 1000+Math.max(-499,Math.min(2399,nativePriority));
     }
 
     /** Wearable ANIs inherit the body's delays for their shared frame ordinals (ACT1 0x493B70, Chapter Two 0x4B50A0). */
