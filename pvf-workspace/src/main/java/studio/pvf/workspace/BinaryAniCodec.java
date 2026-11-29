@@ -39,7 +39,7 @@ public final class BinaryAniCodec {
     }
     public static boolean isVariant(String path) {
         String p=path.toLowerCase(Locale.ROOT);
-        return p.endsWith(".ani(diff)") || p.endsWith(".ani(copy)");
+        return p.endsWith(".ani(diff)") || p.endsWith(".ani(copy)") || p.endsWith(".ani(diff)(diff)");
     }
     private static final Pattern FRAME_HEADER=Pattern.compile("(?im)^[\\t \\uFEFF]*\\[frame max\\]");
     public static boolean hasFrameHeader(String text) { return FRAME_HEADER.matcher(text).find(); }

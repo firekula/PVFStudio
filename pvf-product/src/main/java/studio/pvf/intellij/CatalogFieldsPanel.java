@@ -54,7 +54,7 @@ abstract class CatalogFieldsPanel<M> extends ResourceDesignPanel<M> {
         table.getTableHeader().setReorderingAllowed(false);
         table.setFillsViewportHeight(true);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setDefaultEditor(Object.class, new DefaultCellEditor(new JTextField()) {
+        table.setDefaultEditor(Object.class, new FieldTextEditor() {
             private M source;
             private long version;
             private String initial;

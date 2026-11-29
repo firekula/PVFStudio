@@ -12,7 +12,7 @@ final class LanguageSourceDocument {
     enum Type { WORD, SYMBOL, NUMBER, QUOTED, VERBATIM, LONG, BOOLEAN }
     private record Token(String raw,Type type,int start,int end,int line,int endLine) {}
     record Field(String scope,String statement,String type,String value,int start,int end,String prefix,String suffix,Type lexical) {}
-    record Statement(List<String> scope,String role,int line,String source,List<Field> fields) {
+    record Statement(List<String> scope,String role,int line,int start,int end,String source,List<Field> fields) {
         Statement { scope=List.copyOf(scope);fields=List.copyOf(fields); }
     }
     private record Scope(String tag,String label) {}
@@ -21,25 +21,69 @@ final class LanguageSourceDocument {
     private static final Set<String> UNARY_PREFIX=Set.of("(","[","{","return","case","!", "not", ";");
     private static final Set<String> DOUBLE_SYMBOL=Set.of("::","<-","<=",">=","==","~=","!=","&&","||","..","++","--","+=","-=","*=","/=","<<",">>");
     private final String source;
-    private final boolean lua;
+    private final boolean lua,identifiers;
+    private static final Set<String> LUA_WORDS=Set.of("and","break","do","else","elseif","end","for","function","goto","if","in","local","nil","not","or","repeat","return","then","until","while");
+    private static final Set<String> SQUIRREL_WORDS=Set.of("base","break","case","catch","class","clone","const","constructor","continue","default","delete","do","else","enum","extends","for","foreach","function","if","in","instanceof","local","null","resume","return","static","switch","this","throw","try","typeof","while","yield","__LINE__","__FILE__","rawcall");
+    private boolean reserved(String word){return (lua?LUA_WORDS:SQUIRREL_WORDS).contains(word);}
+
     private List<Token> originalTokens;
     private List<Statement> statements=new ArrayList<>();
     private final List<Scope> scopes=new ArrayList<>();
     private final List<Token> pending=new ArrayList<>();
 
-    private LanguageSourceDocument(String source,boolean lua) {this.source=source;this.lua=lua;}
+    private LanguageSourceDocument(String source,boolean lua,boolean identifiers) {this.source=source;this.lua=lua;this.identifiers=identifiers;}
     static LanguageSourceDocument parse(String source,boolean lua) throws IOException {
-        var doc=new LanguageSourceDocument(source,lua);
+        return parse(source,lua,false);
+    }
+    static LanguageSourceDocument parse(String source,boolean lua,boolean identifiers) throws IOException {
+        var doc=new LanguageSourceDocument(source,lua,identifiers);
         var tokens=lex(source,lua);
         doc.originalTokens=List.copyOf(tokens);
         if(lua)doc.luaStatements(tokens);else doc.squirrelStatements(tokens);
+        if(identifiers)doc.includeComments();
         doc.statements=List.copyOf(doc.statements);
         return doc;
+    }
+    private void includeComments()throws IOException{
+        var complete=new ArrayList<Statement>();
+        int cursor=0,line=1;
+        for(var statement:statements){
+            if(statement.start()>cursor)addGap(complete,cursor,statement.start(),line);
+            complete.add(statement);
+            for(int i=cursor;i<statement.end();i++)if(source.charAt(i)=='\n' || source.charAt(i)=='\r' && (i+1==source.length()||source.charAt(i+1)!='\n'))line++;
+            cursor=statement.end();
+        }
+        if(cursor<source.length())addGap(complete,cursor,source.length(),line);
+        if(complete.isEmpty())complete.add(new Statement(List.of(),"新增语句",line,source.length(),source.length(),"",List.of()));
+        statements=complete;
+    }
+    private void addGap(List<Statement> target,int start,int end,int line)throws IOException{
+        int cursor=start,currentLine=line;
+        for(var token:lex(source.substring(start,end),lua)){
+            int left=start+token.start(),right=start+token.end();
+            addComment(target,cursor,left,currentLine);
+            target.add(new Statement(List.of(),"语法分隔",line+token.line()-1,left,right,token.raw(),List.of()));
+            cursor=right;currentLine=line+token.endLine()-1;
+        }
+        addComment(target,cursor,end,currentLine);
+    }
+    private void addComment(List<Statement> target,int start,int end,int line){
+        while(start<end && Character.isWhitespace(source.charAt(start))){
+            char c=source.charAt(start++);
+            if(c=='\n' || c=='\r' && (start==end||source.charAt(start)!='\n'))line++;
+        }
+        while(end>start && Character.isWhitespace(source.charAt(end-1)))end--;
+        if(start<end)target.add(new Statement(List.of(),"文件注释",line,start,end,source.substring(start,end),List.of()));
+    }
+    ScriptEdit editStatement(Statement entry,String next)throws IOException{
+        parse(source.substring(0,entry.start())+next+source.substring(entry.end()),lua);
+        return new ScriptEdit("编辑"+entry.role(),source,List.of(new ScriptEdit.Replacement(entry.start(),entry.end(),entry.source(),next)));
     }
     List<Statement> statements(){return statements;}
     List<Field> allFields(){return statements.stream().flatMap(s->s.fields().stream()).toList();}
 
     ScriptEdit edit(Field field,String entered) throws IOException {
+        if(field.lexical()==Type.WORD && reserved(entered))throw new IOException("标识符不能使用语言保留字");
         String raw=field.prefix()+entered+field.suffix();
         var checked=lex(raw,lua);
         if(checked.size()!=1 || !checked.getFirst().raw().equals(raw) || checked.getFirst().type()!=field.lexical())
@@ -152,7 +196,9 @@ final class LanguageSourceDocument {
             if(t.type()==Type.LONG){int n=longOpen(raw,0);pre=raw.substring(0,n+2);post="]"+"=".repeat(n)+"]";}
             fields.add(new Field(String.join(" / ",path),role,label,raw.substring(pre.length(),raw.length()-post.length()),t.start(),t.end(),pre,post,t.type()));
         }
-        statements.add(new Statement(path,role,first.line(),source.substring(first.start(),last.end()),fields));
+        if(identifiers)for(var token:pending)if(token.type()==Type.WORD && !reserved(token.raw()))
+            fields.add(new Field(String.join(" / ",path),role,"标识符",token.raw(),token.start(),token.end(),"","",Type.WORD));
+        statements.add(new Statement(path,role,first.line(),first.start(),last.end(),source.substring(first.start(),last.end()),fields));
         pending.clear();
     }
     private static String role(List<Token> ts){

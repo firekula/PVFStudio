@@ -12,7 +12,7 @@ import java.util.zip.Inflater;
 
 /** IMG v1 has interleaved records/payloads; v2 stores a separate frame directory. */
 final class ImgArchive {
-    private static final int MAX_PIXELS = 16 * 1024 * 1024;
+    static final int MAX_PIXELS = 16 * 1024 * 1024;
     private final NpkResources.Entry entry;
     private final List<Frame> frames;
 

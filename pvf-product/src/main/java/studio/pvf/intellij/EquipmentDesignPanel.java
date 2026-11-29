@@ -13,5 +13,5 @@ final class EquipmentDesignPanel extends PropertySheetPanel {
     EquipmentDesignPanel(String path, Apply apply, boolean binaryScript) {
         super(kind(path),apply,binaryScript);
     }
-    @Override ScriptPropertyDocument parse(String text) throws IOException { return EquipmentDocument.parse(text,binary); }
+    @Override ScriptPropertyDocument parse(String text) throws IOException { return EquipmentDocument.parse(text,binary).withNativeFields(); }
 }

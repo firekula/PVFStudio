@@ -21,6 +21,7 @@ final class EtcRulesDesignPanel extends CatalogFieldsPanel<EtcRuleDocument> {
     private int sheetIndex=-1;
     private List<String> columns=List.of("序位");
     private final JTabbedPane tabs=new JTabbedPane();
+    private final RemainingEtcFields otherFields;
 
     static String kind(String path) {
         return switch(path.replace('\\','/').toLowerCase(Locale.ROOT)) {
@@ -84,6 +85,8 @@ final class EtcRulesDesignPanel extends CatalogFieldsPanel<EtcRuleDocument> {
         diagnostics.setEditable(false);
         diagnostics.setLineWrap(true);
         tabs.addTab("区段说明",new JScrollPane(diagnostics));
+        otherFields=new RemainingEtcFields(this);
+        tabs.addTab("其他原生字段",otherFields);
         add(tabs,BorderLayout.CENTER);
     }
 
@@ -93,6 +96,12 @@ final class EtcRulesDesignPanel extends CatalogFieldsPanel<EtcRuleDocument> {
     @Override String designTitle() { return title; }
     @Override EtcRuleDocument parse(String text) throws IOException { return EtcRuleDocument.parse(kind,text,binary); }
     @Override protected void modelChanged() {
+        if(model!=null){
+            otherFields.install(model.source(),binary,model.extraFields());
+            tabs.setEnabledAt(2,!model.extraFields().isEmpty());
+            if(model.sheets().isEmpty()&&!model.extraFields().isEmpty())tabs.setSelectedIndex(2);
+            else if(tabs.getSelectedIndex()==2&&model.extraFields().isEmpty())tabs.setSelectedIndex(0);
+        }
         int previous=sheetIndex;
         installing=true;
         try {

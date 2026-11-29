@@ -27,7 +27,7 @@ final class ItemDesignPanel extends PropertySheetPanel {
         ingredients.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         overview.add(ingredients,BorderLayout.CENTER);
     }
-    @Override ScriptPropertyDocument parse(String text) throws IOException { return parseItem(text,binary); }
+    @Override ScriptPropertyDocument parse(String text) throws IOException { return parseItem(text,binary).withNativeFields(); }
     static ScriptPropertyDocument parseItem(String text,boolean binary) throws IOException {
         return ScriptPropertyDocument.parse(text,binary,(sections,b) -> {
             var types=sections.stream().filter(s->s.tag().equals("stackable type")).toList();

@@ -9,6 +9,18 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BinaryScriptCodecTest {
+    @Test void aMixedEncodingSlotStaysAtItsIndexWhileAdjacentNumbersRemainEditable() throws Exception {
+        byte[] raw = table();
+        int start = 4 + ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).getInt(8);
+        raw[start] = (byte)0xff;
+        var strings = new BinaryScriptCodec.StringTable(raw,BIG5);
+        String projected = BinaryScriptCodec.decode(script(),strings);
+        assertTrue(projected.contains("@7(1)"));
+        var changed = BinaryScriptCodec.encode(projected.replace("400\t","401\t"),script(),strings);
+        byte[] expected = script(); ByteBuffer.wrap(expected).order(ByteOrder.LITTLE_ENDIAN).putInt(18,401);
+        assertArrayEquals(expected,changed.script()); assertArrayEquals(raw,changed.stringTable());
+        assertThrows(IOException.class,()->BinaryScriptCodec.encode("@7(50000)",script(),strings));
+    }
     @Test void addingIntegerRowsRetainsOriginalDuplicateStringIndices() throws IOException {
         var strings = new BinaryScriptCodec.StringTable(table(), BIG5);
         var original = ByteBuffer.allocate(17).order(ByteOrder.LITTLE_ENDIAN)

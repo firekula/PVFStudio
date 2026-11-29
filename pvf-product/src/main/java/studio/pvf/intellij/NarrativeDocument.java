@@ -139,8 +139,10 @@ final class NarrativeDocument {
         var stack=new ArrayList<String>();
         for(var s:source.sections()) {
             if(s.tag().startsWith("/")) {
-                if(stack.isEmpty() || !stack.getLast().equals(s.tag().substring(1)))
+                int matching=stack.lastIndexOf(s.tag().substring(1));
+                if(matching<0)
                     throw new IOException("台词情境闭合不匹配："+s.tag());
+                while(stack.size()>matching+1)notes.add("随上级情境结束：["+stack.removeLast()+"]");
                 stack.removeLast();
             } else stack.add(s.tag());
             if(s.values().isEmpty()) continue;

@@ -110,6 +110,15 @@ record IndexDocument(String text, boolean strings, boolean binary, List<Row> row
     private static boolean reservedChoice(String value) { return value.startsWith("RANDOM - "); }
     boolean editable(int row) { return strings || !reservedChoice(rows.get(row).value()); }
 
+    ScriptEdit firstMapping(String id,String path)throws IOException {
+        if(strings || !rows.isEmpty())throw new IOException("此索引已有映射");
+        checkId(id);checkPath(path,binary);
+        String nl=studio.pvf.sceneedit.SourceDocument.parse(text).newline();
+        String sep=text.isEmpty()||text.endsWith("\r")||text.endsWith("\n")?"":nl;
+        String encoded=binary?studio.pvf.workspace.BinaryScriptCodec.quote(path):"`"+path+"`";
+        return new ScriptEdit("添加地区资源映射",text,List.of(new ScriptEdit.Replacement(text.length(),text.length(),"",sep+id+"\t"+encoded+nl)));
+    }
+
     ScriptEdit edit(int rowIndex, int column, String value) throws IOException {
         Row row = rows.get(rowIndex);
         if (!editable(rowIndex)) throw new IOException("此记录是原生选图指令，请保留原值");

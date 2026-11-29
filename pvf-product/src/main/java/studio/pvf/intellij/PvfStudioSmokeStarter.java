@@ -55,6 +55,18 @@ public final class PvfStudioSmokeStarter implements ApplicationStarter {
     private static void run(Path archivePath, Path output) {
         try {
             Files.createDirectory(output);
+            if(Boolean.getBoolean("pvf.smoke.nativeText")){
+                NativeTextSmoke.run(archivePath,output);
+                System.out.println("PVF_STUDIO_NATIVE_TEXT_SMOKE_OK");
+                ApplicationManager.getApplication().invokeLater(()->((ApplicationEx)ApplicationManager.getApplication()).exit(ApplicationEx.EXIT_CONFIRMED));
+                return;
+            }
+            if (System.getProperty("pvf.smoke.variantRepair") != null) {
+                RemainingRecoverySmoke.run(archivePath,output);
+                System.out.println("PVF_STUDIO_VARIANT_REPAIR_SMOKE_OK");
+                ApplicationManager.getApplication().invokeLater(() -> ((ApplicationEx)ApplicationManager.getApplication()).exit(ApplicationEx.EXIT_CONFIRMED));
+                return;
+            }
             if(Boolean.getBoolean("pvf.smoke.sharedSlot")) {
                 SharedSlotSmoke.run(archivePath,output);
                 System.out.println("PVF_STUDIO_SHARED_SLOT_SMOKE_OK");

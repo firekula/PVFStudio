@@ -18,6 +18,9 @@ final class CashShopDesignPanel extends ResourceDesignPanel<CashShopDocument> {
             "avatar coin","装扮代币");
     private final Apply apply;
     private final boolean binary;
+    private final boolean regional;
+    private final JPanel firstItemBar=new JPanel(new FlowLayout(FlowLayout.LEADING));
+    private final JSpinner firstCommodity=new JSpinner(new SpinnerNumberModel(10000,1,Integer.MAX_VALUE,1));
     private final Goods goods = new Goods();
     private final Details details = new Details();
     private final Restrictions restrictions = new Restrictions();
@@ -50,12 +53,13 @@ final class CashShopDesignPanel extends ResourceDesignPanel<CashShopDocument> {
 
     static CashShopDesignPanel create(String path, Apply apply, boolean binaryScript) {
         if (kind(path).isEmpty()) throw new IllegalArgumentException("未识别的商城文件：" + path);
-        return new CashShopDesignPanel(apply, binaryScript);
+        return new CashShopDesignPanel(apply, binaryScript,path.toLowerCase(Locale.ROOT).matches(".*\\.etc\\.(chi|kor|jap)$"));
     }
 
-    private CashShopDesignPanel(Apply apply, boolean binary) {
+    private CashShopDesignPanel(Apply apply, boolean binary,boolean regional) {
         this.apply = apply;
         this.binary = binary;
+        this.regional=regional;
         setName("resource-design-cashshop");
         setLayout(new BorderLayout(4,4));
         setBorder(BorderFactory.createEmptyBorder(6,8,6,8));
@@ -72,6 +76,9 @@ final class CashShopDesignPanel extends ResourceDesignPanel<CashShopDocument> {
         bar.add(new JLabel("货架分区"));
         bar.add(shelves);
         bar.add(count);
+        firstItemBar.add(new JLabel("首条商品号"));firstItemBar.add(firstCommodity);bar.add(firstItemBar);
+        firstCommodity.addChangeListener(e->goods.fireTableDataChanged());
+        firstItemBar.setVisible(false);
         stockTable.setRowSorter(sorter);
         stockTable.getColumnModel().getColumn(5).setPreferredWidth(180);
         stockTable.getColumnModel().getColumn(6).setPreferredWidth(140);
@@ -129,9 +136,11 @@ final class CashShopDesignPanel extends ResourceDesignPanel<CashShopDocument> {
             for (var t : new JTable[]{stockTable, detailTable, ruleTable}) if (t.isEditing()) t.getCellEditor().cancelCellEditing();
         }
         document = next;
+        firstItemBar.setVisible(seeding());
         stamp = version;
         writable = allow && next != null && message.isEmpty();
         status.setText(message.isEmpty() ? "同号状态依据已解析货架中的先后顺序；物品可售性由对应版本的物品目录决定。" : message);
+        if(seeding() && message.isEmpty())status.setText("填写物品编号以建立首条商品。数量初始为 1，售价初始为 0。");
         if (!changed) return;
         int previous = selected;
         String oldShelf = (String)shelves.getSelectedItem();
@@ -162,7 +171,7 @@ final class CashShopDesignPanel extends ResourceDesignPanel<CashShopDocument> {
         visibleShelf=key==null?ALL:key;
         sorter.setRowFilter(key == null || key.equals(ALL) ? null : new RowFilter<>() {
             @Override public boolean include(Entry<? extends Goods,? extends Integer> entry) {
-                return document != null && key.equals(document.rows().get(entry.getIdentifier()).section());
+                return document != null && !seeding() && key.equals(document.rows().get(entry.getIdentifier()).section());
             }
         });
         if (stockTable.getSelectedRow() < 0 && stockTable.getRowCount() > 0) stockTable.setRowSelectionInterval(0,0);
@@ -203,11 +212,13 @@ final class CashShopDesignPanel extends ResourceDesignPanel<CashShopDocument> {
     }
 
     private record Target(boolean rule, int row, int nativeIndex) { }
+    private boolean seeding(){return document!=null && document.acceptsFirstItem();}
 
     private final class Goods extends ShopTable {
         Goods() { super("分区","商品号","物品编号","数量 / 装扮属性","售价","名称","同号状态"); }
-        @Override public int getRowCount() { return document == null ? 0 : document.rows().size(); }
+        @Override public int getRowCount() { return document == null ? 0 : seeding()?1:document.rows().size(); }
         @Override Target target(int r, int c) {
+            if(seeding())return c==2?new Target(false,-1,1):null;
             var row = document.rows().get(r);
             int i = switch (c) {
                 case 1 -> 0; case 2 -> 1; case 3 -> row.quantityIndex();
@@ -216,6 +227,8 @@ final class CashShopDesignPanel extends ResourceDesignPanel<CashShopDocument> {
             return i >= 0 ? new Target(false,r,i) : null;
         }
         @Override public Object getValueAt(int r, int c) {
+            if(seeding())return switch(c){case 0->regional?"地区道具":"道具";case 1->firstCommodity.getValue().toString();
+                case 2,5->"";case 3->"1";case 4->"0";default->"新增";};
             var row = document.rows().get(r);
             if (c == 0) return SECTIONS.getOrDefault(row.section(),row.section());
             if (c == 6) {
@@ -272,7 +285,9 @@ final class CashShopDesignPanel extends ResourceDesignPanel<CashShopDocument> {
                 if (!writable || original != document || version != stamp) throw new IOException("当前商品来源已变化，请重新选择。");
                 String text = getCellEditorValue().toString();
                 if (!text.equals(initial)) {
-                    ScriptEdit edit = target.rule() ? original.changeRule(target.row(),text)
+                    if(target.row()<0)try{firstCommodity.commitEdit();}catch(java.text.ParseException e){throw new IOException("请输入有效商品号");}
+                    ScriptEdit edit = target.row()<0?original.firstItem(regional,(Integer)firstCommodity.getValue(),text):
+                            target.rule() ? original.changeRule(target.row(),text)
                             : original.change(target.row(), target.nativeIndex(), text);
                     committing = true;
                     apply.apply(version, edit);

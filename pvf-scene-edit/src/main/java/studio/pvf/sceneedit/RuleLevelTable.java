@@ -23,7 +23,8 @@ public final class RuleLevelTable {
         if (!document.diagnostics().isEmpty()) throw new IOException(document.diagnostics().get(0).message());
         var groups = document.sections(tag);
         var ends = document.sections("/" + tag);
-        if (groups.size() != 1 || ends.size() != 1 || groups.get(0).end() != ends.get(0).heading().range().start())
+        boolean terminal=tag.equals("sp table") && groups.size()==1 && ends.isEmpty() && document.sections().size()==1;
+        if (!terminal && (groups.size() != 1 || ends.size() != 1 || groups.get(0).end() != ends.get(0).heading().range().start()))
             throw new IOException("需要唯一且完整的 [" + tag + "] 区段。");
         var values = groups.get(0).values();
         if (values.size() % 2 != 0) throw new IOException("最后一条等级记录缺少对应数值。");
@@ -33,7 +34,7 @@ public final class RuleLevelTable {
             var value = values.get(i + 1);
             rows.add(new Row(number(level.raw()), number(value.raw()), level.range(), value.range()));
         }
-        return new RuleLevelTable(document, rows, ends.get(0).heading().range().start());
+        return new RuleLevelTable(document,rows,terminal?text.length():ends.get(0).heading().range().start());
     }
 
     public List<Row> rows() { return rows; }

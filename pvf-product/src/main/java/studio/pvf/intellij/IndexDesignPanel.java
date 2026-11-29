@@ -20,6 +20,8 @@ class IndexDesignPanel extends ResourceDesignPanel<IndexDocument> {
     private final JTable table;
     private final TableRowSorter<Records> sorter;
     private final JTextField filter = new JTextField();
+    private final JPanel firstMapping=new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING));
+    private final JSpinner firstId=new JSpinner(new SpinnerNumberModel(1,0,Integer.MAX_VALUE,1));
     private final JLabel status = new JLabel();
     private IndexDocument document;
     private long stamp;
@@ -78,6 +80,10 @@ class IndexDesignPanel extends ResourceDesignPanel<IndexDocument> {
         });
         label.setDisplayedMnemonic(KeyEvent.VK_F);
         search.add(label, BorderLayout.WEST); search.add(filter, BorderLayout.CENTER);
+        if(kind.equals("locale-index")){
+            firstMapping.add(new JLabel("首条映射编号"));firstMapping.add(firstId);firstMapping.setVisible(false);
+            firstId.addChangeListener(e->records.fireTableDataChanged());search.add(firstMapping,BorderLayout.EAST);
+        }
         add(search, BorderLayout.NORTH);
         add(new JScrollPane(table), BorderLayout.CENTER);
         status.setName("resource-status");
@@ -93,6 +99,7 @@ class IndexDesignPanel extends ResourceDesignPanel<IndexDocument> {
             table.getCellEditor().cancelCellEditing();
         boolean changed = next != document;
         document = next;
+        firstMapping.setVisible(seeding());
         stamp = newStamp; writable = canWrite && next != null;
         diagnostic = error == null ? "" : error;
         if (changed) records.fireTableDataChanged();
@@ -114,21 +121,24 @@ class IndexDesignPanel extends ResourceDesignPanel<IndexDocument> {
         refreshStatus();
     }
     private void refreshStatus() {
+        if(seeding() && diagnostic.isEmpty()){status.setText("填写首条资源路径后即可保存地区映射。");return;}
         status.setText(diagnostic.isEmpty() ? "显示 " + table.getRowCount() + " / " + records.getRowCount() + " 条记录" : diagnostic);
     }
+    private boolean seeding(){return kind.equals("locale-index") && document!=null && document.rows().isEmpty();}
 
     private final class Records extends AbstractTableModel {
-        @Override public int getRowCount() { return document == null ? 0 : document.rows().size(); }
+        @Override public int getRowCount() { return document == null ? 0 : seeding()?1:document.rows().size(); }
         @Override public int getColumnCount() { return 3; }
         @Override public String getColumnName(int column) {
             return switch (column) { case 0 -> isStrings() ? "键" : "编号"; case 1 -> isStrings() ? "译文" : "资源路径"; default -> "源行号"; };
         }
         @Override public Class<?> getColumnClass(int column) { return column == 2 ? Integer.class : String.class; }
         @Override public Object getValueAt(int row, int column) {
+            if(seeding())return column==0?firstId.getValue().toString():column==1?"":null;
             var entry = document.rows().get(row);
             return switch (column) { case 0 -> entry.key(); case 1 -> entry.value(); default -> entry.line(); };
         }
-        @Override public boolean isCellEditable(int row, int column) { return writable && column < 2 && document.editable(row); }
+        @Override public boolean isCellEditable(int row, int column) { return writable && (seeding()?column==1:column < 2 && document.editable(row)); }
     }
 
     /** Validate before completing the cell; an invalid or stale value stays available for correction. */
@@ -150,7 +160,8 @@ class IndexDesignPanel extends ResourceDesignPanel<IndexDocument> {
                 if (!writable || version != stamp || original != document) throw new IOException("文档已变化，请重新选择记录");
                 String value = getCellEditorValue().toString();
                 if (!records.getValueAt(record, field).equals(value)) {
-                    var edit = document.edit(record, field, value);
+                    if(seeding())try{firstId.commitEdit();}catch(java.text.ParseException e){throw new IOException("请输入有效资源编号");}
+                    var edit = seeding()?document.firstMapping(firstId.getValue().toString(),value):document.edit(record, field, value);
                     committing = true;
                     apply.apply(version, edit);
                 }

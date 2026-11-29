@@ -47,21 +47,26 @@ public final class BinaryScriptCodec {
             return i>=0 && i<size() && i<other.size()
                     && Arrays.mismatch(bytes,4+offsets[i],4+offsets[i+1],other.bytes,4+other.offsets[i],4+other.offsets[i+1])==-1;
         }
-        public String read(int index) throws IOException {
+        public byte[] raw(int index) throws IOException {
             if(index<0||index>=size())throw new IOException("Invalid PVF string index: "+index);
-            return TextCodec.decode(Arrays.copyOfRange(bytes,4+offsets[index],4+offsets[index+1]),charset);
+            return Arrays.copyOfRange(bytes,4+offsets[index],4+offsets[index+1]);
         }
-        /** Keeps every original slot number and copies all unexplained bytes, including padding and trailer. */
+        public String read(int index) throws IOException {
+            return TextCodec.decode(raw(index),charset);
+        }
         public byte[] replace(Map<Integer,String> changes) throws IOException {
-            if(changes.isEmpty())return bytes.clone();
             var values=new HashMap<Integer,byte[]>();
+            for(var change:changes.entrySet())values.put(change.getKey(),TextCodec.encode(change.getValue(),charset));
+            return replaceRaw(values);
+        }
+        /** Keeps every original slot number and copies unexplained padding and trailing bytes. */
+        public byte[] replaceRaw(Map<Integer,byte[]> values) throws IOException {
+            if(values.isEmpty())return bytes.clone();
             long length=bytes.length;
-            for(var change:changes.entrySet()) {
+            for(var change:values.entrySet()){
                 int i=change.getKey();
                 if(i<0||i>=size())throw new IOException("Invalid PVF string index: "+i);
-                byte[] encoded=TextCodec.encode(change.getValue(),charset);
-                values.put(i,encoded);
-                length+=encoded.length-length(i);
+                length+=(long)change.getValue().length-length(i);
             }
             if(length>Integer.MAX_VALUE)throw new IOException("String table exceeds supported size");
             var result=ByteBuffer.allocate((int)length).order(ByteOrder.LITTLE_ENDIAN);
@@ -130,11 +135,17 @@ public final class BinaryScriptCodec {
             String text;
             if (type == 2) text = Integer.toString(value);
             else if (type == 4 && Float.isFinite(Float.intBitsToFloat(value))) text = Float.toString(Float.intBitsToFloat(value)) + "f";
-            else if (type == 5) {
-                String s = strings.get(value);
-                text = s.startsWith("[") && s.endsWith("]") && s.indexOf('\n') < 0 && s.indexOf('\r') < 0
-                        && s.indexOf(']') == s.length() - 1 ? s : "@5(" + value + ")";
-            } else if (type == 7) text = quote(strings.get(value));
+            else if (type == 5 || type == 7) {
+                text = "@" + type + "(" + value + ")";
+                try {
+                    String slot = strings.get(value);
+                    if (type == 7) text = quote(slot);
+                    else if (slot.startsWith("[") && slot.endsWith("]") && slot.indexOf('\n') < 0
+                            && slot.indexOf('\r') < 0 && slot.indexOf(']') == slot.length() - 1) text = slot;
+                } catch (java.nio.charset.CharacterCodingException differentEncoding) {
+                    // The reference is valid even when this slot uses a different script encoding.
+                }
+            }
             else text = "@" + type + "(" + value + ")";
             tokens.add(new Token(type, value, text));
         }
@@ -213,7 +224,8 @@ public final class BinaryScriptCodec {
                     int open = s.indexOf('('); type = Integer.parseInt(s.substring(1, open));
                     value = Integer.parseInt(s.substring(open + 1, s.length() - 1));
                     if (type < 0 || type > 255) throw new IllegalArgumentException();
-                    if (type == 5 || type == 7) strings.get(value);
+                    if ((type == 5 || type == 7) && (value < 0 || value >= strings.size()))
+                        throw new IOException("Invalid PVF string index: " + value);
                 } else if (s.startsWith("[") || s.startsWith("`")) {
                     type = s.startsWith("[") ? 5 : 7;
                     String valueText = type == 5 ? s : unquote(s);

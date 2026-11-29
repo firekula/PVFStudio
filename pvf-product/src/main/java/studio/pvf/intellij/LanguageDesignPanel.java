@@ -37,10 +37,12 @@ final class LanguageDesignPanel extends CatalogFieldsPanel<LanguageSourceDocumen
         super(id,apply);lua=id.equals("lua");
         outline.setName("language-scope-tree");
         outline.setRootVisible(false);outline.setShowsRootHandles(true);
-        fields=grid("resource-values",new String[]{"序号","字面值类型","原生值"},()->entry()==null?0:entry().fields().size(),(r,c)->{
+        fields=grid("resource-values",new String[]{"序号","字段类型","原生值"},()->entry()==null?0:entry().fields().size()+1,(r,c)->{
+            if(r==entry().fields().size())return switch(c){case 0->"";case 1->entry().role().equals("文件注释")?"注释正文":"语句正文";default->entry().source();};
             var f=entry().fields().get(r);
             return switch(c){case 0->Integer.toString(r+1);case 1->f.type();default->f.value();};
         },(r,c)->{
+            if(r==entry().fields().size())return c==2?entered->model.editStatement(entry(),entered):null;
             var f=entry().fields().get(r);
             return c==2 && !multiline(f.value())?entered->model.edit(f,entered):null;
         });
@@ -67,9 +69,9 @@ final class LanguageDesignPanel extends CatalogFieldsPanel<LanguageSourceDocumen
         split.setResizeWeight(.34);split.setDividerLocation(.34);add(split,BorderLayout.CENTER);
     }
     @Override String designTitle(){return lua?"Lua 语句":"Squirrel 语句";}
-    @Override LanguageSourceDocument parse(String source) throws IOException {return LanguageSourceDocument.parse(source,lua);}
+    @Override LanguageSourceDocument parse(String source) throws IOException {return LanguageSourceDocument.parse(source,lua,true);}
     @Override protected String statusText(){
-        return model.statements().isEmpty()?"源码没有可定位的语句。":model.statements().size()+" 条语句 · "+model.allFields().size()+" 个可编辑字面值";
+        return model.statements().isEmpty()?"源码没有可定位的语句。":model.statements().size()+" 条语句 · "+model.allFields().size()+" 个可编辑字段";
     }
     private LanguageSourceDocument.Statement entry() {
         return model==null||current<0||current>=model.statements().size()?null:model.statements().get(current);
@@ -95,9 +97,10 @@ final class LanguageDesignPanel extends CatalogFieldsPanel<LanguageSourceDocumen
                     var leaf=new DefaultMutableTreeNode(new Leaf(i,item.line()+" · "+item.role()+"  "+text));parent.add(leaf);
                     var nodePath=new TreePath(leaf.getPath());
                     if(i==current)old=nodePath;
-                    if(defaultPath==null || !hasEditable && !item.fields().isEmpty()){
+                    boolean literal=item.fields().stream().anyMatch(field->field.lexical()!=LanguageSourceDocument.Type.WORD);
+                    if(defaultPath==null || !hasEditable && literal){
                         defaultPath=nodePath;
-                        hasEditable=!item.fields().isEmpty();
+                        hasEditable=literal;
                     }
                 }
             }

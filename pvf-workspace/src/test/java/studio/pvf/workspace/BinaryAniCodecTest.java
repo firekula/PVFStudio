@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class BinaryAniCodecTest {
     @Test void diffAndCopyVariantsRequireAnAnimationPayloadAndKeepWireBytes() throws Exception {
         var fixture=fixture();var charset=StandardCharsets.US_ASCII;
-        for(String name:new String[]{"demo.ani(diff)","demo.ani(copy)"}) {
+        for(String name:new String[]{"demo.ani(diff)","demo.ani(copy)","demo.ani(diff)(diff)"}) {
             assertTrue(BinaryAniCodec.isVariant(name));
             assertTrue(BinaryAniCodec.isBinary(name,fixture.bytes));
             assertArrayEquals(fixture.bytes,BinaryAniCodec.encode(BinaryAniCodec.decode(fixture.bytes,charset),fixture.bytes,charset));
@@ -20,7 +20,7 @@ class BinaryAniCodecTest {
             assertFalse(BinaryAniCodec.hasFrameHeader("[other] 1 // [FRAME MAX]"));
             assertTrue(BinaryAniCodec.hasFrameHeader("// native\r\n[FRAME MAX]\r\n 1"));
         }
-        assertFalse(BinaryAniCodec.isVariant("a.ani(diff)(diff)"));
+        assertFalse(BinaryAniCodec.isVariant("a.ani(diff)(copy)"));
     }
     record Fixture(byte[] bytes, int delayOffset, int imageOffset) {}
     static Fixture fixture() {

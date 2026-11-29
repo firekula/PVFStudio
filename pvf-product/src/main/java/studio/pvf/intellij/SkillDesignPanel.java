@@ -23,7 +23,7 @@ final class SkillDesignPanel extends PropertySheetPanel {
         var control=new JPanel(new BorderLayout(6,0));control.add(level,BorderLayout.CENTER);control.add(value,BorderLayout.EAST);
         overview.add(curve,BorderLayout.CENTER); overview.add(control,BorderLayout.SOUTH);
     }
-    @Override ScriptPropertyDocument parse(String text) throws IOException {return parseSkill(text,binary);}
+    @Override ScriptPropertyDocument parse(String text) throws IOException {return parseSkill(text,binary).withNativeFields();}
     static ScriptPropertyDocument parseSkill(String text,boolean binary) throws IOException {
         return ScriptPropertyDocument.parse(text,binary,(sections,b)->new Format("skill",s->readSkill(s,b)));
     }

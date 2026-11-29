@@ -168,6 +168,14 @@ public final class PvfWorkspace implements AutoCloseable {
         if(BinaryScriptCodec.isScript(before))checkScriptProjection(path,expectedProjection,before,charset);
         stageText(path,text,charset,before);
     }
+    /** Undoing a same-path rich-text import can restore the previous script and its original shared references. */
+    public synchronized void stageRestoredScript(String path, byte[] expectedCurrent, byte[] priorScript,
+                                                 String priorProjection,String next,Charset charset)throws IOException {
+        if(!Arrays.equals(readBytes(path),expectedCurrent) || !BinaryScriptCodec.isScript(priorScript))
+            throw new IOException("要还原的原生脚本已变化，请重新打开");
+        checkScriptProjection(path,priorProjection,priorScript,charset);
+        stageText(path,next,charset,priorScript);
+    }
     /** Validate the existing B0 source tabs consumed by a multi-file workspace command. */
     public synchronized void requireScriptProjection(String path,String expected,Charset charset)throws IOException {
         byte[] before=readBytes(path);

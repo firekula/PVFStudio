@@ -20,13 +20,17 @@ import javax.xml.stream.XMLStreamException;
 
 /** Text spans always refer to the user's current document, with its spacing, attributes and control words. */
 record AttachmentDocument(String kind, String source, List<Row> rows, Charset rtfCharset) {
-    enum Field { LINE, PATH, HEX, NODE, ATTRIBUTE, XML_TEXT, CDATA, RTF_TEXT, RTF_HEX, CONTROL, METADATA }
-    record Row(String group, String label, String display, int start, int end, Field type) {}
+    enum Field { LINE, PATH, HEX, NODE, ATTRIBUTE, XML_TEXT, COMMENT, CDATA, RTF_TEXT, RTF_HEX, CONTROL, METADATA }
+    record Row(String group, String label, String display, int start, int end, Field type, int nameStart, int nameEnd) {
+        Row(String group,String label,String display,int start,int end,Field type) {
+            this(group,label,display,start,end,type,-1,-1);
+        }
+        Row withNameRange(int from,int to) { return new Row(group,label,display,start,end,type,from,to); }
+    }
     private static final Pattern XML_PART=Pattern.compile("<!--(?s:.*?)-->|<\\!\\[CDATA\\[(?s:.*?)\\]\\]>|<\\?(?s:.*?)\\?>|</?[^>\\s]+(?:[^>\"']|\"[^\"]*\"|'[^']*')*>|[^<]+");
     private static final Pattern NAME=Pattern.compile("</?([^\\s/>]+)");
     private static final Pattern ATTRIBUTE=Pattern.compile("([^\\s=/<>]+)\\s*=\\s*(['\"])(.*?)\\2",Pattern.DOTALL);
     private static final Pattern ENTITY=Pattern.compile("&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);");
-    private static final Pattern CODEPAGE=Pattern.compile("\\\\ansicpg(\\d+)");
     private static final Pattern CONTROL=Pattern.compile("\\\\([A-Za-z]+)(-?\\d+)? ?");
     private static final Pattern HEX_RUN=Pattern.compile("(?:\\\\'[0-9A-Fa-f]{2})+");
 
@@ -88,20 +92,34 @@ record AttachmentDocument(String kind, String source, List<Row> rows, Charset rt
     private static void xml(String text,List<Row> rows) throws IOException {
         checkXml(text);
         var stack=new ArrayDeque<String>();
+        var openRows=new ArrayDeque<Integer>();
         Matcher parts=XML_PART.matcher(text);
         while(parts.find()) {
             String token=parts.group(); int offset=parts.start();
-            if(token.startsWith("<?")||token.startsWith("<!--")) continue;
-            if(token.startsWith("</")) {if (!stack.isEmpty())stack.removeLast();continue;}
+            if(token.startsWith("<?"))continue;
+            if(token.startsWith("<!--")) {
+                rows.add(new Row(String.join("/",stack),"注释",token.substring(4,token.length()-3),offset+4,parts.end()-3,Field.COMMENT));
+                continue;
+            }
+            if(token.startsWith("</")) {
+                Matcher tag=NAME.matcher(token);
+                if(!tag.find()||stack.isEmpty())throw new IOException("缺少 XML 结束标签");
+                int opening=openRows.removeLast();
+                rows.set(opening,rows.get(opening).withNameRange(offset+tag.start(1),offset+tag.end(1)));
+                stack.removeLast();
+                continue;
+            }
             if(token.startsWith("<![CDATA[")) {
                 rows.add(new Row(String.join("/",stack),"CDATA",token.substring(9,token.length()-3),offset+9,parts.end()-3,Field.CDATA));
             } else if (token.startsWith("<")) {
                 Matcher tag=NAME.matcher(token); if(!tag.find())throw new IOException("缺少 XML 节点名称");
                 stack.addLast(tag.group(1));String path=String.join("/",stack);
-                rows.add(new Row(path,"元素",tag.group(1),offset,offset,Field.NODE));
+                openRows.addLast(rows.size());
+                rows.add(new Row(path,"元素",tag.group(1),offset+tag.start(1),offset+tag.end(1),Field.NODE));
                 Matcher attrs=ATTRIBUTE.matcher(token);
-                while(attrs.find()) rows.add(new Row(path,"@"+attrs.group(1),unescape(attrs.group(3)),offset+attrs.start(3),offset+attrs.end(3),Field.ATTRIBUTE));
-                if(token.endsWith("/>"))stack.removeLast();
+                while(attrs.find()) rows.add(new Row(path,"@"+attrs.group(1),unescape(attrs.group(3)),offset+attrs.start(3),
+                        offset+attrs.end(3),Field.ATTRIBUTE,offset+attrs.start(1),offset+attrs.end(1)));
+                if(token.endsWith("/>")) {stack.removeLast();openRows.removeLast();}
             } else if(!stack.isEmpty()&&!token.isBlank()) {
                 rows.add(new Row(String.join("/",stack),"文字",unescape(token),offset,parts.end(),Field.XML_TEXT));
             }
@@ -115,11 +133,7 @@ record AttachmentDocument(String kind, String source, List<Row> rows, Charset rt
     }
     private static Charset richText(String text,List<Row> rows) throws IOException {
         if (!text.startsWith("{\\rtf1")) throw new IOException("缺少 RTF 1 文档头");
-        Matcher code=CODEPAGE.matcher(text);
-        Charset cp;
-        try {
-            cp=code.find()?Charset.forName(switch(code.group(1)){case "949"->"MS949";case "936"->"GBK";case "950"->"Big5";case "65001"->"UTF-8";default->"windows-"+code.group(1);}):Charset.forName("windows-1252");
-        } catch(IllegalArgumentException unknown){throw new IOException("无法识别 RTF 声明的代码页",unknown);}
+        Charset cp=studio.pvf.workspace.NativeAttachmentCodec.rtfCharset(text,Charset.forName("windows-1252"));
         Matcher control=CONTROL.matcher(text),hex=HEX_RUN.matcher(text);
         int level=0,paragraph=1;
         for(int i=0;i<text.length();) {
@@ -157,18 +171,47 @@ record AttachmentDocument(String kind, String source, List<Row> rows, Charset rt
         return cp;
     }
 
+    private ScriptEdit.Replacement replace(int start,int end,String value) {
+        return new ScriptEdit.Replacement(start,end,source.substring(start,end),value);
+    }
+
+    ScriptEdit editXmlName(int index,String value) throws IOException {
+        Row row=rows.get(index);
+        if(!kind.equals("xml") || row.type()!=Field.ATTRIBUTE && row.type()!=Field.NODE)
+            throw new IOException("请选择元素名或属性名");
+        if(row.type()==Field.ATTRIBUTE && value.startsWith("@"))value=value.substring(1);
+        if(value.isEmpty()||value.codePoints().anyMatch(c->Character.isWhitespace(c)||"<>/=\"'?!&".indexOf(c)>=0))
+            throw new IOException("请输入完整的 XML 名称");
+        var changes=new ArrayList<ScriptEdit.Replacement>();
+        if(row.type()==Field.NODE)changes.add(replace(row.start(),row.end(),value));
+        if(row.nameStart()>=0)changes.add(replace(row.nameStart(),row.nameEnd(),value));
+        var edit=new ScriptEdit("修改 XML 名称",source,changes);
+        checkXml(edit.applyTo(source));
+        return edit;
+    }
+
+    ScriptEdit editLineEnding(int index,String value) throws IOException {
+        Row row=rows.get(index);
+        if(row.type()!=Field.LINE)throw new IOException("请选择文本行");
+        String ending=switch(value) {
+            case "LF"->"\n"; case "CRLF"->"\r\n"; case "CR"->"\r";
+            case "末行"->{if(index!=rows.size()-1)throw new IOException("仅最后一行可移除行尾");yield "";}
+            default->throw new IOException("请选择 LF、CRLF、CR 或末行");
+        };
+        int next=index+1<rows.size()?rows.get(index+1).start():source.length();
+        if(index>0 && row.start()==row.end() && source.charAt(row.start()-1)=='\r' && ending.equals("\n")
+                || next<source.length() && source.charAt(next)=='\n' && ending.equals("\r"))
+            throw new IOException("相邻的 CR 和 LF 会合并为空行以外的单个行尾");
+        return new ScriptEdit("修改文本行尾",source,List.of(replace(row.end(),next,ending)));
+    }
+
     ScriptEdit edit(int index,String value) throws IOException {
         Row row=rows.get(index);
+        if(kind.equals("xml") && row.type()==Field.NODE)return editXmlName(index,value);
         String raw=switch(row.type()) {
             case LINE->{if(value.indexOf('\n')>=0||value.indexOf('\r')>=0||value.indexOf('\0')>=0)throw new IOException("请输入单行文本");yield value;}
             case METADATA->{
-                if(value.chars().anyMatch(c->c<32||c==127))throw new IOException("字段含有控制字符");
-                if(kind.equals("executable") || kind.equals("shortcut"))try{
-                    int n=Integer.parseInt(value);if(kind.equals("executable")&&(n<0||n>65535))throw new NumberFormatException();
-                }catch(NumberFormatException e){throw new IOException("请输入字段范围内的整数");}
-                if(kind.equals("rar") && (value.isBlank()||value.contains(":")||value.chars().anyMatch(c->c>126)
-                        ||java.util.Arrays.stream(value.replace('\\','/').split("/",-1)).anyMatch(s->s.isBlank()||s.equals(".")||s.equals(".."))))
-                    throw new IOException("请输入归档内的相对成员名");
+                studio.pvf.workspace.StaticAttachmentCodec.validateMetadata(kind,row.label(),value);
                 yield value;
             }
             case PATH->{if(!NativeAttachmentCodec.absolute(value))throw new IOException("请输入 256 字节以内的 ASCII 盘符路径");yield value;}
@@ -180,6 +223,7 @@ record AttachmentDocument(String kind, String source, List<Row> rows, Charset rt
                 yield s;
             }
             case CDATA->{if(value.contains("]]>"))throw new IOException("值包含 CDATA 结束标记");yield value;}
+            case COMMENT->{if(value.contains("--")||value.endsWith("-"))throw new IOException("XML 注释不能包含 -- 或以减号结束");yield value;}
             case CONTROL->{try{Integer.parseInt(value);}catch(NumberFormatException ex){throw new IOException("请输入整数控制参数",ex);}yield value;}
             case RTF_TEXT,RTF_HEX->{
                 StringBuilder out=new StringBuilder();

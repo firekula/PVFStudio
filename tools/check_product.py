@@ -3,6 +3,8 @@
 from pathlib import Path
 import argparse
 import datetime
+import hashlib
+import json
 import subprocess
 import sys
 import uuid
@@ -11,6 +13,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def run(app: Path, root: Path, mode: str, archive: Path | None, npk: Path | None = None, progress_only: bool = False, binary_ani: bool = False, map_files: bool = False, dungeon_86: bool = False, entities_86: bool = False, dungeon_100: bool = False, visual_dungeon: bool = False, visual_map: bool = False, visual_scene: bool = False, dungeon_usability: bool = False, export_save: bool = False, game_preview: bool = False, resource_design: bool = False, resource_suite=None, shared_slot=False):
+    jar = app / "lib/pvf-studio.jar"
+    jar_digest = hashlib.sha256(jar.read_bytes()).hexdigest() if resource_design else None
     config = root / mode / "config"
     config.mkdir(parents=True)
     command = [
@@ -69,9 +73,18 @@ def run(app: Path, root: Path, mode: str, archive: Path | None, npk: Path | None
         command[1:1] = ["-Dpvf.smoke.resourceDesign=true", f"-Dpvf.smoke.resourceDesignCases={case_file}"]
         if version >= 8:
             command.insert(1, "-Dpvf.smoke.resourceDesignUndo=true")
+        if version == 10:
+            command.insert(1, "-Dpvf.smoke.collectResourceFailures=true")
+        if version == -1:
+            command.insert(1, "-Dpvf.smoke.inspectResourceFields=true")
     log = root / f"{mode}.log"
+    timeout=300 if any((progress_only,binary_ani,map_files,dungeon_86,entities_86,dungeon_100,
+                        visual_dungeon,visual_map,visual_scene,dungeon_usability,export_save,game_preview)) else 120
+    if resource_design:
+        case_count=len(case_file.read_text(encoding="utf8").splitlines())
+        timeout=1800 if version==10 else max(300,120+8*case_count)
     with log.open("w", encoding="utf-8") as output:
-        result = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, timeout=300 if progress_only or binary_ani or map_files or dungeon_86 or entities_86 or dungeon_100 or visual_dungeon or visual_map or visual_scene or dungeon_usability or export_save or game_preview or resource_design else 120)
+        result = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, timeout=timeout)
     if result.returncode:
         print(log.read_text(encoding="utf-8", errors="replace")[-10000:])
         raise RuntimeError(f"Product {mode} failed ({result.returncode}); logs: {root}")
@@ -79,6 +92,10 @@ def run(app: Path, root: Path, mode: str, archive: Path | None, npk: Path | None
         if "PVF_STUDIO_RESOURCE_DESIGN_SMOKE_OK" not in log.read_text(encoding="utf-8", errors="replace").splitlines():
             raise RuntimeError(f"The product did not complete its resource editor smoke: {log}")
         audit(archive, root / "smoke-results")
+        if hashlib.sha256(jar.read_bytes()).hexdigest() != jar_digest:
+            raise RuntimeError("The desktop program changed during this run")
+        (root/"smoke-results/program.json").write_text(
+            json.dumps(dict(jar=str(jar.resolve()), sha256=jar_digest), indent=2), encoding="utf8")
     if shared_slot:
         if "PVF_STUDIO_SHARED_SLOT_SMOKE_OK" not in log.read_text(encoding="utf-8", errors="replace").splitlines():
             raise RuntimeError(f"The product did not complete its shared-slot smoke: {log}")

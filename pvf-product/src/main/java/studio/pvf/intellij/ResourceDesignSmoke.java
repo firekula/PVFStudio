@@ -19,7 +19,7 @@ import static studio.pvf.intellij.TabWorkbenchSmoke.*;
 
 /** Edits synthetic PVFs through visible production widgets and reopens both drafts and the export. */
 final class ResourceDesignSmoke {
-    private record Case(String panel, String path, String rowSelector, int col, String before, String after, String view) {
+    record Case(String panel, String path, String rowSelector, int col, String before, String after, String view) {
         static Case read(String line) {
             String[] fields = line.split("\\t", -1);
             if (fields.length < 6 || fields.length > 7) throw new IllegalArgumentException("Invalid resource panel case: " + line);
@@ -33,77 +33,47 @@ final class ResourceDesignSmoke {
                 if (fieldName.equals(table.getValueAt(i, 1))) return i;
             return -1;
         }
-        boolean scene() { return panel.equals("map") || panel.equals("dungeon"); }
+        boolean scene() { return !nativeSection() && (panel.equals("map") || panel.equals("dungeon")); }
         boolean nativeSection() { return view.startsWith("原生区段 "); }
     }
 
     static void run(Path source, Path output) throws Exception {
         var casesFile = Path.of(System.getProperty("pvf.smoke.resourceDesignCases"));
+        if (Boolean.getBoolean("pvf.smoke.inspectResourceFields")) {
+            CorpusPanelInspection.inspect(source, output, casesFile);
+            return;
+        }
         List<Case> cases = Files.readAllLines(casesFile, StandardCharsets.UTF_8).stream().map(Case::read).toList();
         check(!cases.isEmpty(), "No resource panel cases supplied");
         Path drafts = output.resolve("source-drafts");
         Path exported = output.resolve("edited.pvf");
         List<String> original = new ArrayList<>(), saved = new ArrayList<>(), reopened = new ArrayList<>();
         boolean checkHistory=Boolean.getBoolean("pvf.smoke.resourceDesignUndo");
-        List<String> history=new ArrayList<>();
+        List<String> history=new ArrayList<>(),fieldNames=new ArrayList<>();
+        boolean collect=Boolean.getBoolean("pvf.smoke.collectResourceFailures");
+        List<Case> accepted=new ArrayList<>();
+        var failures=new ArrayList<String>();
         PvfStudioFrame frame = open(source, drafts);
         try {
             for (Case row : cases) {
-                if (row.scene()) {
-                    JComponent control = enterScene(frame, row);
-                    String before = edt(() -> sceneValue(control));
-                    check(row.before.equals(before), row.path + " initial scene value: " + before);
-                    original.add(before);
-                    edt(() -> {
-                        if (control instanceof JTextField field) {
-                            field.setText(row.after);
-                            button(frame, "应用属性").doClick();
-                        } else ((JCheckBox) control).doClick();
-                        return null;
-                    });
-                    await(() -> row.after.equals(sceneValue(sceneControl(frame, row))));
-                    if(checkHistory)history.add(checkHistory(frame,row));
-                    edt(() -> { button(frame, "保存草稿").doClick(); return null; });
-                    await(() -> button(frame, "打开 PVF…").isEnabled());
-                    continue;
-                }
-                JTable table = enter(frame, row);
-                String before = edt(() -> value(table, row));
-                check(row.before.equals(before), row.path + " initial cell value: " + before);
-                original.add(before);
-                edt(() -> {
-                    check(table.editCellAt(row.rowIn(table), row.col), "Uneditable cell in " + row.path);
-                    check(table.getEditorComponent() instanceof JTextField, "Expected a text cell editor in " + row.path);
-                    var input = (JTextField) table.getEditorComponent();
-                    input.requestFocusInWindow();
-                    input.setText(row.after);
-                    if (row == cases.getFirst()) {
-                        // The save action must commit an active cell even when the user hasn't pressed Enter.
-                        check(table.isEditing(), "No pending cell to exercise Save");
-                        button(frame, "保存草稿").doClick();
-                    } else {
-                        // JTextField's Enter action calls postActionEvent() on the global focus owner.
-                        // Send the same event to this actual cell editor without relying on OS focus timing.
-                        input.postActionEvent();
-                    }
-                    return null;
-                });
                 try {
-                    await(() -> !table.isEditing() && button(frame, "打开 PVF…").isEnabled());
-                } catch (AssertionError failure) {
-                    throw new AssertionError("Cell editor did not commit " + row.path + " / " + row.panel + " "
-                            + edt(() -> "editing=" + table.isEditing() + " value=" + value(table, row)), failure);
-                }
-                if(checkHistory)history.add(checkHistory(frame,row));
-                if (checkHistory || row != cases.getFirst()) {
-                    edt(() -> { button(frame, "保存草稿").doClick(); return null; });
-                    await(() -> button(frame, "打开 PVF…").isEnabled());
+                    var oneHistory=new ArrayList<String>();
+                    editCase(frame,row,checkHistory,!collect && accepted.isEmpty(),oneHistory,collect);
+                    original.add(row.before);history.addAll(oneHistory);accepted.add(row);
+                } catch(Exception | AssertionError error) {
+                    if(!collect)throw error;
+                    failures.add(String.join("\t",row.panel,row.path,row.view,String.valueOf(error).replace('\n',' ').replace('\t',' ')));
+                    Files.write(output.resolve("resource-design-failures.tsv"),failures,StandardCharsets.UTF_8);
+                    var rejectedFrame=frame;
+                    edt(()->{for(var table:components(rejectedFrame,JTable.class))if(table.isEditing())table.getCellEditor().cancelCellEditing();return null;});
+                    close(frame);
+                    frame=open(source,drafts);
                 }
             }
         } finally {
             close(frame);
         }
-
+        cases=accepted;
         PvfStudioFrame draftFrame = open(source, drafts);
         try {
             for (Case row : cases) saved.add(readChanged(draftFrame, row, "recovered draft"));
@@ -122,9 +92,18 @@ final class ResourceDesignSmoke {
                 edt(() -> {
                     if (!row.scene()) {
                         JTable table = visibleTable(outputFrame, row);
-                        table.changeSelection(row.rowIn(table), row.col, false, false);
+                        int at=row.rowIn(table);
+                        String label=table.getColumnName(row.col);
+                        for(int col=0;col<row.col;col++){
+                            String heading=table.getColumnName(col);
+                            if(heading.equals("字段") || heading.equals("原生字段") || heading.equals("序号") || heading.equals("记录"))
+                                label=String.valueOf(table.getValueAt(at,col))+" / "+label;
+                        }
+                        fieldNames.add(label.replace('\t',' ').replace('\r',' ').replace('\n',' '));
+                        table.changeSelection(at, row.col, false, false);
                         table.scrollRectToVisible(table.getCellRect(row.rowIn(table), row.col, true));
                     }
+                    if(row.scene())fieldNames.add(sceneControl(outputFrame,row).getName());
                     screenshot(outputFrame, image);
                     return null;
                 });
@@ -138,7 +117,81 @@ final class ResourceDesignSmoke {
             report.add(String.join("\t", row.panel, row.path, original.get(i), saved.get(i), reopened.get(i)));
         }
         Files.write(output.resolve("resource-design-reopened.tsv"), report, StandardCharsets.UTF_8);
+        Files.write(output.resolve("resource-design-fields.tsv"),fieldNames,StandardCharsets.UTF_8);
         if(checkHistory)Files.write(output.resolve("resource-design-history.tsv"),history,StandardCharsets.UTF_8);
+    }
+
+    private static void editCase(PvfStudioFrame frame,Case row,boolean checkHistory,boolean first,List<String> history,boolean collect)throws Exception {
+        if (row.scene()) {
+            JComponent control = enterScene(frame, row);
+            String before = edt(() -> sceneValue(control));
+            check(row.before.equals(before), row.path + " initial scene value: " + before);
+            edt(() -> {
+                if (control instanceof JTextField field) {
+                    field.setText(row.after);
+                    button(frame, "应用属性").doClick();
+                } else ((JCheckBox) control).doClick();
+                return null;
+            });
+            await(() -> row.after.equals(sceneValue(sceneControl(frame, row))));
+            if(checkHistory)history.add(checkHistory(frame,row));
+            edt(() -> { button(frame, "保存草稿").doClick(); return null; });
+            await(() -> button(frame, "打开 PVF…").isEnabled());
+            return;
+        }
+        JTable table = enter(frame, row);
+        String before = edt(() -> value(table, row));
+        check(row.before.equals(before), row.path + " initial cell value: " + before);
+        if(row.panel.equals("rar")&&row.view.startsWith("RAR ")){
+            StaticAttachmentSmoke.edit(frame,table,row);
+            await(()->row.after.equals(observed(frame,row)));
+            if(checkHistory)history.add(checkHistory(frame,row));
+            edt(()->{button(frame,"保存草稿").doClick();return null;});
+            await(()->button(frame,"打开 PVF…").isEnabled());return;
+        }
+        if(row.panel.equals("animation")&&row.view.startsWith("帧操作 ")){
+            String[] action=row.view.split(" ");
+            int selected=Integer.parseInt(action[2]);
+            edt(()->{
+                table.setRowSelectionInterval(selected,selected);
+                var button=button(frame,action[1]);
+                check(button.isEnabled(),"Frame command disabled: "+action[1]);button.doClick();return null;
+            });
+            await(()->row.after.equals(observed(frame,row)));
+            if(checkHistory)history.add(checkHistory(frame,row));
+            edt(()->{button(frame,"保存草稿").doClick();return null;});
+            await(()->button(frame,"打开 PVF…").isEnabled());
+            return;
+        }
+        edt(() -> {
+            check(table.editCellAt(row.rowIn(table), row.col), "Uneditable cell in " + row.path);
+            check(table.getEditorComponent() instanceof JTextField, "Expected a text cell editor in " + row.path);
+            var input = (JTextField) table.getEditorComponent();
+            input.requestFocusInWindow();
+            input.setText(row.after);
+            if (first) {
+                // The save action must commit an active cell even when the user hasn't pressed Enter.
+                check(table.isEditing(), "No pending cell to exercise Save");
+                button(frame, "保存草稿").doClick();
+            } else {
+                // JTextField's Enter action calls postActionEvent() on the global focus owner.
+                // Send the same event to this actual cell editor without relying on OS focus timing.
+                input.postActionEvent();
+                if (collect && table.isEditing()) throw new AssertionError("字段拒绝输入 " + row.path);
+            }
+            return null;
+        });
+        try {
+            await(() -> !table.isEditing() && button(frame, "打开 PVF…").isEnabled());
+        } catch (AssertionError failure) {
+            throw new AssertionError("Cell editor did not commit " + row.path + " / " + row.panel + " "
+                    + edt(() -> "editing=" + table.isEditing() + " value=" + value(table, row)), failure);
+        }
+        if(checkHistory)history.add(checkHistory(frame,row));
+        if (checkHistory || !first) {
+            edt(() -> { button(frame, "保存草稿").doClick(); return null; });
+            await(() -> button(frame, "打开 PVF…").isEnabled());
+        }
     }
 
     private static String observed(PvfStudioFrame frame,Case row) {
@@ -151,7 +204,10 @@ final class ResourceDesignSmoke {
         await(()->row.after.equals(observed(frame,row)));
         for(boolean redo:List.of(false,true)) {
             String command=redo?"重做":"撤销", expected=redo?row.after:row.before;
-            if(row.nativeSection()){
+            if(row.nativeSection() && edt(()->{
+                var tab=(Container)components(frame,EditorTabs.class).getFirst().getSelectedComponent();
+                return components(tab,JButton.class).stream().anyMatch(b->"专用面板".equals(b.getText()) && b.isShowing());
+            })){
                 // Exercise history from the purpose-specific view, then inspect its unrecognized native section again.
                 edt(()->{
                     var tab=(Container)components(frame,EditorTabs.class).getFirst().getSelectedComponent();
@@ -159,7 +215,7 @@ final class ResourceDesignSmoke {
                 });
                 await(()->{
                     var tab=(Container)components(frame,EditorTabs.class).getFirst().getSelectedComponent();
-                    return components(tab,JPanel.class).stream().anyMatch(p->"resource-design-equip".equals(p.getName())&&p.isShowing());
+                    return components(tab,JButton.class).stream().anyMatch(b->"resource-native-fields".equals(b.getName()) && "原生区段".equals(b.getText()) && b.isShowing());
                 });
             }
             try{
@@ -214,7 +270,7 @@ final class ResourceDesignSmoke {
         await(() -> !frame.isDisplayable());
     }
 
-    private static void openTree(PvfStudioFrame frame, Case row) throws Exception {
+    static void openTree(PvfStudioFrame frame, Case row) throws Exception {
         edt(() -> {
             JTree tree = components(frame, JTree.class).getFirst();
             var node = (DefaultMutableTreeNode) tree.getModel().getRoot();
@@ -260,7 +316,7 @@ final class ResourceDesignSmoke {
         return edt(() -> sceneControl(frame, row));
     }
 
-    private static JComponent sceneControl(PvfStudioFrame frame, Case row) {
+    static JComponent sceneControl(PvfStudioFrame frame, Case row) {
         var tabs = components(frame, EditorTabs.class).getFirst();
         if (!(tabs.getSelectedComponent() instanceof VisualEditorSurface surface)) return null;
         boolean map = row.panel.equals("map");
@@ -271,21 +327,25 @@ final class ResourceDesignSmoke {
             int index = inspector.indexOfTab(map ? "对象" : "起终点");
             if (index >= 0 && index != inspector.getSelectedIndex()) inspector.setSelectedIndex(index);
         }
-        if (map) for (var list : components(panel, JList.class))
-            if ("map-object-list".equals(list.getName()) && list.getModel().getSize() > 0 && list.getSelectedIndex() != 0)
-                list.setSelectedIndex(0);
         String name = map ? "map-prop-x" : "dgn-boss";
+        if(map)for(var list:components(panel,JList.class)){
+            if(!"map-object-list".equals(list.getName()))continue;
+            for(int i=0;i<list.getModel().getSize();i++){
+                if(list.getSelectedIndex()!=i)list.setSelectedIndex(i);
+                if(components(panel,JTextField.class).stream().anyMatch(f->name.equals(f.getName()) && f.isShowing() && f.isEditable()))break;
+            }
+        }
         return components(panel, JComponent.class).stream()
                 .filter(c -> name.equals(c.getName()) && c.isShowing() && c.isEnabled()).findFirst().orElse(null);
     }
 
-    private static String sceneValue(JComponent control) {
+    static String sceneValue(JComponent control) {
         if (control instanceof JTextField field) return field.getText();
         if (control instanceof JCheckBox box) return Boolean.toString(box.isSelected());
         return "";
     }
 
-    private static JTable visibleTable(PvfStudioFrame frame, Case expected) {
+    static JTable visibleTable(PvfStudioFrame frame, Case expected) {
         var tabs = components(frame, EditorTabs.class).getFirst();
         if (!(tabs.getSelectedComponent() instanceof Container tab)) return null;
         if(expected.nativeSection()){
@@ -307,22 +367,45 @@ final class ResourceDesignSmoke {
         }
         if (!expected.view.isEmpty() && !expected.panel.equals("character"))
             for (var views : components(tab, JTabbedPane.class)) {
-                if (!"attachment-inspection-view".equals(views.getName())) continue;
+                if (!"attachment-inspection-view".equals(views.getName()) && !expected.view.equals("其他原生字段")) continue;
                 int page=views.indexOfTab(expected.view);
                 if(page>=0 && page!=views.getSelectedIndex())views.setSelectedIndex(page);
             }
         for (JPanel panel : components(tab, JPanel.class)) {
-            if (!("resource-design-" + expected.panel).equals(panel.getName())) continue;
+            if (!("resource-design-" + (expected.nativeSection()?"native-fields":expected.panel)).equals(panel.getName())) continue;
+            int requestedSlot=-1;
+            if(expected.panel.equals("string-table") && expected.view.startsWith("槽位 ")){
+                requestedSlot=Integer.parseInt(expected.view.substring(3).trim());
+                var spinner=components(panel,JSpinner.class).stream().filter(s->"binary-slot-index".equals(s.getName())).findFirst().orElseThrow();
+                if(((Number)spinner.getValue()).intValue()!=requestedSlot){
+                    spinner.setValue(requestedSlot);button(panel,"定位").doClick();return null;
+                }
+            }
             if (!expected.view.isEmpty() && expected.panel.equals("character")) {
                 var views = components(panel, JComboBox.class).stream()
                         .filter(combo -> "actor-role-view".equals(combo.getName())).findFirst();
                 if (views.isEmpty()) continue;
                 if (!expected.view.equals(views.get().getSelectedItem())) views.get().setSelectedItem(expected.view);
             }
+            if(!expected.view.isBlank() && (expected.panel.startsWith("catalog-") || expected.panel.startsWith("etc-"))) {
+                for(var combo:components(panel,JComboBox.class)){
+                    if(!"catalog-rule-record".equals(combo.getName()) && !"etc-purpose-section".equals(combo.getName()))continue;
+                    int i=0;
+                    while(i<combo.getItemCount() && !expected.view.equals(String.valueOf(combo.getItemAt(i))))i++;
+                    if(i==combo.getItemCount())return null;
+                    if(i!=combo.getSelectedIndex())combo.setSelectedIndex(i);
+                }
+            }
             for (JTable table : components(panel, JTable.class)) {
-                if (!"resource-values".equals(table.getName()) || !table.isShowing()) continue;
+                String expectedTable=expected.view().startsWith("控件 ")?expected.view().substring(3):"resource-values";
+                if(expectedTable.equals("animation-global-fields")){
+                    for(var option:components(panel,JCheckBox.class))
+                        if("animation-global-fields".equals(option.getName()) && !option.isSelected())option.doClick();
+                    expectedTable="animation-frame-fields";
+                }
+                if (!expectedTable.equals(table.getName()) || !table.isShowing()) continue;
                 int row = expected.rowIn(table);
-                if (row >= 0 && row < table.getRowCount()) return table;
+                if (row >= 0 && row < table.getRowCount() && (requestedSlot<0 || Integer.toString(requestedSlot).equals(table.getValueAt(row,0)))) return table;
             }
         }
         return null;

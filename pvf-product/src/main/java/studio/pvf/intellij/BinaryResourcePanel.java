@@ -23,8 +23,8 @@ final class BinaryResourcePanel extends ResourceDesignPanel<BinaryResourceAsset.
     private final JSpinner index;
     private final Canvas canvas=new Canvas();
     private final JCheckBox logical=new JCheckBox("逻辑画布",true);
-    private final Map<Integer,String> captions=new HashMap<>();
-    private final Set<Integer> undecodable=new HashSet<>();
+    private record Slot(String display,String hex,int size,boolean decodable){}
+    private final Map<Integer,Slot> captions=new HashMap<>();
     private BinaryResourceAsset.State state;
     private SwingWorker<?,?> pageJob,imageJob,searchJob;
     private int offset,loaded,frame,x,y;
@@ -52,6 +52,7 @@ final class BinaryResourcePanel extends ResourceDesignPanel<BinaryResourceAsset.
         var scroll=new JScrollPane(grid);
         if(asset.image==null)add(scroll,BorderLayout.CENTER);
         else{
+            grid.setToolTipText("可更改链接帧号、颜色格式、裁剪尺寸和压缩。裁剪保留左上角，新增像素透明，降低色深会量化颜色。");
             var preview=new JPanel(new BorderLayout());canvas.setName("pvf-image-pixels");preview.add(canvas);
             var brush=new JPanel(new FlowLayout(FlowLayout.LEADING,4,0));
             logical.addActionListener(e->canvas.repaint());brush.add(logical);
@@ -89,24 +90,29 @@ final class BinaryResourcePanel extends ResourceDesignPanel<BinaryResourceAsset.
         cancel(pageJob);cancel(imageJob);
         int start=offset,n=Math.min(PAGE,entryCount()-start);
         var snapshot=state;
-        captions.clear();undecodable.clear();loaded=0;rows.fireTableDataChanged();
+        captions.clear();loaded=0;rows.fireTableDataChanged();
         summary.setText((asset.image==null?"共享字符串 · 修改槽位会影响所有使用它的脚本":"IMG v"+asset.image.version()+" · 实体帧修改同时影响引用帧")
                 +"   "+(n==0?"0":start+"–"+(start+n-1))+" / "+entryCount());
         if(snapshot==null||n<=0)return;
         if(asset.table==null){loaded=n;rows.fireTableDataChanged();selectRow(select);return;}
-        pageJob=new SwingWorker<Map<Integer,String>,Void>(){
-            final Set<Integer> invalid=new HashSet<>();
-            @Override protected Map<Integer,String> doInBackground(){
-                var page=new HashMap<Integer,String>();
+        pageJob=new SwingWorker<Map<Integer,Slot>,Void>(){
+            @Override protected Map<Integer,Slot> doInBackground()throws Exception{
+                var page=new HashMap<Integer,Slot>();
                 for(int i=start;i<start+n&&!isCancelled();i++){
-                    try{page.put(i,snapshot.strings().containsKey(i)?snapshot.strings().get(i):asset.table.read(i));}
-                    catch(IOException bad){page.put(i,"（原始 "+asset.table.length(i)+" 字节无法按 "+asset.charset.name()+" 解码）");invalid.add(i);}
+                    byte[] bytes=asset.slotBytes(snapshot,i);
+                    String hex=HexFormat.ofDelimiter(" ").withUpperCase().formatHex(bytes);
+                    try{
+                        String caption=studio.pvf.workspace.TextCodec.decode(bytes,asset.charset);
+                        page.put(i,new Slot(caption,hex,bytes.length,true));
+                    }catch(java.nio.charset.CharacterCodingException invalid){
+                        page.put(i,new Slot("（请在原始字节列查看或编辑）",hex,bytes.length,false));
+                    }
                 }
                 return page;
             }
             @Override protected void done(){
                 if(isCancelled()||state!=snapshot||offset!=start)return;
-                try{captions.putAll(get());undecodable.addAll(invalid);loaded=n;rows.fireTableDataChanged();selectRow(select);}
+                try{captions.putAll(get());loaded=n;rows.fireTableDataChanged();selectRow(select);}
                 catch(Exception error){failure(error);}
             }
         };pageJob.execute();
@@ -122,7 +128,7 @@ final class BinaryResourcePanel extends ResourceDesignPanel<BinaryResourceAsset.
             @Override protected Integer doInBackground(){
                 for(int step=0;step<entryCount()&&!isCancelled();step++){
                     int id=(int)(((long)start+step)%entryCount());
-                    try{String value=snapshot.strings().get(id);if((value==null?asset.table.read(id):value).contains(needle))return id;}catch(IOException ignored){}
+                    try{if(asset.slotText(snapshot,id).contains(needle))return id;}catch(IOException ignored){}
                 }return -1;
             }
             @Override protected void done(){
@@ -137,8 +143,10 @@ final class BinaryResourcePanel extends ResourceDesignPanel<BinaryResourceAsset.
         if(snapshot==null)return;
         imageJob=new SwingWorker<BufferedImage,Void>(){
             @Override protected BufferedImage doInBackground()throws Exception {
-                if(snapshot.pixels().isEmpty())return asset.image.pixels(id);
-                var updated=EmbeddedPvfImage.open(asset.image.render(Map.of(),snapshot.pixels()));return updated.pixels(id);
+                if(snapshot.pixels().isEmpty()&&snapshot.geometry().keySet().stream().noneMatch(k->k.axis()>=EmbeddedPvfImage.WIDTH_FIELD))
+                    return asset.image.pixels(id);
+                var updated=EmbeddedPvfImage.open(asset.image.render(snapshot.geometry(),snapshot.pixels()));
+                return updated.pixels(id);
             }
             @Override protected void done(){
                 if(isCancelled()||state!=snapshot||frame!=id)return;
@@ -156,8 +164,9 @@ final class BinaryResourcePanel extends ResourceDesignPanel<BinaryResourceAsset.
         int row=grid.getSelectedRow();
         if(row<0||!writable||state==null||!finishEditing())return;
         int id=offset+row;
-        if(undecodable.contains(id))return;
-        String before=captions.get(id);var snapshot=state;long version=stamp;
+        var slot=captions.get(id);
+        if(slot==null)return;
+        String before=slot.decodable()?slot.display():"";var snapshot=state;long version=stamp;
         var input=new JTextArea(before,10,42);
         if(JOptionPane.showConfirmDialog(this,new JScrollPane(input),"编辑字符串 #"+id,
                 JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION||before.equals(input.getText()))return;
@@ -176,45 +185,49 @@ final class BinaryResourcePanel extends ResourceDesignPanel<BinaryResourceAsset.
         Throwable cause=error.getCause();status.setText(cause==null?error.getMessage():cause.getMessage());
     }
     private final class Rows extends AbstractTableModel {
-        private final String[] cols={"帧","颜色/链接","裁剪尺寸","偏移 X","偏移 Y","画布宽","画布高"};
+        private final String[] cols={"帧","颜色/链接","裁剪尺寸","偏移 X","偏移 Y","画布宽","画布高","压缩"};
         @Override public int getRowCount(){return loaded;}
-        @Override public int getColumnCount(){return asset!=null&&asset.table!=null?3:7;}
-        @Override public String getColumnName(int c){return asset!=null&&asset.table!=null?List.of("编号","字符串","原始字节数").get(c):cols[c];}
+        @Override public int getColumnCount(){return asset!=null&&asset.table!=null?4:cols.length;}
+        @Override public String getColumnName(int c){return asset!=null&&asset.table!=null?List.of("编号","字符串","字节数","原始字节（十六进制）").get(c):cols[c];}
         @Override public Class<?> getColumnClass(int c){return String.class;}
         @Override public Object getValueAt(int r,int c){
             int id=offset+r;if(c==0)return Integer.toString(id);
-            if(asset.table!=null)return c==1?captions.get(id):Integer.toString(asset.table.length(id));
+            if(asset.table!=null){
+                var slot=captions.get(id);
+                if(slot==null)return "";
+                return switch(c){case 1->slot.display();case 2->Integer.toString(slot.size());default->slot.hex();};
+            }
             try{
-                var f=asset.image.info(id);
+                var f=asset.image.info(id,state.geometry());
                 if(c==1)return f.target()>=0?"→ "+f.target():switch(f.type()){case 14->"ARGB1555";case 15->"ARGB4444";default->"BGRA8888";};
                 if(f.target()>=0)return "—";
                 if(c==2)return f.width()+" × "+f.height();
-                int value=switch(c){case 3->f.x();case 4->f.y();case 5->f.canvasWidth();default->f.canvasHeight();};
-                return Integer.toString(state.geometry().getOrDefault(new EmbeddedPvfImage.Field(id,c-3),value));
+                if(c==7)return f.mode()==5?"原始":"zlib";
+                return Integer.toString(switch(c){case 3->f.x();case 4->f.y();case 5->f.canvasWidth();default->f.canvasHeight();});
             }catch(IOException error){return error.getMessage();}
         }
         @Override public boolean isCellEditable(int row,int c){
             if(!writable||row>=loaded)return false;
             if(asset.table!=null){
-                String text=captions.get(offset+row);
-                return c==1&&text!=null&&!undecodable.contains(offset+row)&&!text.contains("\n")&&!text.contains("\r");
+                var slot=captions.get(offset+row);
+                return slot!=null&&(c==3||c==1&&slot.decodable()&&!slot.display().contains("\n")&&!slot.display().contains("\r"));
             }
-            try{return c>=3&&asset.image.info(offset+row).target()<0;}catch(IOException e){return false;}
+            try{return c==1 || (c>=2 && asset.image.info(offset+row).target()<0);}catch(IOException e){return false;}
         }
     }
     private final class Editor extends DefaultCellEditor {
-        private long version;private BinaryResourceAsset.State snapshot;private String key,previous;
+        private long version;private BinaryResourceAsset.State snapshot;private String key,previous;private int frameId,column;
         Editor(){super(new JTextField());}
         @Override public Component getTableCellEditorComponent(JTable t,Object value,boolean selected,int r,int c){
-            version=stamp;snapshot=state;previous=Objects.toString(value,"");int id=offset+r;
-            key=asset.table!=null?"S "+id:"F "+id+" "+(c-3);
+            version=stamp;snapshot=state;previous=Objects.toString(value,"");int id=offset+r;frameId=id;column=c;
+            key=asset.table!=null?(c==3?"B ":"S ")+id:"F "+id+" "+(c-3);
             return super.getTableCellEditorComponent(t,value,selected,r,c);
         }
         @Override public boolean stopCellEditing(){
             try{
                 if(!writable||state!=snapshot||version!=stamp)throw new IOException("字节快照已更新，请重新选择字段");
                 String value=getCellEditorValue().toString();
-                if(!value.equals(previous)){committing=true;apply.apply(version,asset.change(snapshot.text(),key,value));}
+                if(!value.equals(previous)){committing=true;apply.apply(version,asset.image==null?asset.change(snapshot.text(),key,value):asset.changeFrame(snapshot,frameId,column,value));}
                 return super.stopCellEditing();
             }catch(IOException error){failure(error);return false;}finally{committing=false;}
         }
@@ -234,12 +247,8 @@ final class BinaryResourcePanel extends ResourceDesignPanel<BinaryResourceAsset.
         private Rectangle[] layoutFrame(){
             int xx=0,yy=0,cw=image.getWidth(),ch=image.getHeight();
             if(logical.isSelected()&&state!=null)try{
-                var info=asset.image.info(frame);int id=frame;
-                while(info.target()>=0){id=info.target();info=asset.image.info(id);}
-                xx=state.geometry().getOrDefault(new EmbeddedPvfImage.Field(id,0),info.x());
-                yy=state.geometry().getOrDefault(new EmbeddedPvfImage.Field(id,1),info.y());
-                cw=state.geometry().getOrDefault(new EmbeddedPvfImage.Field(id,2),info.canvasWidth());
-                ch=state.geometry().getOrDefault(new EmbeddedPvfImage.Field(id,3),info.canvasHeight());
+                var info=asset.image.info(asset.image.resolve(frame,state.geometry()),state.geometry());
+                xx=info.x();yy=info.y();cw=info.canvasWidth();ch=info.canvasHeight();
             }catch(IOException ignored){}
             int left=Math.min(0,xx),top=Math.min(0,yy),right=Math.max(cw,xx+image.getWidth()),bottom=Math.max(ch,yy+image.getHeight());
             double scale=Math.min((double)Math.max(1,getWidth()-16)/(right-left),(double)Math.max(1,getHeight()-16)/(bottom-top));

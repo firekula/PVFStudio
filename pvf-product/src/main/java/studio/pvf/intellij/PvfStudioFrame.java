@@ -980,6 +980,16 @@ final class PvfStudioFrame extends JFrame {
     private static EntryText readEditorText(PvfWorkspace workspace,String path,Charset charset,byte[] bytes)throws IOException {
         String codecPath = workspace.nativeEncodingPath(path, bytes);
         try {
+            var reference=AuthoringReferenceAsset.open(workspace,path,bytes,charset);
+            if(reference!=null)return new EntryText(reference.projection(),false,false,reference);
+            var tool=RemainingExecutableRecovery.open(workspace,path,bytes);
+            if(tool!=null)return new EntryText(tool.projection(),false,false,tool);
+            var attachment=StaticAttachmentAsset.open(workspace,codecPath,bytes,charset);
+            if(attachment!=null)return new EntryText(attachment.projection(),false,false,attachment);
+            var repair=RemainingPayloadRepair.open(path,bytes);
+            if(repair!=null)return new EntryText(repair.projection(),false,false,repair);
+            var stats=RemainingEquipmentStats.open(path,bytes);
+            if(stats!=null)return new EntryText(stats.projection(),false,false,stats);
             var asset=BinaryResourceAsset.open(path,bytes,charset);
             if(asset!=null)return new EntryText(asset.projection(),false,false,asset);
         } catch(IOException malformed) {
@@ -995,24 +1005,28 @@ final class PvfStudioFrame extends JFrame {
         if (studio.pvf.workspace.BinaryAniCodec.isBinary(codecPath, bytes)) {
             try { return new EntryText(workspace.readText(path, charset), false, true); }
             catch (studio.pvf.workspace.BinaryAniCodec.FormatException unsupported) {
-                return opaqueEntry(bytes,unsupported.getMessage());
+                return brokenAnimation(workspace,path,charset,bytes,unsupported.getMessage());
             }
         }
         boolean binaryScript = studio.pvf.workspace.BinaryScriptCodec.isScript(bytes);
         if (!binaryScript) {
-            for (byte b : bytes) if (b == 0) return opaqueEntry(bytes,"尚未识别载荷格式");
+            for (byte b : bytes) if (b == 0) return brokenAnimation(workspace,path,charset,bytes,"尚未识别载荷格式");
         }
         String raw;
         try {raw=workspace.readText(path,charset);}
-        catch (IOException undecodable) {return opaqueEntry(bytes,undecodable.getMessage());}
+        catch (IOException undecodable) {return brokenAnimation(workspace,path,charset,bytes,undecodable.getMessage());}
         if(studio.pvf.workspace.BinaryAniCodec.isVariant(codecPath) && !studio.pvf.workspace.BinaryAniCodec.hasFrameHeader(raw))
-            return opaqueEntry(bytes,"动画变体缺少 [FRAME MAX]");
+            return brokenAnimation(workspace,path,charset,bytes,"动画变体缺少 [FRAME MAX]");
         if (raw.indexOf('\0') >= 0) return opaqueEntry(bytes,"内容含嵌入的零字符");
         return new EntryText(raw, binaryScript, false);
     }
     private static EntryText opaqueEntry(byte[] bytes,String diagnostic){
         var asset=new OpaqueBinaryAsset(bytes,diagnostic);
         return new EntryText(asset.projection(),false,false,asset);
+    }
+    private static EntryText brokenAnimation(PvfWorkspace workspace,String path,Charset charset,byte[] bytes,String reason)throws IOException {
+        var recovery=RemainingAnimationRecovery.open(workspace,path,bytes,charset);
+        return recovery==null?opaqueEntry(bytes,reason):new EntryText(recovery.projection(),false,false,recovery);
     }
 
     private void createSession(String path, Charset charset, EntryText entry, ClosedTab restore) {
@@ -1023,7 +1037,6 @@ final class PvfStudioFrame extends JFrame {
         Project editorProject = ProjectManager.getInstance().getDefaultProject();
         Document retained=retainedSceneDocuments.remove(path);
         Document document = retained!=null&&retained.getText().equals(normalized)?retained:EditorFactory.getInstance().createDocument(normalized);
-        Newlines lineEndings = new Newlines(raw);
         boolean binary = studio.pvf.workspace.BinaryView.isView(raw);
         Editor editor = binary ? EditorFactory.getInstance().createViewer(document, editorProject)
                 : EditorFactory.getInstance().createEditor(document, editorProject);
@@ -1036,8 +1049,9 @@ final class PvfStudioFrame extends JFrame {
         session.binaryScript = entry.binaryScript();
         session.binaryAnimation = entry.binaryAnimation();
         session.binaryAsset = entry.asset();
-        session.hasNativeSections = session.binaryScript || session.binaryAnimation ||
-                (!binary && raw.indexOf('[')>=0 && raw.indexOf(']')>raw.indexOf('['));
+        session.hasNativeSections = entry.asset()==null && !binary && (session.binaryScript || session.binaryAnimation ||
+                raw.indexOf('[')>=0 && raw.indexOf(']')>raw.indexOf('[') ||
+                !ResourcePanelRegistry.forPath(path,false).isEmpty());
         configureVisualSession(session);
         session.fileEditor = TextEditorProvider.getInstance().getTextEditor(editor);
         session.saveAction = new DumbAwareAction() {
@@ -1092,7 +1106,7 @@ final class PvfStudioFrame extends JFrame {
 
     private void showSessionStatus(Session session){
         if(session==null)return;
-        String format=session.binaryAsset==null?session.charset.name()+" | "+session.newlines.description():session.resourcePanel.designTitle();
+        String format=session.binaryAsset==null?session.charset.name()+" | "+session.newlines.description(session.editor.getDocument().getModificationStamp()):session.resourcePanel.designTitle();
         status.setText(session.path+" | "+format+" | Ctrl+S 保存草稿，导出生成新包");
     }
 
@@ -1110,21 +1124,24 @@ final class PvfStudioFrame extends JFrame {
     }
 
     private ResourceDesignPanel<?> resourcePanel(Session session) {
+        String resourcePath=RemainingVariantRoutes.logicalPath(session.path,session.binaryScript);
         ResourceDesignPanel.Apply apply = (version, edit) -> session.bridge.apply(version, edit);
         if(session.binaryAsset!=null)return session.binaryAsset.panel(apply);
         String kind = visualKind(session);
         if(session.nativeView || kind.equals("native-fields"))
             return new NativeSectionsPanel(apply,session.binaryScript || session.binaryAnimation);
+        if(!kind.isEmpty() && kind.equals(RemainingEtcPanel.kind(resourcePath)))return RemainingEtcPanel.create(resourcePath,apply,session.binaryScript);
+        if(!kind.isEmpty() && kind.equals(RemainingCatalog.kind(resourcePath)))return RemainingCatalog.create(resourcePath,apply,session.binaryScript);
         if (kind.equals("sample-tutorial"))return new KoreanTipSamplePanel(apply);
         if (RecordBookProfiles.get(kind) != null) return new RecordBookDesignPanel(kind,apply,session.binaryScript);
         if (!kind.isEmpty() && kind.equals(EtcRulesDesignPanel.kind(session.path)))
             return EtcRulesDesignPanel.create(session.path,apply,session.binaryScript);
         if (kind.equals("plain-text") || !kind.isEmpty() && kind.equals(AttachmentDesignPanel.kind(session.path)))
-            return new AttachmentDesignPanel(kind,session.path,apply,() -> session.newlines.restore(
-                    session.editor.getDocument().getText(),session.editor.getDocument().getModificationStamp()));
+            return new AttachmentDesignPanel(kind,session.path,apply,session::rawText,
+                    (version,before,after)->changeLineEndings(session,version,before,after));
         return switch (kind) {
             case "character", "layers", "monster", "npc", "creature", "pet", "object", "ai-character" ->
-                    new ActorDesignPanel(session.path, apply, session.binaryScript);
+                    new ActorDesignPanel(resourcePath, apply, session.binaryScript);
             case "skill-data", "ui-data" -> new ScalarDataDesignPanel(session.path, apply, session.binaryScript);
             case "particle" -> new ParticleDesignPanel(apply, session.binaryScript);
             case "independent-drop" -> IndependentDropDesignPanel.create(session.path,apply,session.binaryScript);
@@ -1133,14 +1150,14 @@ final class PvfStudioFrame extends JFrame {
             case "backup-compare" -> new BackupComparePanel(session.path,apply,session.binaryScript,sceneSource(session).lookup());
             case "parameter-table" -> new ParameterTableDesignPanel(apply);
             case "tile" -> new TileDesignPanel(apply, session.binaryScript);
-            case "action", "attack", "ai", "animation-layers" -> new MotionLogicPanel(session.path, apply, session.binaryScript);
+            case "action", "attack", "ai", "animation-layers" -> new MotionLogicPanel(resourcePath, apply, session.binaryScript);
             case "talk", "word", "tutorial-page", "practice-replay" ->
                     NarrativeDesignPanel.create(session.path, apply, session.binaryScript);
             case "town", "minimap", "region-minimap", "worldmap", "ui", "skill-layout", "stage-map", "ui-position" ->
                     new RegionDesignPanel(kind, apply, session.binaryScript);
-            case "equip", "avatar" -> new EquipmentDesignPanel(session.path, apply, session.binaryScript);
+            case "equip", "avatar" -> new EquipmentDesignPanel(resourcePath, apply, session.binaryScript);
             case "shop" -> ShopDesignPanel.create(session.path, apply, session.binaryScript);
-            case "quest" -> QuestDesignPanel.create(session.path, apply, session.binaryScript);
+            case "quest" -> QuestDesignPanel.create(resourcePath, apply, session.binaryScript);
             case "consumable", "recipe" -> new ItemDesignPanel(session.path, apply, session.binaryScript);
             case "skill" -> new SkillDesignPanel(session.path, apply, session.binaryScript);
             case "animation" -> new AnimationDesignPanel(apply, session.binaryScript || session.binaryAnimation,
@@ -1184,7 +1201,15 @@ final class PvfStudioFrame extends JFrame {
                 if(!panel.finishEditing())return;
                 session.nativeView=!session.nativeView;
                 session.bridge.close();
-                attachResourcePanel(session,resourcePanel(session));
+                var next=resourcePanel(session);
+                if(next!=null)attachResourcePanel(session,next);
+                else {
+                    session.resourcePanel=null;
+                    configureVisualSession(session);
+                    if(session.mapPanel!=null)session.mapPanel.restoreState(session.nativeSceneState);
+                    if(session.dungeonPanel!=null)session.dungeonPanel.restoreState(session.nativeSceneState);
+                    session.nativeSceneState=Map.of();
+                }
                 previewOwner=null;previewRefresh.restart();
             });
     }
@@ -1207,11 +1232,12 @@ final class PvfStudioFrame extends JFrame {
             else session.surface.setVisual(session.gameHost);
             session.surface.designTitle("效果预览");session.surface.setMode(VisualEditorSurface.Mode.DESIGN);return;
         }
-        if (!(session.path.endsWith(".map") || session.path.endsWith(".dgn")) || studio.pvf.workspace.BinaryView.isView(session.persistedText)) return;
+        String scenePath=RemainingVariantRoutes.logicalPath(session.path,session.binaryScript);
+        if (!(scenePath.endsWith(".map") || scenePath.endsWith(".dgn")) || studio.pvf.workspace.BinaryView.isView(session.persistedText)) return;
         JLabel visual = new JLabel("正在解析场景…", SwingConstants.CENTER);
         if(session.surface==null)session.surface = new VisualEditorSurface(session.editor.getComponent(), visual, () -> { scheduleEditorStateSave(); previewRefresh.restart(); });
         session.surface.designTitle("设计");
-        if(session.path.endsWith(".dgn")) {
+        if(scenePath.endsWith(".dgn")) {
             session.dungeonPanel = new DungeonEditorPanel((stamp,edit) -> session.bridge.apply(stamp,edit),
                     map -> openRoomMap(session,map), () -> { scheduleEditorStateSave();if(selectedSession()==session)previewRefresh.restart(); }, range -> revealSource(session,range));
             session.dungeonPanel.onClone(request -> cloneRoomMap(session,request));
@@ -1227,7 +1253,7 @@ final class PvfStudioFrame extends JFrame {
             });
             session.surface.setVisual(session.dungeonPanel);
         } else {
-            session.mapPanel=new MapEditorPanel(session.path,(stamp,edit) -> session.bridge.apply(stamp,edit),
+            session.mapPanel=new MapEditorPanel(scenePath,(stamp,edit) -> session.bridge.apply(stamp,edit),
                     () -> session.editor.getDocument().getModificationStamp(),this::openEntry,range -> revealSource(session,range),() -> previewRefresh.restart());
             session.mapPanel.onStateChanged(this::scheduleEditorStateSave);
             session.mapPanel.browser().setThumbnailLoader((asset,result) -> preview.thumbnail(sceneSource(session),asset,result));
@@ -1236,8 +1262,8 @@ final class PvfStudioFrame extends JFrame {
         session.bridge = new SceneDocumentBridge<Object>(documentPort(session), text -> {
             var source = studio.pvf.sceneedit.SourceDocument.parse(text);
             if (!source.diagnostics().isEmpty()) throw new IOException(source.diagnostics().getFirst().message());
-            return session.path.endsWith(".map") ? studio.pvf.sceneedit.MapDocument.parse(session.path, text)
-                    : studio.pvf.sceneedit.DungeonDocument.parse(session.path, text);
+            return scenePath.endsWith(".map") ? studio.pvf.sceneedit.MapDocument.parse(scenePath, text)
+                    : studio.pvf.sceneedit.DungeonDocument.parse(scenePath, text);
         }, sceneWorker, SwingUtilities::invokeLater, state -> {
             if(session.dungeonPanel!=null)session.dungeonPanel.install((studio.pvf.sceneedit.DungeonDocument)state.model(),state.version(),state.writable(),state.error());
             else if(session.mapPanel!=null){session.mapPanel.install((studio.pvf.sceneedit.MapDocument)state.model(),state.version(),state.writable(),state.error());if(state.writable()&&hellMapSelections.remove(session.path))session.mapPanel.selectHellPillar();}
@@ -1246,6 +1272,17 @@ final class PvfStudioFrame extends JFrame {
         session.surface.setMode(VisualEditorSurface.Mode.DESIGN);
         decorateRoomOrigin(session);
         loadSceneCatalog(session);
+        session.surface.action("原生区段","resource-native-fields",()->{
+            session.nativeSceneState=visualState(session);
+            session.bridge.close();
+            session.nativeView=true;
+            session.mapPanel=null;
+            session.dungeonPanel=null;
+            session.catalogSignature="";
+            attachResourcePanel(session,resourcePanel(session));
+            previewOwner=null;
+            previewRefresh.restart();
+        });
     }
 
     private SceneDocumentBridge.Port documentPort(Session session) {
@@ -1264,6 +1301,39 @@ final class PvfStudioFrame extends JFrame {
                 }),edit.label(),null);
             }
         };
+    }
+
+    private void changeLineEndings(Session session,long version,String before,String after)throws IOException {
+        Document doc=session.editor.getDocument();
+        if(busy||sessions.get(session.path)!=session||session.editor.isViewer()||!doc.isWritable()||
+                doc.getModificationStamp()!=version||!session.rawText().equals(before))
+            throw new IOException("当前正文已变化，请重新选择需要修改的行");
+        if(before.equals(after))return;
+        session.trackNativeEndings=true;
+        com.intellij.openapi.command.CommandProcessor.getInstance().executeCommand(session.editor.getProject(),()->{
+            setNativeText(session,after);
+            UndoManager.getGlobalInstance().undoableActionPerformed(new com.intellij.openapi.command.undo.BasicUndoableAction(doc){
+                @Override public void undo()throws com.intellij.openapi.command.undo.UnexpectedUndoException{restore(after,before);}
+                @Override public void redo()throws com.intellij.openapi.command.undo.UnexpectedUndoException{restore(before,after);}
+                private void restore(String expected,String target)throws com.intellij.openapi.command.undo.UnexpectedUndoException{
+                    if(sessions.get(session.path)!=session||!doc.isWritable()||!session.rawText().equals(expected))
+                        throw new com.intellij.openapi.command.undo.UnexpectedUndoException("该行所在的原始正文已变化");
+                    setNativeText(session,target);
+                }
+            });
+        },"修改文本行尾",null,com.intellij.openapi.command.UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION);
+    }
+
+    private void setNativeText(Session session,String raw){
+        Document doc=session.editor.getDocument();
+        String normalized=normalizeNewlines(raw);
+        ApplicationManager.getApplication().runWriteAction(()->{
+            if(doc.getText().equals(normalized))session.newlines.rememberRaw(raw,doc.getModificationStamp());
+            else setTransactionText(doc,normalized,raw);
+        });
+        updateSessionTitle(session);
+        if(selectedSession()==session)showSessionStatus(session);
+        if(session.bridge!=null)session.bridge.refresh();
     }
 
     private void revealSource(Session session, studio.pvf.sceneedit.SourceDocument.Range range) {
@@ -1291,7 +1361,8 @@ final class PvfStudioFrame extends JFrame {
             Map<Integer,studio.pvf.sceneedit.MapBossContent> bossContent=Map.of();
             if(session.dungeonPanel!=null){if(bossCatalogOwner!=current||!charset.equals(bossCatalogCharset)){bossCatalogOwner=current;bossCatalogCharset=charset;bossCatalog=new studio.pvf.sceneedit.MapBossCatalog();}var volatilePaths=new HashSet<>(current.dirtyPaths());volatilePaths.addAll(texts.keySet());bossContent=bossCatalog.classify(catalog,lookup,volatilePaths);}
             var checks=new HashMap<Integer,studio.pvf.sceneedit.DungeonMapChecks.Check>();String baseline=texts.get(session.path);
-            if(session.path.endsWith(".dgn"))try{var dungeon=studio.pvf.sceneedit.DungeonDocument.parse(session.path,baseline);for(var maze:dungeon.mazes())for(var room:maze.rooms()){
+            String logical=RemainingVariantRoutes.logicalPath(session.path,session.binaryScript);
+            if(logical.endsWith(".dgn"))try{var dungeon=studio.pvf.sceneedit.DungeonDocument.parse(logical,baseline);for(var maze:dungeon.mazes())for(var room:maze.rooms()){
                 var ids=new ArrayList<>(maze.layout().maps().getOrDefault(room,List.of()));ids.addAll(maze.layout().bossMaps().getOrDefault(room,List.of()));for(int id:ids){String path=catalog.maps().get(id);if(path!=null){String text=texts.containsKey(path)?texts.get(path):current.readText(path,session.charset);var check=studio.pvf.sceneedit.DungeonMapChecks.inspect(path,text,maze.layout().bosses().contains(room)||maze.layout().bossMaps().getOrDefault(room,List.of()).contains(id),maze.layout().mask(room));var before=checks.get(id);if(before!=null){var messages=new LinkedHashSet<>(before.messages());messages.addAll(check.messages());check=new studio.pvf.sceneedit.DungeonMapChecks.Check(path,check.info(),List.copyOf(messages));}checks.put(id,check);}}
             }}catch(Exception ignored){}
             var classified=bossContent;
@@ -1453,7 +1524,7 @@ final class PvfStudioFrame extends JFrame {
         List<Snapshot> result = new ArrayList<>();
         for (Session session : targets) {
             String text = session.editor.getDocument().getText();
-            if (!text.equals(session.persistedText))
+            if (session.isUnsaved())
                 result.add(new Snapshot(session, session.persistedText, text, session.newlines.restore(text,session.editor.getDocument().getModificationStamp()),
                         session.editor.getDocument().getModificationStamp()));
             else {
@@ -1483,6 +1554,7 @@ final class PvfStudioFrame extends JFrame {
     private void markSaved(List<Snapshot> saved) {
         for (Snapshot snapshot : saved) {
             snapshot.session.persistedText = snapshot.editorText;
+            snapshot.session.persistedEndings = Newlines.endings(snapshot.encodedText);
             snapshot.session.persistedStamp = snapshot.stamp;
             updateSessionTitle(snapshot.session);
         }
@@ -1587,6 +1659,7 @@ final class PvfStudioFrame extends JFrame {
     private Session sessionFor(Component component) { return sessions.values().stream().filter(s -> s.component() == component).findFirst().orElse(null); }
 
     private Map<String,String> visualState(Session session) {
+        if(session.nativeView && !session.nativeSceneState.isEmpty())return session.nativeSceneState;
         if(session==previewOwner&&session.dungeonPanel!=null)preview.captureEditorView();
         return session.mapPanel!=null?session.mapPanel.captureState():session.dungeonPanel!=null?session.dungeonPanel.captureState():Map.of();
     }
@@ -1949,6 +2022,7 @@ final class PvfStudioFrame extends JFrame {
         ResourceDesignPanel<?> resourcePanel;
         boolean binaryScript, binaryAnimation;
         boolean hasNativeSections, nativeView;
+        Map<String,String> nativeSceneState=Map.of();
         BinaryAssetEditor binaryAsset;
         DungeonEditorPanel dungeonPanel;
         MapEditorPanel mapPanel;
@@ -1958,13 +2032,25 @@ final class PvfStudioFrame extends JFrame {
         JComponent component() { return surface == null ? editor.getComponent() : surface; }
         String persistedText;
         long persistedStamp;
+        byte[] persistedEndings;
+        boolean trackNativeEndings;
         Point pendingViewport;
         Session(String path, Charset charset, String raw, Editor editor) {
             this.path = path; this.charset = charset; this.editor = editor;
             Newlines held=editor.getDocument().getUserData(SOURCE_LINE_ENDINGS);this.newlines=held==null?new Newlines(raw,editor.getDocument().getModificationStamp()):held;this.newlines.rememberRaw(raw,editor.getDocument().getModificationStamp());editor.getDocument().putUserData(SOURCE_LINE_ENDINGS,this.newlines); this.persistedText = editor.getDocument().getText();
             this.persistedStamp = editor.getDocument().getModificationStamp();
+            this.persistedEndings = newlines.revisions.get(persistedStamp).endings;
         }
-        boolean isUnsaved() { return persistedStamp != editor.getDocument().getModificationStamp() && !persistedText.equals(editor.getDocument().getText()); }
+        String rawText(){
+            Document doc=editor.getDocument();
+            return newlines.restore(doc.getText(),doc.getModificationStamp());
+        }
+        boolean isUnsaved(){
+            Document doc=editor.getDocument();
+            long stamp=doc.getModificationStamp();
+            return persistedStamp!=stamp&&!persistedText.equals(doc.getText()) ||
+                    trackNativeEndings&&!newlines.sameEndings(stamp,persistedEndings);
+        }
     }
 
     /** Newline identity follows document edit ranges and revision stamps, including native undo/redo. */
@@ -2000,6 +2086,18 @@ final class PvfStudioFrame extends JFrame {
         String formatAdded(String text){return text.replace("\n",dominant);}
         String restore(String text){if(initialNormalized.equals(text))return restore(text,initialStamp);if(!mixed)return text.replace("\n",dominant);throw new IllegalStateException("混合行尾需要对应的文档编辑版本");}
         String description(){return mixed?"混合换行（保留原行尾）":dominant.equals("\r\n")?"CRLF":dominant.equals("\n")?"LF":"CR";}
+        boolean sameEndings(long stamp,byte[] expected){
+            var state=revisions.get(stamp);
+            return state!=null&&Arrays.equals(expected,state.endings);
+        }
+        String description(long stamp){
+            var state=revisions.get(stamp);
+            if(state==null)return description();
+            byte[] kinds=state.endings;
+            if(kinds.length==0)return "无行尾";
+            for(byte kind:kinds)if(kind!=kinds[0])return "混合换行（保留原行尾）";
+            return switch(kinds[0]){case 0->"CRLF";case 1->"LF";default->"CR";};
+        }
         boolean isMixed(){return mixed;}
     }
 }

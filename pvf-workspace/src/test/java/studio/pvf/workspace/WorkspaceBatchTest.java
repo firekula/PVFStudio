@@ -13,6 +13,25 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WorkspaceBatchTest {
+    @Test void savedRtfImportCanRestoreThePriorScriptWithoutRedirectingItsSharedReferences() throws Exception {
+        var cs=StandardCharsets.US_ASCII;
+        byte[] table=ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putInt(0).putInt(4).array();
+        String path="aicharacter/doc/help.rtf";
+        try(var ws=PvfWorkspace.open(fixture(),temporary.resolve("drafts"))){
+            ws.createFile("stringtable.bin",table);ws.createFile(path,new byte[]{(byte)0xb0,(byte)0xd0});
+            ws.stageText(path,"[example] `word` 8",cs);
+            String text=ws.readText(path,cs);
+            byte[] original=ws.readBytes(path),pool=ws.readBytes("stringtable.bin"),rtf=bytes("{\\rtf1 imported}");
+            ws.stageBytes(path,rtf);
+            ws.stageRestoredScript(path,rtf,original,text,text,cs);
+            assertArrayEquals(original,ws.readBytes(path));assertArrayEquals(pool,ws.readBytes("stringtable.bin"));
+            ws.stageBytes(path,rtf);
+            var slots=new BinaryScriptCodec.StringTable(pool,cs);
+            byte[] changed=slots.replace(Map.of(1,"other"));ws.stageBytes("stringtable.bin",changed);
+            assertThrows(IOException.class,()->ws.stageRestoredScript(path,rtf,original,text,text,cs));
+            assertArrayEquals(rtf,ws.readBytes(path));assertArrayEquals(changed,ws.readBytes("stringtable.bin"));
+        }
+    }
     @Test void openBinaryScriptCannotSilentlyRedirectAChangedSharedSlotOnNumericEdit() throws Exception {
         var cs=StandardCharsets.US_ASCII;
         byte[] blank={(byte)0xb0,(byte)0xd0};

@@ -32,6 +32,48 @@ class BinaryResourceAssetTest {
         assertEquals(24,changed[16]);assertArrayEquals(new byte[]{41,42},Arrays.copyOfRange(changed,changed.length-2,changed.length));
         assertEquals("twin",new StringTable(changed,CS).get(1));
     }
+    @Test void undecodableSlotCanBeEditedAsBytesAsTextAndRestoredAfterStaging() throws Exception {
+        byte[] src=table();
+        src[17]=(byte)0xff;
+        var asset=BinaryResourceAsset.open("stringtable.bin",src,CS);
+        String original=asset.projection();
+        String raw=asset.change(original,"B 0","81 FF").applyTo(original);
+        assertArrayEquals(new byte[]{(byte)0x81,(byte)0xff},new StringTable(asset.render(raw),CS).raw(0));
+        assertTrue(new StringTable(asset.render(raw),CS).sameSlot(1,new StringTable(src,CS)));
+        String asText=asset.change(raw,"S 0","valid").applyTo(raw);
+        assertEquals("valid",new StringTable(asset.render(asText),CS).get(0));
+        String empty=asset.change(asText,"B 0","").applyTo(asText);
+        assertEquals(0,new StringTable(asset.render(empty),CS).length(0));
+        assertThrows(java.io.IOException.class,()->asset.change(original,"B 0","F"));
+        assertThrows(java.io.IOException.class,()->asset.parse(raw+"S 0\tchanged\n"));
+        byte[] sample=ByteBuffer.allocate(31).order(ByteOrder.LITTLE_ENDIAN)
+                .put("DNF_SCRIPT_PACK".getBytes(CS)).putInt(4).putInt(0x2144df1c).putInt(0).putInt(0x2144df1c).array();
+        var archive=temp.resolve("raw.pvf");
+        java.nio.file.Files.write(archive,sample);
+        try(var ws=studio.pvf.workspace.PvfWorkspace.open(archive,temp.resolve("raw-draft"))){
+            ws.createFile("stringtable.bin",src);
+            asset.stage(ws,raw);
+            asset.stage(ws,original);
+            assertArrayEquals(src,ws.readBytes("stringtable.bin"));
+        }
+    }
+    @Test void savingAnotherSlotCannotAdoptAnUnseenChangeAsTheBaselineForEditOrUndo() throws Exception {
+        byte[] sample=ByteBuffer.allocate(31).order(ByteOrder.LITTLE_ENDIAN)
+                .put("DNF_SCRIPT_PACK".getBytes(CS)).putInt(4).putInt(0x2144df1c).putInt(0).putInt(0x2144df1c).array();
+        var archive=temp.resolve("overlap.pvf");
+        java.nio.file.Files.write(archive,sample);
+        try(var ws=studio.pvf.workspace.PvfWorkspace.open(archive,temp.resolve("overlap-draft"))){
+            ws.createFile("stringtable.bin",table());
+            var asset=BinaryResourceAsset.open("stringtable.bin",table(),CS);
+            String first=asset.change(asset.projection(),"S 0","first").applyTo(asset.projection());
+            ws.stageBytes("stringtable.bin",new StringTable(table(),CS).replace(Map.of(1,"external")));
+            asset.stage(ws,first);
+            String both=asset.change(first,"B 1","FF").applyTo(first);
+            assertThrows(java.io.IOException.class,()->asset.stage(ws,both));
+            assertEquals("external",new StringTable(ws.readBytes("stringtable.bin"),CS).read(1));
+        }
+    }
+
     @Test void imageReadsLinksAndEditsOnlyOneHeaderOrPixel() throws Exception {
         var bytes=image(); var img=EmbeddedPvfImage.open(bytes);
         assertEquals(2,img.size());assertEquals(0xffeebb33,img.pixels(1).getRGB(0,0));

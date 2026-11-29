@@ -414,10 +414,10 @@ def fixture_content(binary, edited=False, version=1):
     return cases, content
 
 
-def archive_bytes(content, binary):
+def archive_bytes(content, binary, raw_paths=None):
     tree, body = bytearray(), bytearray(b'GAP!')
     for number, (path, payload) in enumerate(content.items(), 60):
-        raw = path.encode('ascii')
+        raw = raw_paths[path] if raw_paths is not None else path.encode('ascii')
         offset = len(body)
         padded = payload + b'\0' * (-len(payload) % 4)
         key = zlib.crc32(padded, number if binary else offset)

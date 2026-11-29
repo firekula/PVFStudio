@@ -24,6 +24,7 @@ final class EtcRuleDocument {
     private final boolean binary;
     private List<Sheet> sheets=new ArrayList<>();
     private List<String> notes=new ArrayList<>();
+    private List<RemainingEtcFields.Group> extraFields=List.of();
 
     private EtcRuleDocument(SourceDocument source,boolean binary) { this.source=source; this.binary=binary; }
 
@@ -63,6 +64,9 @@ final class EtcRuleDocument {
                 doc.notes.add("[" + s.tag() + "] " + badSection.getMessage());
             }
         }
+        var known=new java.util.BitSet();
+        for(var sheet:doc.sheets)for(var row:sheet.rows())for(var t:row)known.set(t.range().start());
+        doc.extraFields=RemainingEtcFields.collect(source,known,kind);
         doc.sheets=List.copyOf(doc.sheets);
         doc.notes=List.copyOf(doc.notes);
         return doc;
@@ -70,6 +74,8 @@ final class EtcRuleDocument {
 
     List<Sheet> sheets() { return sheets; }
     List<String> notes() { return notes; }
+    List<RemainingEtcFields.Group> extraFields(){return extraFields;}
+    SourceDocument source(){return source;}
 
     String display(Token token) {
         if (!binary || token.kind()!=SourceDocument.Kind.STRING) return token.value();
@@ -112,6 +118,7 @@ final class EtcRuleDocument {
         } else if (binary ? integer(token) : !decimalField(sheet.columns().get(colIndex),token)) {
             try {
                 int number=Integer.parseInt(input);
+                if(sheet.title().startsWith("材料索引 · ")&&number==-1)throw new IOException("-1 为材料索引的结束标记");
                 if(field.equals("稀有候选数")){
                     int maximum=source.sections().stream().filter(s->!s.values().isEmpty()&&s.values().getFirst()==token)
                             .mapToInt(s->(s.values().size()-1)/2).findFirst().orElse(-1);

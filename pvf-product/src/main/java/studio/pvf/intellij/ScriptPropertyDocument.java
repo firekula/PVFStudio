@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 
 /** Field positions and native token kinds are retained independently of rendered item tooltips. */
 record ScriptPropertyDocument(SourceDocument source, boolean binary, String kind, List<Cell> cells, List<String> unhandled) {
-    enum Kind { INT, NONNEG, POSITIVE, RESULT_ID, SKILL_ID, SKILL_LEVEL, FLOAT, TEXT, PATH, ANI, AI_PATH, ENUM, LINK, OP }
+    enum Kind { INT, NONNEG, POSITIVE, RESULT_ID, SKILL_ID, SKILL_LEVEL, FLOAT, TEXT, PATH, ANI, AI_PATH, ENUM, LINK, OP, NATIVE }
     record Spec(String label, Kind kind, String owner) {
         Spec(String label,Kind kind) { this(label,kind,""); }
     }
@@ -157,8 +157,30 @@ record ScriptPropertyDocument(SourceDocument source, boolean binary, String kind
         }
         return result.toString();
     }
+    ScriptPropertyDocument withNativeFields() throws IOException {
+        var covered=new HashSet<SourceDocument.Range>();
+        for(var cell:cells)covered.add(cell.token().range());
+        var extended=new ArrayList<>(cells);
+        var sections=source.sections().iterator();
+        String group="文件头";
+        int ordinal=0;
+        for(var token:source.tokens()){
+            if(token.kind()==SourceDocument.Kind.TAG){
+                var section=sections.next();
+                group=section.heading().raw()+" · "+(section.occurrence()+1);
+                ordinal=0;
+                continue;
+            }
+            ordinal++;
+            if(covered.contains(token.range()) || !source.safe(token.range()))continue;
+            String label=group+" / "+ordinal;
+            extended.add(new Cell("原生字段",label,NativeField.scalarValue(token,binary),field(label,Kind.NATIVE),token));
+        }
+        return new ScriptPropertyDocument(source,binary,kind,List.copyOf(extended),unhandled);
+    }
     ScriptEdit edit(int row, String value) throws IOException {
         var cell = cells.get(row);
+        if(cell.spec().kind()==Kind.NATIVE)return source.replace("修改"+cell.label(),cell.token().range(),NativeField.scalarLiteral(cell.token(),value,binary));
         validate(cell.spec(),value);
         if (binary && cell.spec().kind()==Kind.FLOAT) value+="f";
         var range=cell.token().range();

@@ -63,7 +63,7 @@ final class ActorDesignPanel extends PropertySheetPanel {
     @Override boolean showsGroup(String group) {
         return !"character".equals(family) || group.startsWith("成长 · ")=="职业成长".equals(view.getSelectedItem());
     }
-    @Override ScriptPropertyDocument parse(String text) throws IOException { return parseActor(path,text,binary); }
+    @Override ScriptPropertyDocument parse(String text) throws IOException { return parseActor(path,text,binary).withNativeFields(); }
     static ScriptPropertyDocument parseActor(String path,String text,boolean binary) throws IOException {
         String id=kind(path);
         if(id.isEmpty())throw new IOException("未识别的角色资源扩展名");

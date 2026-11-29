@@ -4,10 +4,16 @@ package studio.pvf.intellij;
 final class ResourcePanelRegistry {
     private ResourcePanelRegistry() {}
     static String forPath(String path, boolean binaryScript) {
+        path = RemainingVariantRoutes.logicalPath(path,binaryScript);
+        String etc=RemainingEtcPanel.kind(path);
+        if(!etc.isEmpty())return etc;
+        String catalog=RemainingCatalog.kind(path);
+        if(!catalog.isEmpty())return catalog;
         if(!binaryScript&&path.equals("sample/tutorialtipsample.etc"))return "sample-tutorial";
         if(!IndependentDropDesignPanel.kind(path).isEmpty())return "independent-drop";
         String language=LanguageDesignPanel.kind(path);
         if (!binaryScript && !language.isEmpty())return language;
+        if(AuthoringReferenceAsset.matches(path,binaryScript))return AuthoringReferenceAsset.KIND;
         String attachment = AttachmentDesignPanel.kind(path);
         if (!attachment.isEmpty()) return attachment;
         if (studio.pvf.preview.ParticleScript.isResourcePath(path)) return "particle";

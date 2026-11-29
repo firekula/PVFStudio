@@ -70,7 +70,7 @@ final class MotionLogicPanel extends PropertySheetPanel {
         overview.setBorder(BorderFactory.createTitledBorder(caption));
         content.setPreferredSize(new Dimension(160,height));overview.add(content,BorderLayout.CENTER);
     }
-    @Override ScriptPropertyDocument parse(String text)throws IOException {return parseMotion(path,text,binary);}
+    @Override ScriptPropertyDocument parse(String text)throws IOException {return parseMotion(path,text,binary).withNativeFields();}
     static ScriptPropertyDocument parseMotion(String path,String text,boolean binary)throws IOException {
         String kind=kind(path);
         if(kind.isEmpty())throw new IOException("未知动作脚本类型");

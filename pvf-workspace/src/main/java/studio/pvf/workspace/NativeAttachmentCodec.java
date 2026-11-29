@@ -12,6 +12,8 @@ public final class NativeAttachmentCodec {
     public static final int PATH_SLOT = 257;
     private static final int CONFIG_BYTES = 1080;
     private static final HexFormat HEX = HexFormat.of().withUpperCase();
+    private static final java.util.regex.Pattern RTF_HEADER = java.util.regex.Pattern.compile(
+            "^\\{\\\\rtf1[ \\r\\n\\t]*(?:\\\\[a-zA-Z]+(?:-?\\d+)?[ \\r\\n\\t]*)*?\\\\ansicpg(\\d+)\\b");
     private NativeAttachmentCodec() {}
 
     public static boolean matches(String path, byte[] bytes) {
@@ -29,12 +31,23 @@ public final class NativeAttachmentCodec {
             for (int i=n;i<PATH_SLOT;i++) if (bytes[i]!=0) return false;
             return true;
         }
-        if (name.endsWith(".rtf") && bytes.length>=7 && bytes[bytes.length-1]==0
+        if (name.endsWith(".rtf") && bytes.length>=7
                 && new String(bytes,0,6,StandardCharsets.US_ASCII).equals("{\\rtf1")) {
             for (int i=0;i<bytes.length-1;i++) if (bytes[i]==0) return false;
             return true;
         }
         return name.endsWith(".xml") && xmlEncoding(bytes)!=null;
+    }
+
+    /** Resolve the outer RTF header's code page. Nested or escaped control words are document content. */
+    public static Charset rtfCharset(CharSequence text,Charset fallback)throws IOException {
+        var match=RTF_HEADER.matcher(text);
+        if(!match.find())return fallback;
+        String code=match.group(1);
+        try{return Charset.forName(switch(code){
+            case "949"->"MS949";case "936"->"GBK";case "950"->"Big5";case "932"->"windows-31j";case "65001"->"UTF-8";
+            default->"windows-"+code;
+        });}catch(IllegalArgumentException invalid){throw new IOException("无法识别 RTF 声明的代码页 "+code,invalid);}
     }
 
     private static Charset xmlEncoding(byte[] bytes) {
@@ -54,11 +67,13 @@ public final class NativeAttachmentCodec {
 
     public static String decode(String path, byte[] bytes, Charset fallback) throws IOException {
         if (!matches(path,bytes)) throw new IOException("附件布局无法识别");
-        if(StaticAttachmentCodec.supportedPath(path))return StaticAttachmentCodec.decode(path,bytes);
+        if(StaticAttachmentCodec.supportedPath(path))return StaticAttachmentCodec.decode(path,bytes,fallback);
         if(path.toLowerCase(Locale.ROOT).endsWith(".log"))return TextCodec.decode(bytes,StandardCharsets.UTF_8);
         if (path.toLowerCase(Locale.ROOT).endsWith(".xml")) return TextCodec.decode(bytes,xmlEncoding(bytes));
-        if (path.toLowerCase(Locale.ROOT).endsWith(".rtf"))
-            return TextCodec.decode(Arrays.copyOf(bytes,bytes.length-1),fallback);
+        if (path.toLowerCase(Locale.ROOT).endsWith(".rtf")){
+            byte[] body=bytes[bytes.length-1]==0?Arrays.copyOf(bytes,bytes.length-1):bytes;
+            return TextCodec.decode(body,rtfCharset(new String(body,StandardCharsets.ISO_8859_1),fallback));
+        }
         int n=0;
         while (bytes[n]!=0) n++;
         var projection=new StringBuilder("PATH ").append(new String(bytes,0,n,StandardCharsets.US_ASCII)).append('\n');
@@ -70,7 +85,7 @@ public final class NativeAttachmentCodec {
 
     public static byte[] encode(String path, String text, byte[] original, Charset fallback) throws IOException {
         if (!matches(path,original)) throw new IOException("附件布局已变化");
-        if(StaticAttachmentCodec.supportedPath(path))return StaticAttachmentCodec.encode(path,text,original);
+        if(StaticAttachmentCodec.supportedPath(path))return StaticAttachmentCodec.encode(path,text,original,fallback);
         if(path.toLowerCase(Locale.ROOT).endsWith(".log"))return TextCodec.encode(text,StandardCharsets.UTF_8);
         if (path.toLowerCase(Locale.ROOT).endsWith(".xml")) {
             if (!text.startsWith("\ufeff")) throw new IOException("此 XML 需要保留原始 BOM");
@@ -78,8 +93,8 @@ public final class NativeAttachmentCodec {
         }
         if (path.toLowerCase(Locale.ROOT).endsWith(".rtf")) {
             if (!text.startsWith("{\\rtf1") || text.indexOf('\0')>=0) throw new IOException("RTF 头或终止符无效");
-            byte[] body=TextCodec.encode(text,fallback);
-            return Arrays.copyOf(body,body.length+1);
+            byte[] body=TextCodec.encode(text,rtfCharset(text,fallback));
+            return original[original.length-1]==0?Arrays.copyOf(body,body.length+1):body;
         }
         var lines=text.lines().toList();
         if (lines.size()!=1+(CONFIG_BYTES-PATH_SLOT+15)/16 || !lines.get(0).startsWith("PATH "))

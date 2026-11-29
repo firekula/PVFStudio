@@ -22,7 +22,7 @@ final class TileDesignPanel extends CatalogFieldsPanel<TileDesignPanel.Tile> {
         }
         ScriptEdit field(int index,String value) throws IOException {
             Field f = fields.get(index);
-            var change = source.replace("修改地块 " + f.title(),f.token().range(),NativeField.literal(f.token(),value,binary));
+            var change = source.replace("修改地块 " + f.title(),f.token().range(),NativeField.scalarLiteral(f.token(),value,binary));
             SceneScript.tile(change.applyTo(source.text()));
             return change;
         }
@@ -69,10 +69,14 @@ final class TileDesignPanel extends CatalogFieldsPanel<TileDesignPanel.Tile> {
                 case "tile type" -> List.of("地块类型");
                 default -> List.of();
             };
-            if (s.tag().equals("pass type")) passes.addAll(s.values());
-            if (s.values().size() == names.size()) for (int i=0;i<names.size();i++) {
-                Token token = s.values().get(i);
-                fields.add(new Field(names.get(i),token,NativeField.display(token,binary)));
+            if (s.tag().equals("pass type")) {
+                passes.addAll(s.values());
+                continue;
+            }
+            for (int i=0;i<s.values().size();i++) {
+                Token token=s.values().get(i);
+                String title=i<names.size()?names.get(i):s.heading().raw()+" · 参数 "+(i+1);
+                fields.add(new Field(title,token,NativeField.scalarValue(token,binary)));
             }
         }
         return new Tile(source,List.copyOf(passes),List.copyOf(fields),binary);

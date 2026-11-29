@@ -56,6 +56,16 @@ public final class ResourcePanelCoverage {
             if(output.checkError())throw new IOException("报告写入失败");
         }
     }
+    private static Set<String> previousGaps(String sample)throws IOException {
+        String inventory=System.getProperty("pvf.coverage.previous");
+        if(inventory==null)return Set.of();
+        Set<String> result=new HashSet<>();
+        for(String line:Files.readAllLines(Path.of(inventory),StandardCharsets.UTF_8)){
+            String[] fields=line.split("\t",-1);
+            if(fields.length==7 && fields[0].equals(sample) && fields[1].equals("unmatched-entry"))result.add(fields[5]);
+        }
+        return result;
+    }
     private static void scan(String sample,PvfArchive archive,PrintWriter out)throws Exception {
         var purposes=new TreeMap<String,Count>();var markers=new TreeMap<String,Count>();
         var suffixes=new TreeMap<String,Count>();var gaps=new LinkedHashMap<Group,Count>();
@@ -64,6 +74,7 @@ public final class ResourcePanelCoverage {
         BinaryScriptCodec.StringTable strings=archive.entries().stream().anyMatch(e->e.path().equals("stringtable.bin"))
                 ? new BinaryScriptCodec.StringTable(archive.readBytes("stringtable.bin"),charset):null;
         BinaryScriptCodec.StringTable alternative=null;
+        var former=previousGaps(sample);
         long candidates=0,missingEtc=0,missingOther=0,totalEtc=0;
         for(var e:archive.entries()){
             String path=e.path(),suffix=suffix(path);boolean etc=path.startsWith("etc/");
@@ -74,7 +85,7 @@ public final class ResourcePanelCoverage {
             boolean scriptCopy=SCRIPT_COPIES.contains(suffix);
             boolean regional=k.equals("region-minimap");
             boolean koreanSample=k.startsWith("sample-");
-            boolean probe=variant||scriptCopy||regional||koreanSample||lang||ATTACHMENTS.contains(suffix)||path.endsWith("/.empty.")||path.equals(".empty.");
+            boolean probe=former.contains(path)|| !RemainingVariantRoutes.logicalPath(path,true).equals(path) || RemainingVariantRoutes.isEmptyMarker(path) ||variant||scriptCopy||regional||koreanSample||lang||ATTACHMENTS.contains(suffix)||path.endsWith("/.empty.")||path.equals(".empty.");
             if(e.length()==0)count(markers,"zero-byte",path);
             if(probe){
                 byte[] data=archive.readBytes(e);
@@ -94,7 +105,7 @@ public final class ResourcePanelCoverage {
                         count(markers,(fields?"fields-found-":"incomplete-")+k+"-"+chosen.name(),path);
                     }catch(IOException malformed){count(markers,"format-unreadable-"+k,path);}
                 }
-                if(lang)k=ResourcePanelRegistry.forPath(path,b0);
+                k=ResourcePanelRegistry.forPath(path,b0);
                 if(scriptCopy||regional){
                     try{
                         String text=b0&&strings!=null?BinaryScriptCodec.decode(data,strings):TextCodec.decode(data,charset);
@@ -121,9 +132,15 @@ public final class ResourcePanelCoverage {
                                 b0&&strings!=null?BinaryScriptCodec.decode(data,strings):TextCodec.decode(data,charset);
                         if(!BinaryAniCodec.hasFrameHeader(source))throw new IOException("没有可识别的帧头");
                         count(markers,"verified-animation-"+suffix,path);
-                    }catch(IOException invalid){k="";count(markers,"unsupported-animation-"+suffix,path);}
+                    }catch(IOException invalid){
+                        k="";count(markers,"unsupported-animation-"+suffix,path);
+                        String peer=RemainingAnimationRecovery.canonicalSibling(path);
+                        if(!peer.isEmpty())try{
+                            if(RemainingAnimationRecovery.fromSibling(peer,data,archive.readBytes(peer),charset)!=null)k="animation-recovery";
+                        }catch(IOException missing){ /* A damaged variant without a donor remains unmatched. */ }
+                    }
                 }
-                if(path.equals("stringtable.bin")||suffix.equals(".img")||suffix.equals(".a")||path.endsWith(".empty.")){
+                if(RemainingVariantRoutes.isEmptyMarker(path)||path.equals("stringtable.bin")||suffix.equals(".img")||suffix.equals(".a")||path.endsWith(".empty.")){
                     try{
                         var nativeAsset=BinaryResourceAsset.open(path,data,StandardCharsets.UTF_8);
                         if(nativeAsset!=null){k=nativeAsset.kind();count(markers,"native-"+k,path);}
@@ -133,8 +150,18 @@ public final class ResourcePanelCoverage {
                 if(Set.of(".exe",".rar",".lnk",".rtf",".xml").contains(suffix)||path.endsWith("/config.dat")){
                     count(markers,"attachment-"+suffix+"-"+(NativeAttachmentCodec.matches(path,data)?"native-envelope":b0?"B0-script":"other-envelope"),path);
                 }
+                if(RemainingExecutableRecovery.candidate(path))try{
+                    var tool=RemainingExecutableRecovery.fromSibling(path,data,archive.readBytes(RemainingExecutableRecovery.PEER));
+                    if(tool!=null)k=tool.kind();
+                }catch(IOException noDonor){ /* Other editions can use a valid executable at this path. */ }
+                var repair=RemainingPayloadRepair.open(path,data);
+                if(repair!=null)k=repair.kind();
+                if(path.equals(RemainingEquipmentStats.PATH)){
+                    try {k=RemainingEquipmentStats.open(path,data).kind();}catch(IOException malformed){k="";}
+                }
                 if(lang)count(markers,LanguageDesignPanel.kind(path)+"-"+(b0?"B0-script":NativeLanguageCodec.matches(path,data)?"native-source":"other-envelope"),path);
             }
+            if(former.contains(path))row(out,sample,"previous-gap",etc?"etc":"outside-etc",k.isEmpty()?"unmatched":k,"1",path,suffix);
             if(!k.isEmpty()){
                 count(purposes,k,path);candidates++;
             }else{

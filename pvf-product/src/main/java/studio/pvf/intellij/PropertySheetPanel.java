@@ -86,11 +86,11 @@ abstract class PropertySheetPanel extends ResourceDesignPanel<ScriptPropertyDocu
                 setName("resource-design-"+currentKind);
                 refreshOverview(next);
                 refreshGroups();
-                remaining.setText(next.unhandled().isEmpty() ? "" : "未映射字段：" + String.join("、",next.unhandled()));
+                remaining.setText(next.unhandled().isEmpty() ? "" : "含原生字段的区段：" + String.join("、",next.unhandled()));
                 remaining.setCaretPosition(0);
             }
         }
-        status.setText(error!=null && !error.isBlank() ? error : "可识别字段值：" + fields.getRowCount());
+        status.setText(error!=null && !error.isBlank() ? error : "字段数：" + fields.getRowCount());
     }
     boolean showsGroup(String category) { return true; }
     final void refreshGroups() {
@@ -125,11 +125,10 @@ abstract class PropertySheetPanel extends ResourceDesignPanel<ScriptPropertyDocu
         }
         @Override public boolean isCellEditable(int row,int column) {return writable&&column==2;}
     }
-    private final class Editor extends DefaultCellEditor {
+    private final class Editor extends FieldTextEditor {
         private long version;
         private ScriptPropertyDocument snapshot;
         private int row;
-        Editor(){super(new JTextField());}
         @Override public Component getTableCellEditorComponent(JTable source,Object value,boolean selected,int viewRow,int col){
             version=stamp; snapshot=document; row=source.convertRowIndexToModel(viewRow);
             return super.getTableCellEditorComponent(source,value,selected,viewRow,col);
