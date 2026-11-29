@@ -31,6 +31,7 @@ public final class ScenePreview {
     private boolean hitLoaded;
     private ActorActionInfo actionInfo;
     private Track playbackTrack;
+    private final Map<Track,String> layerLabels=new IdentityHashMap<>();
     private boolean actionPreview;
     private final List<Emitter> emitters = new ArrayList<>();
     private final List<ObjectCollision> objectCollisions = new ArrayList<>();
@@ -275,7 +276,7 @@ public final class ScenePreview {
                 long age=(long)((span-1)*(step/8.0));
                 var state=new ParticleRender(new ArrayList<>(),new HashMap<>(),new HashSet<>(),0,new ArrayList<>());
                 try{
-                    drawEmitter(e.visual(),age,e.x(),e.y(),e.z(),e.mirrored(),e.entity(),e.seed(),1,false,state);
+                    drawEmitter(e.visual(),age,e.x(),e.y(),e.z(),e.mirrored(),e.entity(),e.seed(),1,false,state,"");
                     for(var draw:state.draws){
                         var rect=ink.of(draw.prepared(),draw.mirrored());
                         if(!rect.isEmpty())bounds=bounds.createUnion(new Rectangle2D.Double(draw.x()+rect.getX()-2,
@@ -462,10 +463,15 @@ public final class ScenePreview {
             else appearance=MonsterAppearance.FULL;
             Set<Integer> hidden = new HashSet<>(); worn.values().forEach(gear -> hidden.addAll(gear.part().hidden()));
             parts.removeIf(part -> hidden.contains(part.layer()));
+            var gearLabels=new IdentityHashMap<IdlePart,String>();
             for (Gear gear : worn.values()) {
                 try {
-                    for (var gearMotion : gear.part().motions()) if (!gearMotion.path().isEmpty() && !hidden.contains(gearMotion.layer()))
+                    for (var gearMotion : gear.part().motions()) if (!gearMotion.path().isEmpty() && !hidden.contains(gearMotion.layer())) {
+                        int before=parts.size();
                         addIdlePart(parts, gear.path(), gearMotion.path(), gearMotion.layer(), gear.variation().stream().mapToInt(Integer::intValue).toArray());
+                        if(actionPreview && parts.size()>before)
+                            gearLabels.put(parts.get(before),"装备"+(gear.part().slot().isBlank()?"":" · "+gear.part().slot()));
+                    }
                 } catch (IOException failure) { warn(spawn.label() + " 装备待机 " + gear.path() + "：" + failure.getMessage()); problem = "部分装备未加载"; }
             }
             var attached=Collections.newSetFromMap(new IdentityHashMap<IdlePart,Boolean>());
@@ -496,6 +502,7 @@ public final class ScenePreview {
                 if(tracks.size()>previous){
                     var added=tracks.get(tracks.size()-1);
                     if(part==body)bodies.put(index,added);
+                    if(actionPreview)layerLabels.put(added,part==body?"身体":gearLabels.getOrDefault(part,"特效"));
                     if(kind==EntityScript.Kind.MONSTER && attached.contains(part))armorParts.add(added);
                 }
             }
@@ -688,7 +695,7 @@ public final class ScenePreview {
             addCombatLayer(combatLayers, frame, track.entity(), track.path(), track.x(), track.y(), track.mirrored(), track.scroll());
             try {
                 if(frame.image().isEmpty())continue;
-                var draw=trackDraw(track,frame);
+                var draw=trackDraw(track,frame,index);
                 var prepared=draw.prepared();
                 if (images.add(prepared.image())) imageBytes += bytes(prepared);
                 if (imageBytes > FRAME_LIMIT) { warn("当前场景像素超过 96 MiB，部分图层未显示"); continue; }
@@ -729,7 +736,8 @@ public final class ScenePreview {
         draws.addAll(0,contours);
         ParticleRender particles = new ParticleRender(draws, entityBounds, images, imageBytes, combatLayers);
         if(hitAge>=0)drawArmorHit(hitAge,motionTime(hitAt,motionPercent),forceLoop,particles,active);
-        for (var shot:projectiles) {
+        for (int shotIndex=0;shotIndex<projectiles.size();shotIndex++) {
+            var shot=projectiles.get(shotIndex);
             long sinceRelease=poseTime-shot.release();
             if(sinceRelease<0)continue;
             var emitter=shot.emitter();
@@ -740,13 +748,14 @@ public final class ScenePreview {
                 long age=Math.max(0,milliseconds-Math.round(scheduled*100.0/Math.max(1,motionPercent)));
                 long life=emitter.visual().script().life();
                 if(cast!=last && (life<=0 || age>=life))break;
-                drawEmitter(emitter.visual(),age,emitter.x(),emitter.y(),emitter.z(),false,emitter.entity(),emitter.seed()+cast,1,false,particles);
+                drawEmitter(emitter.visual(),age,emitter.x(),emitter.y(),emitter.z(),false,emitter.entity(),emitter.seed()+cast,1,false,particles,"shot:"+shotIndex+":"+cast);
             }
         }
-        for (Emitter emitter : emitters) {
+        for (int emitterIndex=0;emitterIndex<emitters.size();emitterIndex++) {
+            Emitter emitter=emitters.get(emitterIndex);
             if (emitter.entity() >= 0 && entities.get(emitter.entity()).spawn().conditional() && !includeConditional) continue;
             drawEmitter(emitter.visual(), milliseconds, emitter.x(), emitter.y(), emitter.z(), emitter.mirrored(), emitter.entity(),
-                    emitter.seed(), 1, forceLoop, particles);
+                    emitter.seed(), 1, forceLoop, particles,"emitter:"+emitterIndex);
         }
         draws.sort(Comparator.comparingInt(Draw::stage).thenComparingDouble(d -> SceneScript.sortDepth(d.stage(), d.depth())).thenComparingInt(Draw::order));
         List<EntityView> views = new ArrayList<>();
@@ -776,9 +785,10 @@ public final class ScenePreview {
         layers.add(new CombatDebug.Layer(frame.combat(),kind,path,x,y,mirrored,scroll));
     }
 
-    private Draw trackDraw(Track track,ResourceScript.Frame frame)throws IOException {
+    private Draw trackDraw(Track track,ResourceScript.Frame frame,int index)throws IOException {
+        var layer=actionPreview?new AnimationLayer("track:"+track.order()+":"+track.path(),layerLabels.getOrDefault(track,"特效"),track.path(),index):null;
         return new Draw(prepare(frame),track.x(),track.y(),track.scroll(),track.repeat() || track.repeatPeriod()>0,
-                frame.scaleX(),frame.scaleY(),track.mirrored(),1,track.stage(),track.depth(),track.order(),track.repeatPeriod(),track.source());
+                frame.scaleX(),frame.scaleY(),track.mirrored(),1,track.stage(),track.depth(),track.order(),track.repeatPeriod(),track.source(),layer);
     }
 
     private void drawArmorHit(long age,long impactPoseTime,boolean loop,ParticleRender state,Map<String,Integer> active)throws IOException{
@@ -797,7 +807,8 @@ public final class ScenePreview {
                     var p=prepare(frame);if(state.images.add(p.image()))state.bytes+=bytes(p);
                     if(state.bytes<=FRAME_LIMIT){
                         state.draws.add(new Draw(p,body.x(),body.y(),body.scroll(),false,frame.scaleX(),frame.scaleY(),
-                                body.mirrored(),1,body.stage(),body.depth(),state.order++));
+                                body.mirrored(),1,body.stage(),body.depth(),state.order++,0,null,
+                                new AnimationLayer("armor-hit","受击特效",MonsterArmor.HIT_ANI,hitFlash.frameAt(age,false))));
                         active.put("受击："+MonsterArmor.HIT_ANI,hitFlash.frameAt(age,false));
                     }else warn("当前场景像素超过 96 MiB，受击闪光未显示");
                 }catch(IOException failure){warn("霸体受击闪光："+failure.getMessage());}
@@ -806,7 +817,7 @@ public final class ScenePreview {
         if(hitParticles!=null){
             var pose=body.timeline().sample(impactPoseTime,loop);
             double height=pose.combat().hurt().stream().mapToDouble(b->b.z()+b.height()).max().orElse(0);
-            drawEmitter(hitParticles,age,spawn.x(),spawn.y(),spawn.z()+height/2,spawn.mirrored(),0,1,1,false,state);
+            drawEmitter(hitParticles,age,spawn.x(),spawn.y(),spawn.z()+height/2,spawn.mirrored(),0,1,1,false,state,"armor-hit-particles");
         }
     }
 
@@ -820,7 +831,7 @@ public final class ScenePreview {
         }
     }
     private void drawEmitter(EmitterVisual emitter, long time, double x, double y, double z, boolean mirrored, int entity,
-                             long seed, double opacity, boolean forceLoop, ParticleRender state) throws IOException {
+                             long seed, double opacity, boolean forceLoop, ParticleRender state,String instance) throws IOException {
         if (state.count >= 8192) { warn("场景超过 8192 个活动粒子，后续未显示"); return; }
         var sampled = new ParticleTimeline(emitter.script(), seed, emitter.initial()).sample(time, x, y, z, mirrored);
         if (sampled.limited()) warn(emitter.path() + "：同时存活的粒子超过 1024 个，显示最近 1024 个");
@@ -829,6 +840,7 @@ public final class ScenePreview {
             if (state.count >= 8192) { warn("场景超过 8192 个活动粒子，后续未显示"); break; }
             state.count++;
             var visual = emitter.visuals().get(particle.object());
+            String particleKey=actionPreview?instance+"/"+particle.sequence()+":"+particle.object():"";
             double screenY = SceneCoordinates.screenY(particle.y(), particle.z()), alpha = opacity * particle.alpha();
             for (int i = 0; i < visual.parts().size(); i++) {
                 var part = visual.parts().get(i); int index = visual.timelines().get(i).frameAt(particle.age(), forceLoop);
@@ -841,7 +853,8 @@ public final class ScenePreview {
                     if (state.images.add(prepared.image())) state.bytes += bytes(prepared);
                     if (state.bytes > FRAME_LIMIT) { warn("当前场景像素超过 96 MiB，部分粒子未显示"); continue; }
                     state.draws.add(new Draw(prepared, partX, partY, visual.scroll(), false, frame.scaleX(), frame.scaleY(),
-                            mirrored, alpha, visual.stage(), particle.y(), state.order++, 0, entity>=0?entities.get(entity).spawn().source():null));
+                            mirrored, alpha, visual.stage(), particle.y(), state.order++, 0, entity>=0?entities.get(entity).spawn().source():null,
+                            actionPreview && !part.path().toLowerCase(Locale.ROOT).endsWith(".img")?new AnimationLayer(particleKey+"/"+i,"粒子特效 "+(particle.sequence()+1),part.path(),index):null));
                     if (entity >= 0) {
                         var b = prepared.bounds(mirrored);
                         state.entityBounds.merge(entity, new Rectangle2D.Double(partX + b.getX(), partY + b.getY(), b.getWidth(), b.getHeight()), Rectangle2D::createUnion);
@@ -849,7 +862,7 @@ public final class ScenePreview {
                 } catch (IOException failure) { warn(emitter.path() + " / " + part.path() + "：" + failure.getMessage()); }
             }
             if (visual.child() != null) drawEmitter(visual.child(), particle.age(), particle.x(), particle.y(), particle.z(), mirrored, entity,
-                    seed * 31 + particle.sequence(), alpha, forceLoop, state);
+                    seed * 31 + particle.sequence(), alpha, forceLoop, state,particleKey);
         }
     }
     private PreviewRenderer.Prepared prepare(ResourceScript.Frame frame) throws IOException {
@@ -1023,7 +1036,7 @@ public final class ScenePreview {
     }
     private static void paintRepeated(Graphics2D g, Rectangle viewport, Draw draw, double ox, double oy, double zoom) {
         var prepared = draw.prepared(); var bounds = prepared.bounds(draw.mirrored());
-        double width = draw.repeatPeriod() > 0 ? draw.repeatPeriod() : prepared.source().canvasWidth() * Math.abs(draw.scaleX());
+        double width = draw.repeatWidth();
         if (width <= 0 || bounds.getWidth() == 0 || bounds.getHeight() == 0) return;
         ox += draw.x() * zoom; oy += draw.y() * zoom;
         double left = (viewport.x - ox) / zoom, right = left + viewport.width / zoom;
@@ -1040,7 +1053,26 @@ public final class ScenePreview {
         public Rectangle2D.Double bounds() { return new Rectangle2D.Double(spawn.x() - width / 2, SceneCoordinates.screenY(spawn.y(), 0) - depth / 2, width, depth); }
     }
     public record Draw(PreviewRenderer.Prepared prepared, double x, double y, double scroll,
-                       boolean repeat, double scaleX, double scaleY, boolean mirrored, double opacity, int stage, double depth, int order, double repeatPeriod, SceneSource source) {
+                       boolean repeat, double scaleX, double scaleY, boolean mirrored, double opacity, int stage, double depth, int order, double repeatPeriod, SceneSource source, AnimationLayer layer) {
+        private double repeatWidth(){
+            return repeatPeriod>0?repeatPeriod:prepared.source().canvasWidth()*Math.abs(scaleX);
+        }
+        /** Coordinates are relative to the draw origin, in native scene pixels. */
+        public boolean contains(double localX,double localY){
+            if(!repeat)return prepared.contains(localX,localY,mirrored);
+            double width=repeatWidth();
+            if(width<=0)return false;
+            var b=prepared.bounds(mirrored);
+            long first=(long)Math.floor((localX-b.getMaxX())/width)+1;
+            long last=(long)Math.floor((localX-b.getMinX())/width);
+            for(long copy=first;copy<=last && copy-first<8192;copy++)
+                if(prepared.contains(localX-copy*width,localY,mirrored))return true;
+            return false;
+        }
+        public Draw(PreviewRenderer.Prepared prepared,double x,double y,double scroll,boolean repeat,double scaleX,double scaleY,
+                    boolean mirrored,double opacity,int stage,double depth,int order,double repeatPeriod,SceneSource source) {
+            this(prepared,x,y,scroll,repeat,scaleX,scaleY,mirrored,opacity,stage,depth,order,repeatPeriod,source,null);
+        }
         public Draw(PreviewRenderer.Prepared prepared,double x,double y,double scroll,boolean repeat,double scaleX,double scaleY,
                     boolean mirrored,double opacity,int stage,double depth,int order,double repeatPeriod) {
             this(prepared,x,y,scroll,repeat,scaleX,scaleY,mirrored,opacity,stage,depth,order,repeatPeriod,null);

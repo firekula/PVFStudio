@@ -83,10 +83,11 @@ final class Act1PriestSummon {
             long hold = attack + clips.duration(8);
             pair(visuals, clips, 6, "玄武 · 扑击", attack, contact, attackX, leap);
             for (int slot = 8; slot <= 9; slot++) {
-                var animation = seek(clips.animations().get(slot), contactAge);
+                var sourceFrames = new ArrayList<Integer>();
+                var animation = seek(clips.animations().get(slot), contactAge, sourceFrames);
                 if (!animation.frames().isEmpty())
                     visuals.add(new Visual(clips.paths().get(slot), "玄武 · 擒抱起始", BODY + slot - 8, contact, hold,
-                            attackX, 0, leap, 1, true, new VisualStyle(animation)));
+                            attackX, 0, leap, 1, true, new VisualStyle(animation,sourceFrames)));
             }
             double heldX = attackX + leap.offsetAt(hold);
             long releaseFrame = clips.before(14, 7);
@@ -291,13 +292,15 @@ final class Act1PriestSummon {
         return boxes;
     }
 
-    private static ResourceScript.Animation seek(ResourceScript.Animation animation, long age) {
+    private static ResourceScript.Animation seek(ResourceScript.Animation animation, long age,List<Integer> sourceFrames) {
         var frames = new ArrayList<ResourceScript.Frame>();
-        for (var frame : animation.frames()) {
+        for (int i=0;i<animation.frames().size();i++) {
+            var frame=animation.frames().get(i);
             if (age >= frame.delay()) {
                 age -= frame.delay();
             } else {
                 frames.add(frame.withDelay((int) (frame.delay() - age)));
+                sourceFrames.add(i);
                 age = 0;
             }
         }

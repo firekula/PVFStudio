@@ -16,6 +16,8 @@ class SceneCanvas extends JPanel {
     boolean matchesSource(studio.pvf.sceneedit.MapDocument model){return scene==null||model.path().equals(sceneSourcePath)&&model.source().text().equals(sceneSourceText);}
     Interaction interaction;
     Runnable viewChanged=() -> {};
+    java.util.function.Consumer<AnimationLayer> pickLayer;
+    AnimationLayer highlightedLayer;
     private boolean spacePan,editingGesture;
     PreviewRenderer.Prepared prepared; ScenePreview.Rendered scene;
     CombatDebug.Layer frameBoxes;
@@ -33,22 +35,32 @@ class SceneCanvas extends JPanel {
         getActionMap().put("cancel-gesture",new AbstractAction(){public void actionPerformed(ActionEvent e){if(interaction!=null)interaction.cancel();editingGesture=false;repaint();}});
         setPreferredSize(new Dimension(400, 360)); setToolTipText("拖动平移，滚轮缩放");
         MouseAdapter mouse = new MouseAdapter() {
+            private Point selectionPress;
             @Override public void mousePressed(MouseEvent event) {
+                selectionPress=null;
                 requestFocusInWindow();
                 if(usingClient()&&!clientBounds(view().scale()).contains(event.getPoint()))return;
                 if(interaction!=null&&!spacePan&&SwingUtilities.isLeftMouseButton(event)) {
                     editingGesture=true; interaction.press(event.getPoint(),event.isAltDown()); return;
                 }
                 if (!SwingUtilities.isLeftMouseButton(event)&&!SwingUtilities.isMiddleMouseButton(event))return;
+                if(interaction==null && !spacePan && SwingUtilities.isLeftMouseButton(event) && pickLayer!=null)
+                    selectionPress=event.getPoint();
                 drag = event.getPoint(); setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
             }
             @Override public void mouseReleased(MouseEvent event) {
                 if(editingGesture&&interaction!=null)interaction.release(event.getPoint()); editingGesture=false;
+                if(selectionPress!=null && selectionPress.distance(event.getPoint())<3 && pickLayer!=null){
+                    var layer=layerAt(event.getPoint());
+                    if(layer!=null)pickLayer.accept(layer);
+                }
+                selectionPress=null;
                 drag = null; setCursor(Cursor.getDefaultCursor()); viewChanged.run();
             }
             @Override public void mouseDragged(MouseEvent event) {
                 if(editingGesture&&interaction!=null){interaction.drag(event.getPoint());return;}
                 if (drag == null) return;
+                if(selectionPress!=null && selectionPress.distance(event.getPoint())>=3)selectionPress=null;
                 if (usingClient()) camera.move((drag.x - event.getX()) / view().scale(), (drag.y - event.getY()) / view().scale());
                 else { panX += event.getX() - drag.x; panY += event.getY() - drag.y; }
                 drag = event.getPoint(); repaint();
@@ -76,6 +88,18 @@ class SceneCanvas extends JPanel {
             }
         };
         addMouseListener(mouse); addMouseMotionListener(mouse); addMouseWheelListener(mouse);
+    }
+    AnimationLayer layerAt(Point2D point) {
+        if(scene==null || usingClient()&&!clientBounds(view().scale()).contains(point))return null;
+        var draws=scene.draws();
+        for(int i=draws.size()-1;i>=0;i--){
+            var draw=draws.get(i);
+            if(draw.layer()==null || draw.opacity()<=0)continue;
+            var worldPoint=viewToWorld(point,draw.scroll());
+            double x=worldPoint.getX()-draw.x(), y=worldPoint.getY()-draw.y();
+            if(draw.contains(x,y))return draw.layer();
+        }
+        return null;
     }
     void resetView() { panX = 0; panY = 0; freeZoom = 0; drag = null; if (camera != null) camera.reset(); }
     Point2D worldToView(double x,double y,double scroll) {
@@ -144,6 +168,15 @@ class SceneCanvas extends JPanel {
                         for (var layer : scene.combatLayers()) paintBoxes(boxes,layer,view.scale());
                     } else if (frameBoxes != null) paintBoxes(boxes,frameBoxes,view.scale());
                 } finally { boxes.dispose(); }
+            }
+            if(scene!=null && highlightedLayer!=null){
+                for(var draw:scene.draws())if(highlightedLayer.equals(draw.layer())){
+                    var b=draw.prepared().bounds(draw.mirrored());
+                    var p=worldToView(draw.x()+b.getX(),draw.y()+b.getY(),draw.scroll());
+                    g.setColor(new Color(118,195,253));
+                    g.draw(new Rectangle2D.Double(p.getX()-1,p.getY()-1,b.getWidth()*view.scale()+2,b.getHeight()*view.scale()+2));
+                    break;
+                }
             }
             if(interaction!=null)interaction.paint(g);
             if (!error.isEmpty()) { g.setColor(Color.LIGHT_GRAY); g.drawString(error, 16, 28); }

@@ -37,6 +37,12 @@ class ComposedResourceTest {
         var paused=scene.render(90,false,false,ScenePreview.ArmorMode.OFF,0,200,-1,1);
         assertEquals(1,scene.playbackFrame(paused));
         assertTrue(paused.draws().stream().anyMatch(draw->draw.prepared().source().requestedFrame()==9));
+        var body=paused.draws().stream().map(ScenePreview.Draw::layer).filter(l->l.label().equals("身体")).findFirst().orElseThrow();
+        var weapon=paused.draws().stream().map(ScenePreview.Draw::layer).filter(l->l.label().startsWith("装备")).findFirst().orElseThrow();
+        assertEquals("monster/idle.ani",body.path());
+        assertEquals(1,body.frameIndex()); // The sprite is #9 on original ANI frame 1.
+        assertEquals("equipment/effect.ani",weapon.path());
+        assertEquals(0,weapon.frameIndex()); // The same pose is still on the weapon's first frame.
         assertEquals(2,scene.playbackFrame(scene.render(90,false,false,ScenePreview.ArmorMode.OFF,0,200)));
         var last=scene.render(100,false,false,ScenePreview.ArmorMode.OFF,0,200,-1,2);
         assertEquals(2,scene.playbackFrame(last));
@@ -74,6 +80,7 @@ class ComposedResourceTest {
         var frame=ScenePreview.actor("monster/m/m.mob",mob,choice,lookup::get,IMAGES).render(0,false);
         assertEquals(List.of("body.img","axe.img"),frame.draws().stream().filter(d->!d.prepared().source().img().equals("组合霸体轮廓")).map(d->d.prepared().source().img()).toList());
         assertEquals(18,frame.draws().size());
+        assertEquals(2,frame.draws().stream().filter(draw->draw.layer()!=null).count());
         assertEquals(1.5,frame.draws().get(0).scaleX());
         assertEquals(1,frame.draws().get(8).scaleX());
         assertEquals("LINEARDODGE",frame.draws().get(0).prepared().effect());
@@ -91,7 +98,10 @@ class ComposedResourceTest {
         assertTrue(scene.canPreviewArmorHit(240,false,ScenePreview.ArmorMode.AUTO,0,100));
         assertFalse(scene.canPreviewArmorHit(240,false,ScenePreview.ArmorMode.OFF,0,100));
         var early=scene.render(270,false,false,ScenePreview.ArmorMode.AUTO,0,100,240);
-        assertTrue(early.draws().stream().anyMatch(d->d.prepared().source().img().equals("flash.img")));
+        var flash=early.draws().stream().filter(d->d.prepared().source().img().equals("flash.img")).findFirst().orElseThrow().layer();
+        assertEquals(MonsterArmor.HIT_ANI,flash.path());
+        assertEquals(0,flash.frameIndex());
+        assertTrue(early.draws().stream().filter(d->d.prepared().source().img().equals("particle.img")).allMatch(d->d.layer()==null));
         assertEquals(6,early.particleCount());
         var finished=scene.render(840,false,false,ScenePreview.ArmorMode.AUTO,0,100,240);
         assertFalse(finished.draws().stream().anyMatch(d->d.prepared().source().img().equals(MonsterArmor.HIT_MASK)));
@@ -99,6 +109,20 @@ class ComposedResourceTest {
         var again=scene.render(870,false,false,ScenePreview.ArmorMode.AUTO,0,100,840);
         assertEquals(early.draws().size(),again.draws().size());
     }
+    @Test void repeatedParticleLayersKeepTheirOwnInstanceKeysAndLocalAniFrames() throws Exception {
+        String mob="[category] `[full-superarmor]` [/category] [waiting motion] `idle.ani`";
+        String particleAni="common/commoneffect/particle/spark.ani";
+        var files=Map.of("monster/idle.ani","[FRAME000] [IMAGE] `body.img` 0 [DELAY] 500",
+                MonsterArmor.HIT_PTL,"[life time] 330 [creation frequency] -1 [maximum create number] 3 [object] `spark.ani` -1 [/object]",
+                particleAni,"[FRAME000] [IMAGE] `p.img` 8 [DELAY] 20 [FRAME001] [IMAGE] `p.img` 11 [DELAY] 100");
+        var scene=ScenePreview.actor("monster/m.mob",mob,CompositionChoice.forSource("monster/m.mob",mob).get(0),files::get,IMAGES);
+        var pose=scene.render(270,false,false,ScenePreview.ArmorMode.AUTO,0,100,240);
+        var layers=pose.draws().stream().map(ScenePreview.Draw::layer).filter(l->l!=null && l.path().equals(particleAni)).toList();
+        assertEquals(3,layers.size());
+        assertEquals(3,layers.stream().map(AnimationLayer::key).distinct().count());
+        assertTrue(layers.stream().allMatch(l->l.frameIndex()==1));
+    }
+
     @Test void nativeMonochromeParticleUsesAuthoredColorAndSpriteAlpha() throws Exception {
         var ani=ResourceScript.animation("[FRAME000] [IMAGE] `p.img` 0 [GRAPHIC EFFECT] `MONOCHROME` 255 150 0 [RGBA] 255 255 255 128 [DELAY] 80");
         var frame=ani.frames().get(0);assertTrue(ani.warnings().isEmpty());

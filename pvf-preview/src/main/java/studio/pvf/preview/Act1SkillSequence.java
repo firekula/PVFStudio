@@ -71,7 +71,7 @@ record Act1SkillSequence(List<Pose> poses,List<Visual> visuals,List<SkillParticl
     }
     record VisualStyle(SpriteOverride spriteOverride,long animationDuration,List<VisualKeyframe> keyframes,
                        Map<Integer,FrameOverride> frameOverrides,boolean reverseFacing,long loopPeriod,
-                       ResourceScript.Animation animation) {
+                       ResourceScript.Animation animation,List<Integer> sourceFrames) {
         static final VisualStyle DEFAULT=new VisualStyle(null,0,List.of());
         private static final VisualKeyframe IDENTITY=new VisualKeyframe(0,1,1);
         VisualStyle(SpriteOverride spriteOverride,long animationDuration,List<VisualKeyframe> keyframes){
@@ -89,12 +89,20 @@ record Act1SkillSequence(List<Pose> poses,List<Visual> visuals,List<SkillParticl
                     Map<Integer,FrameOverride> frameOverrides,boolean reverseFacing,long loopPeriod){
             this(spriteOverride,animationDuration,keyframes,frameOverrides,reverseFacing,loopPeriod,null);
         }
+        VisualStyle(SpriteOverride spriteOverride,long animationDuration,List<VisualKeyframe> keyframes,
+                    Map<Integer,FrameOverride> overrides,boolean reverse,long period,ResourceScript.Animation animation){
+            this(spriteOverride,animationDuration,keyframes,overrides,reverse,period,animation,List.of());
+        }
+        VisualStyle(ResourceScript.Animation animation,List<Integer> sourceFrames){
+            this(null,0,List.of(),Map.of(),false,0,animation,sourceFrames);
+        }
         VisualStyle(ResourceScript.Animation animation){
             this(null,0,List.of(),Map.of(),false,0,animation);
         }
         VisualStyle {
             keyframes=List.copyOf(keyframes);
             frameOverrides=Map.copyOf(frameOverrides);
+            sourceFrames=List.copyOf(sourceFrames);
         }
 
         VisualKeyframe sample(long time){

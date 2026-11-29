@@ -24,6 +24,33 @@ class SceneCanvasTest {
             }
         } catch(Exception e){throw new RuntimeException(e);} });
     }
+    @Test void pausedActorHitTestingUsesFrontmostOpaquePixelAfterPanAndZoom() throws Exception {
+        var assets=Map.of("monster/idle.ani","[FRAME000] [IMAGE] `body.img` 12 [DELAY] 100",
+                "equipment/hat.equ","[layer] 700 [waiting motion] `hat.ani`",
+                "equipment/hat.ani","[FRAME000] [IMAGE] `hat.img` 20 [DELAY] 100");
+        var sprites=new ScenePreview.SpriteLookup(){
+            public NpkResources.Info info(String path,int frame){return new NpkResources.Info(4,4,0,0,4,4);}
+            public NpkResources.Sprite sprite(String path,int frame){
+                var img=new java.awt.image.BufferedImage(4,4,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                img.setRGB(1,1,0xffffffff);
+                if(path.equals("body.img"))img.setRGB(2,1,0xffffffff);
+                return new NpkResources.Sprite(img,0,0,4,4,java.nio.file.Path.of("test"),path,frame,frame);
+            }
+        };
+        String mob="[waiting motion] `idle.ani` [equipment] 1 `hat.equ` [/equipment]";
+        var choice=CompositionChoice.forSource("monster/test.mob",mob).get(0);
+        var scene=ScenePreview.actor("monster/test.mob",mob,choice,assets::get,sprites);
+        var rendered=scene.render(0,false);
+        SwingUtilities.invokeAndWait(()->{
+            var canvas=new SceneCanvas();
+            canvas.scene=rendered;canvas.world=rendered.bounds();canvas.setSize(480,320);
+            canvas.panX=38;canvas.panY=-16;canvas.freeZoom=2.5;
+            var gear=rendered.draws().getLast();
+            assertEquals("equipment/hat.ani",canvas.layerAt(canvas.worldToView(gear.x()+1.5,gear.y()+1.5,1)).path());
+            assertEquals("monster/idle.ani",canvas.layerAt(canvas.worldToView(gear.x()+2.5,gear.y()+1.5,1)).path());
+            assertNull(canvas.layerAt(canvas.worldToView(gear.x()+3.5,gear.y()+1.5,1)));
+        });
+    }
     @Test void duplicateAnchorCycleDragPreservesZAndEscapeOrStaleVersionNeverWrites() throws Exception {
         SwingUtilities.invokeAndWait(() -> { try {
             SceneCanvas canvas=canvas(); var model=MapDocument.parse("map/a.map",MAP); long[] version={7}; List<EntryId> selected=new ArrayList<>(); List<String> result=new ArrayList<>();

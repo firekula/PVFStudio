@@ -58,9 +58,13 @@ final class FramePlaybackSmoke {
             edt(()->{
                 check(!ui.auto().isSelected(),"Automatic playback must start disabled in this fresh workspace");
                 ui.options(false,false);
-                choose(preview,x->x instanceof CompositionChoice c && c.reference().equalsIgnoreCase("ArmyAnimation/Attack2.ani"));
                 return null;
             });
+            // Scanning NPKs can refresh references after the initial stay pose was already visible.
+            Predicate<Object> attack2=x->x instanceof CompositionChoice c && c.reference().equalsIgnoreCase("ArmyAnimation/Attack2.ani");
+            waitFor(()->!refresh.isRunning() && !(boolean)GamePreviewWorkbenchSmoke.field(preview,"resourcesLoading")
+                            && components(preview,JComboBox.class).stream().anyMatch(combo->tryChoose(combo,attack2)),
+                    "select loaded monster Attack2");
             waitFor(()->hasBody(preview,ATTACK)&&ui.at(1,6)&&!ui.playing(),"fresh action paused on 1/6");
             for(int index=0;index<TAU_STARTS.length;index++){
                 int frame=index+1,ms=TAU_STARTS[index];

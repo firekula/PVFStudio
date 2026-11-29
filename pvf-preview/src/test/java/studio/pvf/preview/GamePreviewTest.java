@@ -29,6 +29,28 @@ class GamePreviewTest {
                 .findFirst().orElseThrow().prepared().source().requestedFrame());
     }
 
+    @Test void pausedCharacterLayersRetainTheirOwnAniFrameAcrossMirroringAndReload() throws Exception {
+        var files=data();
+        String owner="character/gunner/gunner.chr";
+        String body="character/gunner/body.ani";
+        String gear="equipment/character/gunner/weapon/automatic/";
+        files.put("equipment/equipment.lst","31300 `character/gunner/weapon/automatic/starter.equ`");
+        files.put(gear+"starter.equ","[equipment type] `[weapon]` 0 [waiting motion] `gun.ani`");
+        files.put(body,laserAni("body",30,70,100).replace("`body.img` 1","`body.img` 41"));
+        files.put(gear+"gun.ani",laserAni("gun",5,8,100).replace("`gun.img` 2","`gun.img` 41"));
+        var options=new GamePreview.Options("gunner","waiting motion",Map.of(),1,false,"",true);
+        var preview=GamePreview.load(owner,files.get(owner),files::get,files.keySet(),new Pixels(),options);
+        var first=preview.render(45,false).draws();
+        assertEquals(Set.of(body,gear+"gun.ani"),first.stream().map(d->d.layer().path()).collect(java.util.stream.Collectors.toSet()));
+        for(var draw:first){
+            assertEquals(41,draw.prepared().source().requestedFrame());
+            assertEquals(draw.layer().path().equals(body)?1:2,draw.layer().frameIndex());
+        }
+        var reloaded=GamePreview.load(owner,files.get(owner),files::get,files.keySet(),new Pixels(),options);
+        assertEquals(first.stream().map(GamePreview.Draw::layer).toList(),
+                reloaded.render(45,true).draws().stream().map(GamePreview.Draw::layer).toList());
+    }
+
     @Test void chapterTwoBindingsFollowRegisteredSkillAndMotionEvenWhenRenamed() throws Exception {
         var files=data();
         String owner="character/gunner/gunner.chr";
@@ -74,6 +96,10 @@ class GamePreviewTest {
         var selected=model.renderFrame(1,false,false,false).draws();
         assertEquals(2,selected.size());
         assertTrue(selected.stream().allMatch(d->d.prepared().source().requestedFrame()==1));
+        assertEquals(Set.of("character/gunner/body.ani","character/gunner/effect/animation/gaebolgpunch.ani"),
+                selected.stream().map(d->d.layer().path()).collect(java.util.stream.Collectors.toSet()));
+        assertTrue(selected.stream().allMatch(d->d.layer().frameIndex()==1));
+        assertTrue(model.renderFrame(2,false,false,false).draws().stream().allMatch(d->d.layer().frameIndex()==2));
     }
 
     @Test void chapterTwoCharacterReadsRegisteredDefaultGunAndUsesOpenCharacterDraft() throws Exception {

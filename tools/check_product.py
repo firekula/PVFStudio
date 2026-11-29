@@ -28,9 +28,34 @@ def verify_player_export(source: Path, output: Path):
     (output / "writeback-audit.json").write_text(json.dumps(result, indent=2), encoding="utf8")
 
 
-def run(app: Path, root: Path, mode: str, archive: Path | None, npk: Path | None = None, progress_only: bool = False, binary_ani: bool = False, map_files: bool = False, dungeon_86: bool = False, entities_86: bool = False, dungeon_100: bool = False, visual_dungeon: bool = False, visual_map: bool = False, visual_scene: bool = False, dungeon_usability: bool = False, export_save: bool = False, game_preview: bool = False, resource_design: bool = False, resource_suite=None, shared_slot=False, combat_boxes=False, chapter_two_character=False, frame_playback=False):
+def verify_layer_export(source: Path, output: Path):
+    sys.path.insert(0, str(ROOT / "validation"))
+    from verify_pvf import Archive, verify
+
+    archive = Archive.read(source)
+    entries = {entry.path: entry for entry in archive.entries}
+    expected = {}
+    # Zero-based original ANI ordinal, previous and new X, independent of the GUI result.
+    for path, index, old, new in (
+        ("equipment/monster/headlessknight/headlessknightani/move.ani", 3, -197, -177),
+        ("character/fighter/animation/jumpattack.ani", 2, -248, -230),
+        ("character/fighter/effect/animation/blockbusterglow.ani", 5, -64, -37),
+    ):
+        body = archive.plaintext(entries[path])
+        frames = list(re.finditer(rb"\[FRAME\d+\]", body, re.IGNORECASE))
+        start = frames[index].end()
+        end = frames[index+1].start() if index+1 < len(frames) else len(body)
+        match = re.search(rb"\[IMAGE POS\]\s+([-+]?\d+)", body[start:end], re.IGNORECASE)
+        if match is None or int(match.group(1)) != old:
+            raise ValueError(f"Unexpected original position in {path} at frame {index+1}")
+        expected[path] = body[:start+match.start(1)] + str(new).encode("ascii") + body[start+match.end(1):]
+    result = verify(archive, Archive.read(output / "edited.pvf"), expected)
+    (output / "writeback-audit.json").write_text(json.dumps(result, indent=2), encoding="utf8")
+
+
+def run(app: Path, root: Path, mode: str, archive: Path | None, npk: Path | None = None, progress_only: bool = False, binary_ani: bool = False, map_files: bool = False, dungeon_86: bool = False, entities_86: bool = False, dungeon_100: bool = False, visual_dungeon: bool = False, visual_map: bool = False, visual_scene: bool = False, dungeon_usability: bool = False, export_save: bool = False, game_preview: bool = False, resource_design: bool = False, resource_suite=None, shared_slot=False, combat_boxes=False, chapter_two_character=False, frame_playback=False, layer_edit=False):
     jar = app / "lib/pvf-studio.jar"
-    jar_digest = hashlib.sha256(jar.read_bytes()).hexdigest() if resource_design else None
+    jar_digest = hashlib.sha256(jar.read_bytes()).hexdigest() if resource_design or layer_edit else None
     config = root / mode / "config"
     config.mkdir(parents=True)
     command = [
@@ -71,6 +96,8 @@ def run(app: Path, root: Path, mode: str, archive: Path | None, npk: Path | None
         command.insert(1,"-Dpvf.smoke.visualScene=true")
     if visual_map:
         command.insert(1, "-Dpvf.smoke.visualMap=true")
+    if layer_edit:
+        command.insert(1, "-Dpvf.smoke.layerEdit=true")
     if frame_playback:
         command.insert(1, "-Dpvf.smoke.framePlayback=true")
     if combat_boxes:
@@ -103,7 +130,7 @@ def run(app: Path, root: Path, mode: str, archive: Path | None, npk: Path | None
             command.insert(1, "-Dpvf.smoke.inspectEveryEntry=true")
     log = root / f"{mode}.log"
     timeout=300 if any((progress_only,binary_ani,map_files,dungeon_86,entities_86,dungeon_100,
-                        visual_dungeon,visual_map,visual_scene,dungeon_usability,export_save,game_preview,combat_boxes,chapter_two_character,frame_playback)) else 120
+                        visual_dungeon,visual_map,visual_scene,dungeon_usability,export_save,game_preview,combat_boxes,chapter_two_character,frame_playback,layer_edit)) else 120
     if resource_design:
         case_count=len(case_file.read_text(encoding="utf8").splitlines())
         timeout=1800 if version==10 else max(300,120+8*case_count)
@@ -112,6 +139,10 @@ def run(app: Path, root: Path, mode: str, archive: Path | None, npk: Path | None
     if result.returncode:
         print(log.read_text(encoding="utf-8", errors="replace")[-10000:])
         raise RuntimeError(f"Product {mode} failed ({result.returncode}); logs: {root}")
+    if layer_edit:
+        if "PVF_STUDIO_LAYER_EDIT_OK" not in log.read_text(encoding="utf-8", errors="replace").splitlines():
+            raise RuntimeError(f"Layer editing desktop checks did not finish: {log}")
+        verify_layer_export(archive, root / "smoke-results")
     if chapter_two_character:
         verify_player_export(archive, root / "smoke-results")
     if frame_playback and "PVF_STUDIO_FRAME_PLAYBACK_OK" not in log.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -122,6 +153,7 @@ def run(app: Path, root: Path, mode: str, archive: Path | None, npk: Path | None
         if "PVF_STUDIO_RESOURCE_DESIGN_SMOKE_OK" not in log.read_text(encoding="utf-8", errors="replace").splitlines():
             raise RuntimeError(f"The product did not complete its resource editor smoke: {log}")
         audit(archive, root / "smoke-results")
+    if jar_digest:
         if hashlib.sha256(jar.read_bytes()).hexdigest() != jar_digest:
             raise RuntimeError("The desktop program changed during this run")
         (root/"smoke-results/program.json").write_text(
@@ -150,6 +182,7 @@ def main():
     parser.add_argument("--dungeon-usability",action="store_true",help="Verify mixed-newline Lorien editing, automatic choices and one preview layout")
     parser.add_argument("--export-save", action="store_true", help="Verify actual export chooser, metadata-only source changes and backups")
     parser.add_argument("--chapter-two-character", action="store_true", help="Verify the five default outfits, bound actions and reopened fighter CHR edit")
+    parser.add_argument("--layer-edit", action="store_true", help="Edit paused MOB, CHR and SKL layers at the correct ANI frame, reopen and verify the exported PVF")
     parser.add_argument("--frame-playback", action="store_true", help="Verify animation frame seeking, stepping, autoplay and looping in the Chapter Two desktop")
     parser.add_argument("--combat-boxes", action="store_true", help="Verify Chapter Two MOB, ANI, CHR and SKL attack/hurt overlays in the desktop")
     parser.add_argument("--game-preview",action="store_true",help="Verify real player equipment, preview/code/split and live skill/item UI")
@@ -164,6 +197,8 @@ def main():
         parser.error("--resource-design requires its own synthetic --archive and cannot combine with other smoke modes")
     if args.chapter_two_character and (not args.archive or not args.npk or any(v is True for k,v in vars(args).items() if k != "chapter_two_character")):
         parser.error("--chapter-two-character requires its own Chapter Two --archive and --npk")
+    if args.layer_edit and (not args.archive or not args.npk or any(v is True for k,v in vars(args).items() if k != "layer_edit")):
+        parser.error("--layer-edit requires its own Chapter Two --archive and --npk")
     if args.frame_playback and (not args.archive or not args.npk or any(v is True for k,v in vars(args).items() if k != "frame_playback")):
         parser.error("--frame-playback requires its own Chapter Two --archive and --npk")
     if args.combat_boxes and (not args.archive or not args.npk or any(v is True for k,v in vars(args).items() if k != "combat_boxes")):
@@ -193,7 +228,7 @@ def main():
     root.mkdir(parents=True)
     run(product / "app", root, "check", None)
     if args.archive:
-        run(product / "app", root, "smoke", args.archive.resolve(), args.npk.resolve() if args.npk else None, args.progress_only, args.binary_ani, args.map_files, args.dungeon_86, args.entities_86, args.dungeon_100, args.visual_dungeon, args.visual_map, args.visual_scene, args.dungeon_usability, args.export_save,args.game_preview,args.resource_design,shared_slot=args.shared_slot,combat_boxes=args.combat_boxes,chapter_two_character=args.chapter_two_character,frame_playback=args.frame_playback)
+        run(product / "app", root, "smoke", args.archive.resolve(), args.npk.resolve() if args.npk else None, args.progress_only, args.binary_ani, args.map_files, args.dungeon_86, args.entities_86, args.dungeon_100, args.visual_dungeon, args.visual_map, args.visual_scene, args.dungeon_usability, args.export_save,args.game_preview,args.resource_design,shared_slot=args.shared_slot,combat_boxes=args.combat_boxes,chapter_two_character=args.chapter_two_character,frame_playback=args.frame_playback,layer_edit=args.layer_edit)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ import studio.pvf.preview.ResourceScript;
 import studio.pvf.preview.ScenePreview;
 import studio.pvf.preview.SceneCamera;
 import studio.pvf.preview.AnimationTimeline;
+import studio.pvf.preview.AnimationLayer;
 import studio.pvf.preview.EntityScript;
 import studio.pvf.preview.DungeonPreview;
 
@@ -50,6 +51,13 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
     private final JButton openLink=new JButton("打开资源");
     private final JToggleButton stun=new JToggleButton("眩晕样片");
     private Consumer<String> openResource=p->{};
+    private Consumer<AnimationLayer> editLayer=layer->{};
+    private final LayerFramePicker layers=new LayerFramePicker("resource",layer->editLayer.accept(layer));
+    private LayerBookmark pendingBookmark;
+    private boolean restoringPose, highlightLayer;
+    record LayerBookmark(String path,CompositionChoice motion,MonsterAppearance appearance,ScenePreview.ArmorMode armor,
+                         int percent,String variants,int frame,boolean pinned,long time,long frameStart,long duration,
+                         long triggeredAt,long hitAt,boolean stun,String layerKey,double panX,double panY,double freeZoom) {}
     private final JSpinner motionPercent=new JSpinner(new SpinnerNumberModel(100,1,400,1));
     private long triggeredAt,hitAt=-1;
     private final JButton armorHit=new JButton("模拟受击");
@@ -121,17 +129,23 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         appearance.setToolTipText("按第二章驱逐者的体力阈值显示脱落部件。");
         appearanceTools.add(new JLabel("部件状态"));appearanceTools.add(appearance);appearanceTools.setVisible(false);
         header.add(appearanceTools);
-        appearance.addActionListener(e->{if(!changing && source!=null)loadSelection();});
+        appearance.addActionListener(e->{if(!changing && source!=null){pendingBookmark=null;loadSelection();}});
         armorMode.setName("monster-armor-mode");
         armorTools.add(new JLabel("霸体"));armorTools.add(armorMode);armorTools.setVisible(false);header.add(armorTools);
         armorMode.addActionListener(e->{if(!changing && scene!=null){hitAt=-1;triggeredAt=sceneClock.milliseconds();renderScene();}});
         armorHit.setName("actor-armor-hit");armorHit.setEnabled(false);
         armorHit.setToolTipText("在当前位置播放霸体受击闪光、抖动和粒子；再次点击可重新开始。");
         armorHit.addActionListener(e->{if(scene==null)return;hitAt=sceneClock.milliseconds();
-            selectedSceneFrame=-1;playing=true;sceneClock.play();play.setText("暂停");renderScene();});
+            selectedSceneFrame=-1;playing=true;sceneClock.play();play.setText("暂停");updateLayers();renderScene();});
         armorTools.add(armorHit);
         linkedFiles.setName("actor-source-files");openLink.setName("actor-open-file");stun.setName("actor-stun-sample");
         actorLinks.add(linkedFiles);actorLinks.add(openLink,BorderLayout.EAST);actorLinks.setVisible(false);header.add(actorLinks);
+        header.add(layers);
+        layers.onSelectionChanged(()->{
+            highlightLayer=true;
+            canvas.highlightedLayer=layers.selected();
+            canvas.repaint();
+        });
         motionTools.add(new JLabel("动作速度 %"));motionTools.add(motionPercent);
         motionTools.setVisible(false);header.add(motionTools);
         motionPercent.setName("actor-motion-percent");
@@ -201,7 +215,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         });
         choose.addActionListener(e -> chooseDirectory());
         refresh.addActionListener(e -> reloadSource());
-        references.addActionListener(e -> { if(!changing){userPaused=false;loadSelection();} });
+        references.addActionListener(e -> { if(!changing){pendingBookmark=null;userPaused=false;loadSelection();} });
         variants.addActionListener(e -> loadSelection());
         collision.addActionListener(e -> {
             canvas.overlay = collision.isSelected(); legend.setVisible(scene != null);
@@ -249,7 +263,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
     }
     private void startPlayback(){
         if(!play.isEnabled())return;
-        playing=true;play.setText("暂停");
+        playing=true;play.setText("暂停");updateLayers();
         if(scene!=null){
             var frames=scene.playbackTimeline();
             if(frames!=null && timeline.getValue()==frames.frameCount()){
@@ -366,15 +380,46 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         });
     }
 
-    void setSource(Source value) {
+    void onEditLayer(Consumer<AnimationLayer> listener){editLayer=listener;}
+
+    LayerBookmark layerBookmark(){
+        if(pendingBookmark!=null)return pendingBookmark;
+        if(playing || source==null || scene==null || !scene.isActionPreview() || canvas.scene==null
+                || !(references.getSelectedItem() instanceof CompositionChoice motion))return null;
+        var frames=scene.playbackTimeline();
+        int frame=scene.playbackFrame(canvas.scene);
+        if(frames==null || frame<0)return null;
+        var layer=layers.selected();
+        return new LayerBookmark(source.path(),motion,(MonsterAppearance)appearance.getSelectedItem(),
+                (ScenePreview.ArmorMode)armorMode.getSelectedItem(),(int)motionPercent.getValue(),variants.getText(),
+                frame,selectedSceneFrame==frame,canvas.scene.milliseconds(),sceneTime(frames.frameStart(frame)),
+                sceneTime(frames.duration()),triggeredAt,hitAt,stun.isSelected(),layer==null?null:layer.key(),
+                canvas.panX,canvas.panY,canvas.freeZoom);
+    }
+
+    void setSource(Source value){setSource(value,null);}
+    void setSource(Source value,LayerBookmark bookmark) {
         if(editorMap!=null)editorMap.captureView(canvas);
         if(editorDungeonPanel!=null)editorDungeonPanel.captureView(canvas);
         editorDungeon=null; editorDungeonPanel=null; editorResolved=null; editorMap=null; canvas.interaction=null; references.setVisible(true);
         boolean sameSource=source!=null && value!=null && source.path().equals(value.path()) && source.chapterTwo()==value.chapterTwo();
+        LayerBookmark restore=bookmark!=null?bookmark:sameSource?layerBookmark():null;
+        pendingBookmark=restore!=null && value!=null && value.path().equals(restore.path())?restore:null;
+        restoringPose=false;
         if (!sameSource) {
+            layers.prefer(null);highlightLayer=false;
             userPaused=false;editorFrame=0;requestedTownMap="";
             changing=true;appearance.setSelectedItem(MonsterAppearance.FULL);changing=false;
             changing=true;armorMode.setSelectedItem(ScenePreview.ArmorMode.AUTO);motionPercent.setValue(100);changing=false;
+        }
+        if(pendingBookmark!=null){
+            userPaused=true;
+            changing=true;
+            appearance.setSelectedItem(pendingBookmark.appearance());
+            armorMode.setSelectedItem(pendingBookmark.armor());
+            motionPercent.setValue(pendingBookmark.percent());
+            variants.setText(pendingBookmark.variants());
+            changing=false;
         }
         if(!sameSource)appearanceTools.setVisible(false);
         boolean monster=value!=null && value.path().endsWith(".mob");
@@ -399,6 +444,10 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
             for (Object reference : found) references.addItem(reference);
             for (int i = 0; i < references.getItemCount(); i++)
                 if (sameSource && references.getItemAt(i).toString().equals(selectedName)) references.setSelectedIndex(i);
+            if(pendingBookmark!=null){
+                references.setSelectedItem(pendingBookmark.motion());
+                if(!pendingBookmark.motion().equals(references.getSelectedItem()))pendingBookmark=null;
+            }
             if(!requestedTownMap.isEmpty()) selectTownOption(requestedTownMap);
             changing = false;
             if (references.getItemCount() == 0) { frameLabel.setText("没有可预览的资源引用"); details.setText("支持 DGN 副本、MAP/TIL 场景、带帧号的 .img 引用，以及 .ani 动画引用。"); }
@@ -433,6 +482,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
     void setDungeonEditorSource(Source value, DungeonEditorPanel.Preview selected, Consumer<DungeonPanel.Selection> resolved,DungeonEditorPanel panel) {
         if(editorMap!=null)editorMap.captureView(canvas);
         editorMap=null; canvas.interaction=null;
+        pendingBookmark=null;restoringPose=false;
         if(editorDungeonPanel!=null)editorDungeonPanel.captureView(canvas);editorDungeonPanel=panel;
         editorDungeon=selected; editorResolved=resolved; references.setVisible(false);
         source=value; invalidatePreview(); dungeonPanel.setVisible(false); dungeonSelection=null;
@@ -498,6 +548,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
                 if(actionInfo!=null){
                     linkedFiles.removeAllItems();for(var link:actionInfo.links())linkedFiles.addItem(link);
                     actorLinks.setVisible(linkedFiles.getItemCount()>0);stun.setVisible(actionInfo.hasStun());
+                    if(pendingBookmark!=null && pendingBookmark.stun() && actionInfo.hasStun())stun.doClick(0);
                 }
             });
             return;
@@ -529,8 +580,8 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
     void selectEditorFrame(String path, int index) {
         if (source == null || !source.path().equals(path) || index < 0) return;
         editorFrame = index;
+        userPaused=true;pause();
         if (animation != null && index < animation.frames().size()) {
-            userPaused=true;pause();
             showFrame(index);
         }
     }
@@ -618,7 +669,16 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         finally{changing=false;}
     }
 
+    private void updateLayers(){
+        boolean selectable=!playing && scene!=null && scene.isActionPreview() && canvas.scene!=null;
+        var draws=selectable?canvas.scene.draws().stream().filter(d->d.opacity()>0)
+                .map(ScenePreview.Draw::layer).filter(Objects::nonNull).toList():List.<AnimationLayer>of();
+        layers.setLayers(draws,selectable);
+        canvas.pickLayer=draws.isEmpty()?null:layers::select;
+        canvas.highlightedLayer=selectable && highlightLayer?layers.selected():null;
+    }
     private void updateControls() {
+        updateLayers();
         boolean loaded = scene != null || animation != null && !animation.frames().isEmpty();
         boolean sceneTime=scene!=null && !scene.isActionPreview();
         boolean seekable=sceneTime || loaded && timeline.getMaximum()>timeline.getMinimum();
@@ -707,12 +767,40 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         canvas.clientViewport = clientViewport.isSelected();
         boolean actor=source!=null && (source.path().endsWith(".mob")||source.path().endsWith(".npc")||source.path().endsWith(".obj"));
         canvas.world=actor?loaded.rendered().bounds():loaded.rendered().overviewBounds();
-        canvas.resetView();acceptScene(loaded.rendered());updateControls();
+        canvas.resetView();
+        if(pendingBookmark!=null && frames!=null){
+            if(pendingBookmark.stun() && scene.actionInfo()!=null && scene.actionInfo().hasStun())return;
+            restorePose(pendingBookmark,frames);
+            return;
+        }
+        pendingBookmark=null;
+        acceptScene(loaded.rendered());updateControls();
         if(editorMap!=null) { editorMap.restoreView(canvas); canvas.repaint(); }
         if(editorDungeonPanel!=null){editorDungeonPanel.restoreView(canvas);canvas.repaint();}
         startAutomatically();
     }
+    private void restorePose(LayerBookmark bookmark,AnimationTimeline frames){
+        int index=Math.clamp(bookmark.frame(),0,frames.frameCount()-1);
+        long start=sceneTime(frames.frameStart(index)),duration=sceneTime(frames.duration());
+        long time=bookmark.time();
+        if(start!=bookmark.frameStart() || duration!=bookmark.duration() || index!=bookmark.frame()){
+            long cycles=loop.isSelected() && bookmark.duration()>0?time/bookmark.duration():0;
+            long withinFrame=time-cycles*bookmark.duration()-bookmark.frameStart();
+            long end=index+1<frames.frameCount()?sceneTime(frames.frameStart(index+1)):duration;
+            time=cycles*duration+start+Math.clamp(withinFrame,0L,Math.max(0,end-start-1));
+        }
+        selectedSceneFrame=bookmark.pinned() || frames.frameAt(scene.motionTime(time,bookmark.percent()),loop.isSelected())!=index?index:-1;
+        triggeredAt=bookmark.triggeredAt()+time-bookmark.time();
+        hitAt=bookmark.hitAt()<0?-1:Math.max(0,bookmark.hitAt()+time-bookmark.time());
+        sceneClock.seek(time);
+        userPaused=true;
+        layers.prefer(bookmark.layerKey());highlightLayer=bookmark.layerKey()!=null;
+        canvas.panX=bookmark.panX();canvas.panY=bookmark.panY();canvas.freeZoom=bookmark.freeZoom();
+        restoringPose=true;
+        renderScene();
+    }
     private void acceptScene(ScenePreview.Rendered rendered) {
+        if(restoringPose){pendingBookmark=null;restoringPose=false;}
         canvas.scene = rendered; canvas.overlay = collision.isSelected(); canvas.markers = entityMarkers.isSelected(); canvas.error = "";
         updateControls();
         if (rendered.cameraLimits() != null && (canvas.camera == null || !canvas.camera.limits().equals(rendered.cameraLimits())))
@@ -844,7 +932,8 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         });
     }
     private void fail(Exception failure) {
-        pause(); canvas.prepared = null; canvas.scene = null; canvas.error = "预览不可用"; canvas.repaint();
+        pause(); pendingBookmark=null;restoringPose=false;
+        canvas.prepared = null; canvas.scene = null; canvas.error = "预览不可用"; updateLayers();canvas.repaint();
         frameLabel.setText("预览不可用");
         detailWarnings = 1; updateDetailsLabel();
         details.setText(message(failure)); details.setCaretPosition(0);

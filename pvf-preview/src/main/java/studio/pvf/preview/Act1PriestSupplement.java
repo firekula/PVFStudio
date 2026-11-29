@@ -585,7 +585,7 @@ final class Act1PriestSupplement {
                                          int first, int stop, boolean loop) {
         if (end <= start || first >= stop) return;
         var slice = new ResourceScript.Animation(loop, animation.frames().subList(first, stop), animation.warnings());
-        visuals.add(new Visual(path, label, layer, start, end, x, 0, null, scale, false, new VisualStyle(slice)));
+        visuals.add(new Visual(path, label, layer, start, end, x, 0, null, scale, false, new VisualStyle(slice,java.util.stream.IntStream.range(first,stop).boxed().toList())));
     }
 
     private static long heldTalisman(GameScript.Lookup lookup, List<Visual> visuals, String path, String label,

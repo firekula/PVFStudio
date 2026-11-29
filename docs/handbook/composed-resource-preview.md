@@ -6,6 +6,22 @@
 
 「自动播放」控制打开动画或切换动作时是否开始播放，默认关闭。「循环播放」控制播放到末帧时回到首帧还是停在末帧，默认开启。这两项在预览面板间共享，重开 PVFStudio 后仍会恢复。没有单一主动画的地图、城镇和粒子场景使用场景时间，各轨道按自身的 LOOP 播放。
 
+暂停怪物、角色或技能预览后，直接点画布上的身体、装备或特效，也可以从「图层」下拉框选择被遮挡的部件。「编辑此层当前帧」会打开来源 ANI，选中该层此刻实际显示的原始帧。第二章格斗家的砖袭在 400 ms 时显示组合第 7/8 帧，发光层对应 `blockbusterglow.ani` 第 6/6 帧。点击「返回组合预览」或切回原标签，就能在原动作的同一帧查看改动。当前 ANI 标签中的修改可直接参与组合预览，导出新 PVF 时写入包内。
+
+用第二章原包复验装备、身体和技能发光层的跳转、编辑、返回与导出重开时，运行以下桌面检查。
+
+```powershell
+python -B -X utf8 tools/check_product.py --product pvf-product/build/product/PVFStudio-0.15.27 --archive F:/DNFS1C2/Script.pvf --npk F:/DNFS1C2/ImagePacks2 --layer-edit
+```
+
+桌面构建 `412ae86a` 使用 `F:/DNFS1C2/Script.pvf` 和同一客户端的 `ImagePacks2`，在下列三个暂停位置修改 ANI 帧的 X 坐标。三次返回时，画布上对应图层分别向右移动 20、18、27 像素。导出后，用独立工作区重开新 PVF，从各自的 ANI 面板读回了表中的新值。独立解析器核对了全部 69,399 个条目，只有这三份 ANI 的目标帧 X 坐标改变，其余 69,396 个条目的密文一致。实测记录和截图位于 `build/layer-edit-c2/412ae86ad9/smoke-results/`。
+
+| 第二章资源 | 组合帧 | 来源 ANI 和原始帧 | X 改动 |
+| --- | --- | --- | --- |
+| 无头骑士移动 · 装备 | 4/6，240 ms | 装备目录下的 `headlessknightani/move.ani` 第 4 帧 | −197 → −177 |
+| 格斗家跳攻 · 身体 | 3/4，140 ms | `fighter/animation/jumpattack.ani` 第 3 帧 | −248 → −230 |
+| 格斗家砖袭 · 发光特效 | 7/8，400 ms | `fighter/effect/animation/blockbusterglow.ani` 第 6 帧 | −64 → −37 |
+
 用第二章原包复验牛头兵攻击、格斗家跳攻和技能时，可运行以下桌面检查。输出包含帧号、界面截图及开关行为的核对记录。
 
 ```powershell

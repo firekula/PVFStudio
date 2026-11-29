@@ -51,6 +51,8 @@ class Act1PriestSupplementTest {
         assertEquals(6800, loop.end());
         assertTrue(loop.style().animation().loop());
         assertEquals(4, loop.style().animation().frames().size());
+        assertEquals(List.of(3,4,5,6),loop.style().sourceFrames());
+        assertEquals(List.of(8),glyph.get(2).style().sourceFrames());
         assertEquals(6800, glyph.get(2).start());
         assertEquals(6920, glyph.get(2).end());
     }

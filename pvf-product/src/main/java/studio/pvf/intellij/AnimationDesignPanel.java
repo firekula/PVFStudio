@@ -198,6 +198,20 @@ final class AnimationDesignPanel extends ResourceDesignPanel<AnimationDesignPane
         });
         globals.addActionListener(e->refreshParameters());
     }
+    boolean selectSourceFrame(int index) {
+        if(model==null || index<0 || index>=model.frames().size() || !finishEditing())return false;
+        adjusting=true;
+        try {
+            globals.setSelected(false);
+            strip.setSelectedIndex(index);
+            strip.ensureIndexIsVisible(index);
+            timeline.setRowSelectionInterval(index,index);
+            timeline.scrollRectToVisible(timeline.getCellRect(index,0,true));
+            refreshParameters();
+        } finally { adjusting=false; }
+        previewFrame.accept(index);
+        return true;
+    }
     private void arrangeSelection(Operation operation){
         if(!writable||model==null||!finishEditing())return;
         int row=timeline.getSelectedRow();

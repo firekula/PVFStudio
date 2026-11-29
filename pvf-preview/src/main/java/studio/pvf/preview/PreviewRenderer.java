@@ -95,6 +95,15 @@ public final class PreviewRenderer {
 
     public record Prepared(BufferedImage image, AffineTransform transform, Rectangle2D bounds, NpkResources.Sprite source, String effect,
                            AffineTransform mirroredTransform, Rectangle2D mirroredBounds) {
+        /** Hit-test the transformed sprite at a position relative to its drawing origin. */
+        public boolean contains(double localX, double localY, boolean mirrored) {
+            if(!bounds(mirrored).contains(localX,localY)) return false;
+            var point=new java.awt.geom.Point2D.Double(localX,localY);
+            try { (mirrored?mirroredTransform:transform).inverseTransform(point,point); }
+            catch(java.awt.geom.NoninvertibleTransformException singular) { return false; }
+            int x=(int)Math.floor(point.x), y=(int)Math.floor(point.y);
+            return x>=0 && y>=0 && x<image.getWidth() && y<image.getHeight() && (image.getRGB(x,y)>>>24)!=0;
+        }
         public Rectangle2D bounds(boolean mirrored) { return mirrored ? mirroredBounds : bounds; }
         public Prepared positioned(ResourceScript.Frame frame) {
             AffineTransform regular = PreviewRenderer.transform(frame, source.x(), source.y(), false);

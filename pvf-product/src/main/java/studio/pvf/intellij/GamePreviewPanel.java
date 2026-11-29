@@ -20,6 +20,10 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
     private final Supplier<NpkResources> resources;
     private final Runnable chooseResources;
     private final JComboBox<Choice> job=new JComboBox<>(),action=new JComboBox<>();
+    private java.util.function.Consumer<AnimationLayer> editLayer=layer->{};
+    private final LayerFramePicker layerPicker=new LayerFramePicker("game",this::openSelectedLayer);
+    private LayerBookmark returning;
+    private boolean highlightLayer;
     private final JPanel sourceTools=new JPanel(new BorderLayout(4,0));
     private final JComboBox<String> animationSources=new JComboBox<>();
     private final JButton editAnimation=new JButton("编辑所选 ANI");
@@ -62,6 +66,10 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
     private long cursorRevision;
     private boolean chapterTwo;
     private boolean dividerPlaced;
+    record LayerBookmark(String path,String job,String action,String effect,int level,boolean mirrored,
+                         int frame,boolean pinned,long withinFrame,long cycle,String layerKey,
+                         int zoomIndex,double panX,double panY,double freeZoom) {}
+
     private record Choice(String key,String label){@Override public String toString(){return label;}}
     private record Wear(String slot,String path){@Override public String toString(){return slot+" · "+path.substring(path.lastIndexOf('/')+1);}}
     private record Loaded(GameItemInfo info,GamePreview preview,GamePreview.Rendered frame,String job,String slot,int maximum,int level,java.awt.image.BufferedImage icon,String iconWarning,List<String> animations,int selectedFrame,long position) {}
@@ -85,6 +93,8 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         sourceButtons.add(openSkill);sourceButtons.add(editAnimation);sourceTools.add(sourceButtons,BorderLayout.EAST);
         openSkill.addActionListener(e->{if(model!=null&&!model.boundSkill().isEmpty())openEntry.accept(model.boundSkill());});
         sourceTools.setVisible(false);header.add(sourceTools);
+        header.add(layerPicker);
+        layerPicker.onSelectionChanged(()->{highlightLayer=true;canvas.repaint();});
         editAnimation.addActionListener(e->{if(animationSources.getSelectedItem() instanceof String path && paths.contains(path))openEntry.accept(path);});
         message.setBorder(BorderFactory.createEmptyBorder(2,8,3,8));message.setPreferredSize(new Dimension(250,22));header.add(message);add(header,BorderLayout.NORTH);
         canvas.setMinimumSize(new Dimension(180,180));
@@ -159,6 +169,29 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         });
         select(job,selectedJob);level.setVisible(false);levelLabel.setVisible(false);timer.setRepeats(true);
     }
+    void onEditLayer(java.util.function.Consumer<AnimationLayer> callback){editLayer=callback;}
+    private void openSelectedLayer(AnimationLayer layer){
+        if(!playing && layerPicker.isVisible() && model!=null && canvas.frame!=null && canvas.error.isEmpty() && paths.contains(layer.path())
+                && canvas.frame.draws().stream().anyMatch(draw->layer.equals(draw.layer())))editLayer.accept(layer);
+    }
+    private void updateLayers(){
+        if(playing || model==null || canvas.frame==null || !canvas.error.isEmpty()){
+            layerPicker.setLayers(List.of(),false);
+        }else{
+            layerPicker.setLayers(canvas.frame.draws().stream().map(GamePreview.Draw::layer)
+                    .filter(Objects::nonNull).filter(layer->paths.contains(layer.path())).toList(),true);
+        }
+    }
+    LayerBookmark layerBookmark(){
+        var layer=layerPicker.selected();
+        if(playing || !layerPicker.isVisible() || source==null || model==null || canvas.frame==null || layer==null)return null;
+        int frame=timeline.getValue()-1;
+        long elapsed=canvas.frame.milliseconds(),duration=model.playbackDuration();
+        long cycle=loop.isSelected() && selectedFrame<0 ? elapsed/duration : 0;
+        long within=Math.max(0,elapsed-cycle*duration-model.frameStart(frame));
+        return new LayerBookmark(source.path(),selectedJob,selectedAction,selectedEffect,levels.getOrDefault(source.path(),1),
+                mirrored,frame,selectedFrame>=0,within,cycle,layer.key(),zoom.getSelectedIndex(),canvas.panX,canvas.panY,canvas.freeZoom);
+    }
     void bindPlayback(PreviewPlaybackPreferences prefs){prefs.bind(autoPlay,loop);}
     private static JScrollPane scroll(JComponent pane){var result=new JScrollPane(pane);result.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);result.setBorder(null);return result;}
     private void responsive() {
@@ -194,9 +227,22 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         setSource(value,available,legacy,false);
     }
     void setSource(ResourcePreviewPanel.Source value,Set<String> available,boolean legacy,boolean chapterTwo){
+        setSource(value,available,legacy,chapterTwo,null);
+    }
+    void setSource(ResourcePreviewPanel.Source value,Set<String> available,boolean legacy,boolean chapterTwo,LayerBookmark bookmark){
         this.chapterTwo=chapterTwo;
         boolean changed=source==null||value==null||!source.path().equals(value.path());source=value;paths=Set.copyOf(available);act1=legacy;
-        if(changed){
+        if(bookmark!=null && value!=null && value.path().equals(bookmark.path())){
+            returning=bookmark;pause();autoPlayPending=false;resetSelectedSlot=false;
+            selectedJob=bookmark.job();selectedAction=bookmark.action();selectedEffect=bookmark.effect();
+            levels.put(value.path(),bookmark.level());
+            mirrored=bookmark.mirrored();facing.setText(mirrored?"朝左":"朝右");
+            zoom.setSelectedIndex(bookmark.zoomIndex());
+            canvas.panX=bookmark.panX();canvas.panY=bookmark.panY();canvas.freeZoom=bookmark.freeZoom();
+            highlightLayer=true;layerPicker.prefer(bookmark.layerKey());
+            reload();
+        }else if(changed){
+            returning=null;highlightLayer=false;layerPicker.prefer(null);
             selectedEffect=value==null?"":rememberedEffects.getOrDefault(value.path(),"");
             canvas.panX=canvas.panY=canvas.freeZoom=0;
             resetSelectedSlot=true;
@@ -205,6 +251,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
     }
     void resourcesChanged(){reload();}
     private void newPlayback(){
+        returning=null;
         pause();selectedFrame=0;clock.seek(0);
         autoPlayPending=source!=null && autoPlay.isSelected();
         reload();
@@ -214,6 +261,8 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         long ticket=++generation;
         if(playing)autoPlayPending=true;
         pause();canvas.clearSelection();renderPending=false;renderAgain=false;model=null;
+        updateLayers();
+        LayerBookmark bookmark=returning;
         int requestedFrame=selectedFrame;
         long position=clock.milliseconds();
         boolean repeat=loop.isSelected();
@@ -250,11 +299,18 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
             long restored=position;
             GamePreview.Rendered initial=null;
             if(preview!=null && preview.frameCount()>0){
+                if(bookmark!=null){
+                    int frame=Math.clamp(bookmark.frame(),0,preview.frameCount()-1);
+                    long start=preview.frameStart(frame);
+                    long end=frame+1<preview.frameCount()?preview.frameStart(frame+1):preview.playbackDuration();
+                    pinned=bookmark.pinned() || end<=start ? frame : -1;
+                    restored=(repeat?bookmark.cycle():0)*preview.playbackDuration()+start+Math.min(bookmark.withinFrame(),Math.max(0,end-start-1));
+                }
                 if(pinned>=0){
                     restored=preview.frameStart(pinned);
                     initial=preview.renderFrame(pinned,mirror,attacks,hurts);
                 }else{
-                    if(!repeat)restored=Math.min(position,preview.playbackDuration());
+                    if(!repeat)restored=Math.min(restored,preview.playbackDuration());
                     initial=preview.render(!repeat&&restored==preview.playbackDuration()?restored-1:restored,mirror,repeat,attacks,hurts);
                 }
             }
@@ -263,6 +319,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         }catch(Exception failure){SwingUtilities.invokeLater(()->{if(closed||ticket!=generation)return;canvas.frame=null;canvas.error="预览失败："+failure.getMessage();message.setText("配置无法预览 · 查看代码或重新选择资源");info.showStatus(snapshot.path()+"\n"+canvas.error);facing.setEnabled(true);canvas.repaint();});}});
     }
     private void accept(Loaded loaded,boolean attacks,boolean hurts) {
+        returning=null;
         model=loaded.preview();
         boolean skill=source.path().endsWith(".skl");
         boolean playable=model!=null&&model.unavailableReason().isEmpty()&&model.frameCount()>0;
@@ -310,7 +367,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         effect.setVisible(effect.getItemCount()>1);
         changing=false;
         clock.seek(loaded.position());selectedFrame=loaded.selectedFrame();
-        if(playable)showFrameTime(loaded.frame(),selectedFrame);else setFrameControls(0,-1);
+        if(playable)showFrameTime(loaded.frame(),selectedFrame);else {setFrameControls(0,-1);updateLayers();}
         play.setEnabled(playable);
         facing.setEnabled(playable);
         startPendingPlayback();
@@ -364,6 +421,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
     }
 
     private void showFrameTime(GamePreview.Rendered frame,int pinned){
+        updateLayers();
         long elapsed=frame.milliseconds();
         if(loop.isSelected())elapsed%=model.playbackDuration();
         setFrameControls(model.frameCount(),pinned>=0?pinned:model.frameAtTime(elapsed));
@@ -380,6 +438,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         if(model==null || index<0 || index>=model.frameCount())return;
         autoPlayPending=false;
         pause();canvas.clearSelection();
+        layerPicker.setLayers(List.of(),false);
         selectedFrame=index;
         cursorRevision++;
         clock.seek(model.frameStart(index));
@@ -390,6 +449,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
     void seekMilliseconds(long time){
         autoPlayPending=false;
         pause();canvas.clearSelection();
+        layerPicker.setLayers(List.of(),false);
         selectedFrame=-1;cursorRevision++;
         clock.seek(time);requestFrame();
     }
@@ -401,7 +461,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
             cursorRevision++; // Discard timer requests issued before the user paused.
         }
     }
-    private void pause(){timer.stop();clock.pause();playing=false;play.setText("播放");}
+    private void pause(){timer.stop();clock.pause();playing=false;play.setText("播放");updateLayers();}
     private void startPendingPlayback(){
         if(model==null||!isShowing())return;
         if(autoPlayPending){
@@ -415,7 +475,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         if(selectedFrame==model.frameCount()-1 || clock.milliseconds()>=model.playbackDuration())clock.seek(0);
         canvas.clearSelection();selectedFrame=-1;cursorRevision++;
         clock.play();
-        playing=true;
+        playing=true;updateLayers();
         play.setText("暂停");
         timer.start();
         requestFrame();
@@ -504,7 +564,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
                 @Override public void mouseReleased(MouseEvent e){
                     boolean click=dragging!=null&&!panned&&dragging.distanceSq(e.getPoint())<16&&SwingUtilities.isLeftMouseButton(e);
                     dragging=null;
-                    if(click)pickVolume(e);
+                    if(click && !pickVolume(e))pickLayer(e);
                 }
                 @Override public void mouseWheelMoved(MouseWheelEvent e){freeZoom=Math.clamp((freeZoom>0?freeZoom:scale())*Math.pow(1.12,-e.getPreciseWheelRotation()),.1,8);repaint();}
             };
@@ -524,16 +584,28 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
             selectedVolume=-1;
             repaint();
         }
-        private void pickVolume(MouseEvent event){
-            if(frame==null||model==null||!error.isEmpty()||!showBoxes())return;
+        private void pickLayer(MouseEvent event){
+            if(playing || frame==null || model==null || !error.isEmpty() || !layerPicker.isVisible())return;
+            var view=view();
+            double x=(event.getX()-view.x())/view.scale(),y=(event.getY()-view.y())/view.scale();
+            for(int i=frame.draws().size()-1;i>=0;i--){
+                var draw=frame.draws().get(i);
+                if(draw.contains(x,y) && paths.contains(draw.layer().path())){
+                    highlightLayer=true;layerPicker.select(draw.layer());repaint();return;
+                }
+            }
+            highlightLayer=false;repaint();
+        }
+        private boolean pickVolume(MouseEvent event){
+            if(frame==null||model==null||!error.isEmpty()||!showBoxes())return false;
             var view=view();
             int picked=CombatDebug.pick(visibleVolumes(),view.x(),view.y(),view.scale(),event.getX(),event.getY(),selectedVolume);
-            if(picked<0){clearSelection();return;}
+            if(picked<0){clearSelection();return false;}
             selectedVolume=picked;
             pause();
             clock.seek(frame.milliseconds());
             showFrameTime(frame,selectedFrame);
-            repaint();
+            repaint();return true;
         }
         private List<CombatDebug.Volume> visibleVolumes(){
             return CombatDebug.visible(frame.combatVolumes(),attackBoxes.isSelected(),hurtBoxes.isSelected());
@@ -541,6 +613,19 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         @Override protected void paintComponent(Graphics graphics){super.paintComponent(graphics);var g=(Graphics2D)graphics.create();try{
             if(frame!=null){var view=view();double x=view.x(),y=view.y();
                 painter.paint(g,frame,getWidth(),getHeight(),x,y,view.scale(),getBackground());
+                var selected=layerPicker.selected();
+                if(highlightLayer && !playing && selected!=null && layerPicker.isVisible()){
+                    g.setColor(new Color(103,190,245));
+                    for(var draw:frame.draws())if(selected.equals(draw.layer())){
+                        var bounds=draw.prepared().bounds(draw.mirrored());
+                        double left=draw.x()+bounds.getMinX(),right=draw.x()+bounds.getMaxX();
+                        if(!Double.isNaN(draw.clipX())){
+                            if(draw.mirrored())right=Math.min(right,draw.clipX());else left=Math.max(left,draw.clipX());
+                        }
+                        if(right>left)g.draw(new Rectangle2D.Double(x+left*view.scale(),y+(draw.y()+bounds.getMinY())*view.scale(),
+                                (right-left)*view.scale(),bounds.getHeight()*view.scale()));
+                    }
+                }
                 g.setColor(UIManager.getColor("Label.disabledForeground"));g.drawLine((int)x-7,(int)y,(int)x+7,(int)y);g.drawLine((int)x,(int)y-4,(int)x,(int)y+4);
                 if(showBoxes())CombatDebug.paint(g,visibleVolumes(),x,y,view.scale(),boxCoordinates.isSelected(),selectedVolume);
             }else painter.paint(g,null,getWidth(),getHeight(),0,0,1,getBackground());

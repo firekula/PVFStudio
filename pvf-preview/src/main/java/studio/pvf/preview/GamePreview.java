@@ -22,9 +22,17 @@ public final class GamePreview {
         public Options withEffect(String selected){return new Options(job,action,outfit,level,act1,selected,chapterTwo);}
     }
     public record Draw(PreviewRenderer.Prepared prepared,double x,double y,boolean mirrored,String label,double opacity,double clipX,
-                       boolean armorOutline) {
+                       boolean armorOutline,AnimationLayer layer) {
         public Draw(PreviewRenderer.Prepared prepared,double x,double y,boolean mirrored,String label,double opacity,double clipX) {
-            this(prepared,x,y,mirrored,label,opacity,clipX,false);
+            this(prepared,x,y,mirrored,label,opacity,clipX,false,null);
+        }
+        public Draw(PreviewRenderer.Prepared prepared,double x,double y,boolean mirrored,String label,double opacity,double clipX,boolean armorOutline) {
+            this(prepared,x,y,mirrored,label,opacity,clipX,armorOutline,null);
+        }
+        public boolean contains(double worldX,double worldY){
+            if(layer==null || opacity<=0)return false;
+            if(!Double.isNaN(clipX) && (mirrored ? worldX>clipX : worldX<clipX))return false;
+            return prepared.contains(worldX-x,worldY-y,mirrored);
         }
         public void paint(Graphics2D graphics,double originX,double originY,double zoom){
             if(armorOutline){
@@ -70,10 +78,12 @@ public final class GamePreview {
     }
     private record Track(String path,AnimationTimeline timeline,int layer,String label,long start,long end,double x,double y,
                          boolean loop,Act1GunnerCast.Clip castClip,SkillMotion motion,boolean mirror,
-                         Act1SkillSequence.VisualStyle visualStyle,CombatSource combat,double combatScale) {}
+                         Act1SkillSequence.VisualStyle visualStyle,CombatSource combat,double combatScale,String key,int firstSourceFrame) {}
     private record TrackStyle(int holdDelay,List<Integer> poseDelays,Act1GunnerCast.Clip castClip,
                               SkillMotion motion,double scale,boolean mirror,int firstFrame,int endFrame,Act1SkillSequence.VisualStyle visualStyle) {}
-    private record ParticleTrack(String path,ParticleTimeline timeline,List<AnimationTimeline> animations,
+    private record ParticleAsset(String path,ResourceScript.Animation animation) {}
+    private record ParticleAnimation(String path,AnimationTimeline timeline) {}
+    private record ParticleTrack(String path,String key,ParticleTimeline timeline,List<ParticleAnimation> animations,
                                  String label,long start,long end,double x,double y,double z,double clipX,boolean reverseFacing,
                                  SkillMotion sourceMotion) {}
     private record ParticleImage(String path,int index) {}
@@ -641,7 +651,7 @@ public final class GamePreview {
             }
             if(combat.body())combat.actor().body=timeline;
             tracks.add(new Track(path,timeline,layer,label,start,stop,x,y,loop||parsed.loop(),style.castClip(),style.motion(),style.mirror(),
-                    visualStyle,combat,style.scale()));
+                    visualStyle,combat,style.scale(),path+"@"+tracks.size(),style.firstFrame()));
             duration=Math.max(duration,stop==Long.MAX_VALUE?start+timeline.duration():stop);
             for(String warning:parsed.warnings())warn(path+"："+warning);
             return localBounds;
@@ -681,18 +691,19 @@ public final class GamePreview {
             long emitFor=emitter.emitFor()>0?emitter.emitFor():script.createTime()>0?Math.min(5000,script.createTime()):1000;
             long tail=SkillParticleEmitter.tail(script);
             script=script.previewEmission(emitFor,emitter.frequency()).scaleMovement(emitter.movementScale());
-            var animations=new ArrayList<AnimationTimeline>();
+            var animations=new ArrayList<ParticleAnimation>();
             var visualBounds=new HashMap<ParticleImage,ParticleImageBounds>();
-            ResourceScript.Animation override=null;
+            ParticleAsset override=null;
             if(!emitter.animationOverride().isEmpty()){
                 String animationText=lookup.read(emitter.animationOverride());
                 if(animationText==null)throw new IOException("找不到 ANI："+emitter.animationOverride());
-                override=ResourceScript.animation(animationText);
+                override=new ParticleAsset(emitter.animationOverride(),ResourceScript.animation(animationText));
                 particleAnimationSources.add(emitter.animationOverride());
             }
             for(var ref:script.objects()){
                 try {
-                    var animation=override==null?particleAnimation(emitter.path(),ref,script.passive(),lookup):override;
+                    var asset=override==null?particleAnimation(emitter.path(),ref,script.passive(),lookup):override;
+                    var animation=asset.animation();
                     if(emitter.decorative()){
                         var frames=animation.frames().stream().map(ResourceScript.Frame::withoutAttack).toList();
                         animation=new ResourceScript.Animation(animation.loop(),frames,animation.warnings());
@@ -711,27 +722,27 @@ public final class GamePreview {
                         if(visible!=null)visualBounds.put(key,new ParticleImageBounds(sprite.canvasWidth(),sprite.canvasHeight(),
                                 sprite.x(),sprite.y(),visible));
                     }
-                    animations.add(new AnimationTimeline(animation));
+                    animations.add(new ParticleAnimation(asset.path(),new AnimationTimeline(animation)));
                 }catch(IOException|IllegalArgumentException failure){
                     warn(emitter.label()+"："+failure.getMessage());
-                    animations.add(new AnimationTimeline(new ResourceScript.Animation(false,List.of(),List.of())));
+                    animations.add(new ParticleAnimation("",new AnimationTimeline(new ResourceScript.Animation(false,List.of(),List.of()))));
                 }
             }
-            if(visualBounds.isEmpty()&&animations.stream().noneMatch(AnimationTimeline::hasAttackBoxes))
+            if(visualBounds.isEmpty()&&animations.stream().noneMatch(a->a.timeline().hasAttackBoxes()))
                 throw new IOException("PTL 没有可绘制的对象");
             var pos=emitter.overridePosition()?new ParticleScript.Vec(0,0,0):script.position();
             var simulation=new ParticleTimeline(script,emitter.path().hashCode(),0);
             long active=Math.min(emitFor+tail,emitter.maxDuration());
             boolean reverse=emitter.reverseFacing();
             double x=emitter.x()+(reverse?-pos.x():pos.x()),y=emitter.y()+pos.y(),z=emitter.z()+pos.z();
-            particles.add(new ParticleTrack(emitter.path(),simulation,List.copyOf(animations),emitter.label(),
+            particles.add(new ParticleTrack(emitter.path(),emitter.path()+"@"+particles.size(),simulation,List.copyOf(animations),emitter.label(),
                     emitter.start(),emitter.start()+active,x,y,z,emitter.clipX(),reverse,emitter.sourceMotion()));
             duration=Math.max(duration,emitter.start()+active);
             for(int i=0;i<=20;i++){
                 long local=active*i/20;
                 var sample=simulation.sample(local,x,y,z,reverse);
                 for(var particle:sample.particles()){
-                    var frame=animations.get(particle.object()).sample(particle.age(),false);
+                    var frame=animations.get(particle.object()).timeline().sample(particle.age(),false);
                     if(!visibleParticle(frame)||particle.alpha()<=0)continue;
                     var image=visualBounds.get(new ParticleImage(frame.image(),frame.index()));
                     if(image==null)continue;
@@ -756,7 +767,7 @@ public final class GamePreview {
         return frame!=null&&!frame.image().isEmpty()&&frame.a()>0&&frame.scaleX()!=0&&frame.scaleY()!=0;
     }
 
-    private ResourceScript.Animation particleAnimation(String owner,ParticleScript.ObjectRef ref,boolean passive,GameScript.Lookup lookup) throws IOException {
+    private ParticleAsset particleAnimation(String owner,ParticleScript.ObjectRef ref,boolean passive,GameScript.Lookup lookup) throws IOException {
         String reference=ref.path();
         if(passive){
             String object=GameEffectRecipes.passiveObject(lookup,ref.index());
@@ -765,13 +776,13 @@ public final class GamePreview {
             reference=GameScript.value(GameScript.fields(lookup.read(object)),"basic motion");
         }
         if(reference.toLowerCase(Locale.ROOT).endsWith(".img")&&ref.index()>=0)
-            return new ResourceScript.Animation(false,List.of(ResourceScript.Frame.still(reference,ref.index())),List.of());
+            return new ParticleAsset("",new ResourceScript.Animation(false,List.of(ResourceScript.Frame.still(reference,ref.index())),List.of()));
         String path=GameScript.resolve(owner,reference,lookup);
         if(path==null||!path.endsWith(".ani"))throw new IOException("找不到粒子动画："+reference);
         var animation=ResourceScript.animation(lookup.read(path));
         particleAnimationSources.add(path);
-        return act1?Act1GunnerAdvancedFire.particleVisual(path,
-                Act1GunnerSupplement.particleVisual(owner,path,Act1GunnerCast.particleVisual(owner,path,animation))):animation;
+        return new ParticleAsset(path,act1?Act1GunnerAdvancedFire.particleVisual(path,
+                Act1GunnerSupplement.particleVisual(owner,path,Act1GunnerCast.particleVisual(owner,path,animation))):animation);
     }
 
     private PreviewRenderer.Prepared prepare(ResourceScript.Frame frame) throws IOException {
@@ -899,10 +910,15 @@ public final class GamePreview {
                             group=new OutlineGroup(draws.size(),new ArrayList<>());
                             outlines.put(actor,group);
                         }
-                        group.outlines().add(new Draw(outline,drawX,drawY,flip,"霸体轮廓 · "+track.label(),opacity,Double.NaN,true));
+                        group.outlines().add(new Draw(outline,drawX,drawY,flip,"霸体轮廓 · "+track.label(),opacity,Double.NaN,true,null));
                     }
                 }
-                draws.add(new Draw(prepared,drawX,drawY,flip,track.label(),opacity,faceLeft?-clipX:clipX));
+                int ordinal=track.firstSourceFrame()+(pinned!=null?pinned:track.timeline().frameAt(frameTime,loopTrack));
+                var sourceFrames=track.visualStyle().sourceFrames();
+                if(!sourceFrames.isEmpty())ordinal=sourceFrames.get(ordinal);
+                AnimationLayer layer=track.path().endsWith(".ani")
+                        ?new AnimationLayer(track.key(),layerLabel(track.label()),track.path(),ordinal):null;
+                draws.add(new Draw(prepared,drawX,drawY,flip,track.label(),opacity,faceLeft?-clipX:clipX,false,layer));
             }catch(IOException|IllegalArgumentException failure){warn(track.path()+"："+failure.getMessage());}
         }
         for(var track:particles){
@@ -922,7 +938,8 @@ public final class GamePreview {
             for(var particle:sample.particles()){
                 if(draws.size()>=512){warn("当前帧的粒子绘制超过 512 层");break;}
                 if(particle.alpha()<=0&&!attacks)continue;
-                var frame=track.animations().get(particle.object()).sample(particle.age(),false);
+                var animation=track.animations().get(particle.object());
+                var frame=animation.timeline().sample(particle.age(),false);
                 boolean spriteVisible=particle.alpha()>0&&visibleParticle(frame);
                 if(!spriteVisible&&(!attacks||frame==null||frame.combat().attack().isEmpty()))continue;
                 try {
@@ -933,8 +950,10 @@ public final class GamePreview {
                     if(attacks)for(var box:frame.combat().attack())
                         addVolume(volumes,CombatDebug.Kind.ATTACK,box,x,y,faceLeft,track.label());
                     if(!spriteVisible)continue;
+                    AnimationLayer layer=animation.path().isEmpty()?null:new AnimationLayer(track.key()+"/"+particle.sequence(),
+                            track.label()+" · 粒子 "+(particle.sequence()+1),animation.path(),animation.timeline().frameAt(particle.age(),false));
                     draws.add(new Draw(prepare(frame),x,y,faceLeft,track.label(),particle.alpha(),
-                            mirrored?-track.clipX():track.clipX()));
+                            mirrored?-track.clipX():track.clipX(),false,layer));
                 }catch(IOException|IllegalArgumentException failure){warn(track.path()+"："+failure.getMessage());}
             }
         }
@@ -949,6 +968,25 @@ public final class GamePreview {
                 volumes==null?List.of():List.copyOf(volumes));
     }
 
+    private static String layerLabel(String label) {
+        String extra="附加角色 · ";
+        if(label.startsWith(extra))return extra+layerLabel(label.substring(extra.length()));
+        return switch(label){
+            case "body" -> "身体";
+            case "weapon" -> "武器";
+            case "title name" -> "称号";
+            case "skin avatar" -> "皮肤";
+            case "coat avatar" -> "上衣";
+            case "pants avatar" -> "下装";
+            case "hair avatar" -> "头发";
+            case "hat avatar" -> "帽子";
+            case "shoes avatar" -> "鞋";
+            case "face avatar" -> "脸部";
+            case "breast avatar" -> "胸部";
+            case "waist avatar" -> "腰部";
+            default -> label;
+        };
+    }
     private void addAttackAreas(List<Act1SkillSequence.AttackArea> areas) {
         attackAreas=List.copyOf(areas);
         for(var area:attackAreas){
@@ -1048,7 +1086,7 @@ public final class GamePreview {
         }
         for(var track:particles){
             long end=Math.min(duration,track.end());
-            for(var animation:track.animations())indexFrames(starts,animation,track.start(),end,0,null);
+            for(var animation:track.animations())indexFrames(starts,animation.timeline(),track.start(),end,0,null);
             // The PTL continues moving after its sprite stops changing.
             if(end>track.start())starts.add(end-1);
             if(end<duration)starts.add(end);
