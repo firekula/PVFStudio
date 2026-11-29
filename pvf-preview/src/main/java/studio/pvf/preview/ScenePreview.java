@@ -30,6 +30,8 @@ public final class ScenePreview {
     private EmitterVisual hitParticles;
     private boolean hitLoaded;
     private ActorActionInfo actionInfo;
+    private Track playbackTrack;
+    private boolean actionPreview;
     private final List<Emitter> emitters = new ArrayList<>();
     private final List<ObjectCollision> objectCollisions = new ArrayList<>();
     private final Map<String, Double> scrolls = new HashMap<>();
@@ -159,6 +161,7 @@ public final class ScenePreview {
         var kind=CompositionChoice.actorKind(path);
         if(kind==null)throw new IOException("该文件没有角色动作");
         ScenePreview scene=new ScenePreview(lookup,sprites,variants,new Rectangle2D.Double(-1,-1,2,2),List.of(),true);
+        scene.actionPreview=true;
         scene.attackMotion=motion.tag().equals("attack motion")||motion.tag().equals("attack action");
         scene.recoveringMotion=motion.tag().startsWith("damage motion")||motion.tag().equals("down motion")||motion.tag().equals("overturn motion");
         var registrations=new ArrayList<Integer>();
@@ -174,6 +177,7 @@ public final class ScenePreview {
         scene.addEntity(new EntityScript.Spawn(kind,id,0,-SceneCoordinates.ORIGIN_Y,0,false,false,false,0),new Resolved(path,text),motion);
         scene.sortTracks();
         var body=scene.bodies.get(0);
+        scene.playbackTrack=body!=null?body:scene.tracks.stream().findFirst().orElse(null);
         try{
             scene.actionInfo=ActorActionInfo.read(path,text,motion,scene.entities.get(0).animations(),
                     body==null?"":body.path(),lookup);
@@ -208,21 +212,35 @@ public final class ScenePreview {
     }
 
     public ActorActionInfo actionInfo(){return actionInfo;}
+    /** An actor pose has a master ANI. A room or particle scene has independent tracks. */
+    public boolean isActionPreview(){return actionPreview;}
+    public AnimationTimeline playbackTimeline(){return playbackTrack==null?null:playbackTrack.timeline();}
+    public int playbackFrame(Rendered rendered){
+        if(playbackTrack==null)return -1;
+        return rendered.activeFrames().getOrDefault(playbackTrack.order()+":"+playbackTrack.path(),-1);
+    }
     public String actorFrameDetails(long ms,boolean loop){
-        Track body=bodies.get(0);if(body==null || actionInfo==null)return "";
-        var f=body.timeline().sample(ms,loop);if(f==null)return "";
-        return "身体帧 "+body.timeline().frameAt(ms,loop)+" · "+f.combat().damageType()
+        if(playbackTrack==null || actionInfo==null)return "";
+        int frame=playbackTrack.timeline().frameAt(ms,loop);
+        return frame<0?"":"身体帧 "+frame+" · "+actorFrameDetails(frame);
+    }
+    public String actorFrameDetails(int index){
+        if(playbackTrack==null || actionInfo==null || index<0)return "";
+        var f=playbackTrack.timeline().frame(index);
+        return f.combat().damageType()
                 +" · 攻击框 "+f.combat().attack().size()+" · 受击框 "+f.combat().hurt().size()
                 +(actionInfo.shadow()<0?"":" · SHADOW "+actionInfo.shadow());
     }
     public ScenePreview stunSample()throws IOException{
         if(actionInfo==null || !actionInfo.hasStun())throw new IOException("动作没有眩晕结果");
         ScenePreview sample=new ScenePreview(lookup,sprites,variants,new Rectangle2D.Double(-1,-1,2,2),List.of(),true);
+        sample.actionPreview=true;
         for(String path:List.of(ActorActionInfo.STUN_BACK,ActorActionInfo.STUN_FRONT)){
             String ani=lookup.read(path);
             if(ani==null)throw new IOException("找不到眩晕动画 "+path);
             sample.addTrack(path,ResourceScript.animation(ani),0,0,0,0,1,false,false,-1,0);
         }
+        sample.playbackTrack=sample.tracks.stream().filter(track->track.timeline().frameCount()>0).findFirst().orElse(null);
         sample.fitActor(EntityScript.Kind.PASSIVE);
         return sample;
     }
@@ -611,23 +629,34 @@ public final class ScenePreview {
     }
 
     private boolean eligible(int id,long time,boolean loop,ArmorMode mode,long trigger,int percent){
+        return eligible(id,time,loop,mode,trigger,motionTime(time,percent),-1);
+    }
+
+    private boolean eligible(int id,long time,boolean loop,ArmorMode mode,long trigger,long local,int selected){
         if(time<0||mode==ArmorMode.OFF||recoveringMotion)return false;
         Track body=bodies.get(id);var state=armorStates.get(id);
         if(body==null||state==null)return false;
         if(mode==ArmorMode.FORCE)return time>=trigger;
-        long local=motionTime(time,percent);
-        var frame=body.timeline().sample(local,loop);
+        var frame=useSelectedFrame(body,selected,local)?body.timeline().frame(selected):body.timeline().sample(local,loop);
         return frame!=null && (frame.combat().damageType()==CombatFrame.DamageType.SUPERARMOR || state.permanent()
                 || attackMotion && state.onAttack() && (loop||local<body.timeline().duration()));
     }
 
+    public static int armorHitDuration(){return MonsterArmor.HIT_DURATION;}
     public boolean canPreviewArmorHit(long time,boolean loop,ArmorMode mode,long trigger,int percent){
         return actionInfo!=null && eligible(0,time,loop,mode,trigger,percent);
     }
 
     public Rendered render(long milliseconds,boolean forceLoop,boolean includeConditional,ArmorMode mode,long triggeredAt,
                            int motionPercent,long hitAt)throws IOException{
-        long poseTime=motionTime(milliseconds,motionPercent);
+        return render(milliseconds,forceLoop,includeConditional,mode,triggeredAt,motionPercent,hitAt,-1);
+    }
+
+    /** A scrubbed frame may have DELAY 0, sharing its timestamp with the next pose. */
+    public Rendered render(long milliseconds,boolean forceLoop,boolean includeConditional,ArmorMode mode,long triggeredAt,
+                           int motionPercent,long hitAt,int selectedFrame)throws IOException{
+        long poseTime=selectedFrame>=0 && playbackTrack!=null
+                ? playbackTrack.timeline().frameStart(selectedFrame) : motionTime(milliseconds,motionPercent);
         long hitAge=hitAt<0||milliseconds<hitAt||milliseconds-hitAt>=MonsterArmor.HIT_DURATION
                 ||!canPreviewArmorHit(hitAt,forceLoop,mode,triggeredAt,motionPercent)?-1:milliseconds-hitAt;
         var styles=new HashMap<Integer,MonsterArmor.Style>();
@@ -635,8 +664,11 @@ public final class ScenePreview {
             int id=entry.getKey();Track body=bodies.get(id);
             if(body==null || mode==ArmorMode.OFF || recoveringMotion || mode==ArmorMode.FORCE && milliseconds<triggeredAt)continue;
             long elapsed=body.timeline().authoredArmorElapsed(poseTime,forceLoop);
+            if(useSelectedFrame(body,selectedFrame,poseTime) && selectedFrame!=body.timeline().frameAt(poseTime,forceLoop)){
+                elapsed=body.timeline().frame(selectedFrame).combat().damageType()==CombatFrame.DamageType.SUPERARMOR?0:-1;
+            }
             if(elapsed>=0 && actionInfo!=null && motionPercent!=100)elapsed=Math.round(elapsed*100d/motionPercent);
-            if(elapsed>=0 || eligible(id,milliseconds,forceLoop,mode,triggeredAt,motionPercent))
+            if(elapsed>=0 || eligible(id,milliseconds,forceLoop,mode,triggeredAt,poseTime,selectedFrame))
                 styles.put(id,MonsterArmor.Style.at(milliseconds,elapsed,id==0?hitAge:-1));
         }
         var contourLayers=new LinkedHashMap<Track,Draw>();
@@ -648,9 +680,10 @@ public final class ScenePreview {
         for (Track track : tracks) {
             NpkResources.checkInterrupted();
             if (track.entity() >= 0 && entities.get(track.entity()).spawn().conditional() && !includeConditional) continue;
-            int index = track.timeline().frameAt(poseTime, forceLoop);
+            boolean pinned=useSelectedFrame(track,selectedFrame,poseTime);
+            int index = pinned?selectedFrame:track.timeline().frameAt(poseTime, forceLoop);
             if (index < 0) continue;
-            ResourceScript.Frame frame = track.timeline().sample(poseTime, forceLoop);
+            ResourceScript.Frame frame = pinned?track.timeline().frame(index):track.timeline().sample(poseTime, forceLoop);
             active.put(track.order() + ":" + track.path(), index);
             addCombatLayer(combatLayers, frame, track.entity(), track.path(), track.x(), track.y(), track.mirrored(), track.scroll());
             try {
@@ -681,7 +714,7 @@ public final class ScenePreview {
         for(var item:contourLayers.entrySet()){
             NpkResources.checkInterrupted();
             var track=item.getKey();var layer=item.getValue();var style=styles.get(track.entity());
-            var frame=track.timeline().sample(poseTime,forceLoop);
+            var frame=useSelectedFrame(track,selectedFrame,poseTime)?track.timeline().frame(selectedFrame):track.timeline().sample(poseTime,forceLoop);
             var sprite=layer.prepared().source();
             var key=new Mask(sprite,style.color(),style.hit());
             boolean body=track==bodies.get(track.entity());
@@ -727,6 +760,12 @@ public final class ScenePreview {
         return new Rendered(List.copyOf(draws), List.copyOf(collisions), movable, bounds, milliseconds,
                 Map.copyOf(active), List.copyOf(warnings), tileCount, tracks.size(), List.copyOf(views),
                 (int) entities.stream().filter(entity -> entity.spawn().conditional()).count(), List.copyOf(objectCollisions), emitters.size()+(hitAge>=0 && hitParticles!=null?1:0), particles.count, cameraLimits, town, List.copyOf(combatLayers));
+    }
+
+    private boolean useSelectedFrame(Track track,int selected,long time){
+        if(selected<0 || playbackTrack==null)return false;
+        return track==playbackTrack || armorParts.contains(track) && selected<track.timeline().frameCount()
+                && track.timeline().frameStart(selected)==time;
     }
 
     private void addCombatLayer(List<CombatDebug.Layer> layers, ResourceScript.Frame frame, int entity, String path,

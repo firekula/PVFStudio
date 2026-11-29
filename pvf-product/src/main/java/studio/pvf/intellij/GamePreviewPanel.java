@@ -30,11 +30,12 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
     private final JButton play=new JButton("播放"),facing=new JButton("朝右"),choose=new JButton("选择资源目录");
     private final JComboBox<String> speed=new JComboBox<>(new String[]{"0.25×","0.5×","1×","2×","4×"});
     private final JComboBox<String> zoom=new JComboBox<>(new String[]{"角色视角","全效果","100%","200%","400%"});
-    private final JCheckBox loop=new JCheckBox("循环",true);
+    private final JCheckBox autoPlay=new JCheckBox("自动播放"),loop=new JCheckBox("循环播放",true);
+    private final JButton previous=new JButton("◀"),next=new JButton("▶");
     private final JCheckBox attackBoxes=new JCheckBox("攻击框"), hurtBoxes=new JCheckBox("受击框");
     private final JCheckBox boxCoordinates=new JCheckBox("框坐标");
-    private final JSlider timeline=new JSlider(0,1000,0);
-    private final JLabel time=new JLabel("0 ms");
+    private final JSlider timeline=new JSlider(1,1,1);
+    private final JLabel time=new JLabel("帧 0 / 0");
     private final GameTooltipPanel info=new GameTooltipPanel();
     private final JEditorPane details=new JEditorPane("text/html","");
     private final JLabel itemIcon=new JLabel();
@@ -57,11 +58,13 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
     private Path settings;
     private long settingsGeneration,choiceRevision;
     private boolean resetSelectedSlot;
+    private int selectedFrame=-1;
+    private long cursorRevision;
     private boolean chapterTwo;
     private boolean dividerPlaced;
     private record Choice(String key,String label){@Override public String toString(){return label;}}
     private record Wear(String slot,String path){@Override public String toString(){return slot+" · "+path.substring(path.lastIndexOf('/')+1);}}
-    private record Loaded(GameItemInfo info,GamePreview preview,GamePreview.Rendered frame,String job,String slot,int maximum,int level,java.awt.image.BufferedImage icon,String iconWarning,List<String> animations) {}
+    private record Loaded(GameItemInfo info,GamePreview preview,GamePreview.Rendered frame,String job,String slot,int maximum,int level,java.awt.image.BufferedImage icon,String iconWarning,List<String> animations,int selectedFrame,long position) {}
 
     GamePreviewPanel(Supplier<NpkResources> resources,Runnable chooseResources) {
         this(resources,chooseResources,p->{});
@@ -93,33 +96,43 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         inspector.addTab("穿戴搭配",outfitPage);inspector.addTab("资源",scroll(details));inspector.setMinimumSize(new Dimension(210,150));
         split.setLeftComponent(canvas);split.setRightComponent(inspector);split.setResizeWeight(.7);split.setBorder(null);add(split);
         JPanel footer=new JPanel();footer.setLayout(new BoxLayout(footer,BoxLayout.Y_AXIS));
-        JPanel transport=new JPanel(new Wrap(4,2));JButton previous=new JButton("◀"),next=new JButton("▶");previous.setName("game-previous");next.setName("game-next");play.setName("game-play");timeline.setName("game-timeline");
+        JPanel transport=new JPanel(new Wrap(4,2));previous.setName("game-previous");next.setName("game-next");play.setName("game-play");timeline.setName("game-timeline");
+        autoPlay.setName("game-autoplay");loop.setName("game-loop");time.setName("game-frame-label");
+        previous.setToolTipText("上一帧");next.setToolTipText("下一帧");
         attackBoxes.setName("game-attack-boxes");hurtBoxes.setName("game-hurt-boxes");
         boxCoordinates.setName("game-hit-box-coordinates");boxCoordinates.setVisible(false);
         attackBoxes.setToolTipText("显示当前帧的攻击判定范围（红色）。单击框查看坐标与尺寸。");
         hurtBoxes.setToolTipText("显示当前帧的角色和目标受击范围（蓝色、黄色）。单击框查看坐标与尺寸。");
         boxCoordinates.setToolTipText("同时显示所有判定框的坐标与尺寸。");
-        transport.add(previous);transport.add(play);transport.add(next);transport.add(speed);transport.add(loop);transport.add(zoom);
+        transport.add(previous);transport.add(play);transport.add(next);transport.add(speed);transport.add(autoPlay);transport.add(loop);transport.add(zoom);
         transport.add(attackBoxes);transport.add(hurtBoxes);transport.add(boxCoordinates);transport.add(time);
         speed.setSelectedIndex(2);footer.add(transport);footer.add(timeline);add(footer,BorderLayout.SOUTH);
-        job.addActionListener(e->{if(!changing){selectedJob=((Choice)job.getSelectedItem()).key();selectedAction="waiting motion";reload();saveSettings();}});
-        action.addActionListener(e->{if(!changing&&action.getSelectedItem() instanceof Choice choice){selectedAction=choice.key();if(source!=null&&source.path().endsWith(".skl"))selectedEffect="actor";reload();saveSettings();}});
+        job.addActionListener(e->{if(!changing){selectedJob=((Choice)job.getSelectedItem()).key();selectedAction="waiting motion";newPlayback();saveSettings();}});
+        action.addActionListener(e->{if(!changing&&action.getSelectedItem() instanceof Choice choice){selectedAction=choice.key();if(source!=null&&source.path().endsWith(".skl"))selectedEffect="actor";newPlayback();saveSettings();}});
         effect.addActionListener(e->{
             if(changing)return;
             selectedEffect=effect.getSelectedItem() instanceof GameEffectRecipes.Effect item?item.key():"";
             if(source!=null){
                 rememberedEffects.put(source.path(),selectedEffect);
-                autoPlayPending=source.path().endsWith(".skl")&&!selectedEffect.equals("actor");
             }
-            reload();
+            newPlayback();
             saveSettings();
         });
         level.addChangeListener(e->{if(!changing){if(source!=null)levels.put(source.path(),((Number)level.getValue()).intValue());reload();saveSettings();}});choose.addActionListener(e->this.chooseResources.run());
         facing.addActionListener(e->{canvas.clearSelection();mirrored=!mirrored;facing.setText(mirrored?"朝左":"朝右");requestFrame();});
-        play.addActionListener(e->{if(playing)pause();else startPlayback();});
-        previous.addActionListener(e->seek(Math.max(0,clock.milliseconds()-16)));next.addActionListener(e->seek(loop.isSelected()?clock.milliseconds()+16:Math.min(model==null?60000:model.duration(),clock.milliseconds()+16)));
+        play.addActionListener(e->{if(playing){autoPlayPending=false;pauseAtVisibleFrame();}else startPlayback();});
+        previous.addActionListener(e->stepFrame(-1));next.addActionListener(e->stepFrame(1));
+        autoPlay.addItemListener(e->{
+            autoPlayPending=autoPlay.isSelected();
+            if(autoPlayPending)startPendingPlayback();else pauseAtVisibleFrame();
+        });
+        loop.addItemListener(e->{
+            if(model!=null && !loop.isSelected() && clock.milliseconds()>=model.playbackDuration())
+                clock.seek(clock.milliseconds()%model.playbackDuration());
+            requestFrame();
+        });
         speed.addActionListener(e->clock.speed(switch(speed.getSelectedIndex()){case 0->.25;case 1->.5;case 3->2;case 4->4;default->1;}));
-        timeline.addChangeListener(e->{if(!changing)seek(timeline.getValue());});
+        timeline.addChangeListener(e->{if(!changing)seekFrame(timeline.getValue()-1);});
         zoom.addActionListener(e->{canvas.freeZoom=0;canvas.panX=0;canvas.panY=0;canvas.repaint();});
         ActionListener boxVisibility=e->{
             boxCoordinates.setVisible(showBoxes());
@@ -137,7 +150,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         addHierarchyListener(e->{
             if((e.getChangeFlags()&HierarchyEvent.SHOWING_CHANGED)==0)return;
             if(!isShowing()){
-                if(model!=null&&model.usingSequence())autoPlayPending=true;
+                autoPlayPending=autoPlayPending||playing&&autoPlay.isSelected();
                 pause();
             }else{
                 long ticket=generation;
@@ -146,6 +159,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         });
         select(job,selectedJob);level.setVisible(false);levelLabel.setVisible(false);timer.setRepeats(true);
     }
+    void bindPlayback(PreviewPlaybackPreferences prefs){prefs.bind(autoPlay,loop);}
     private static JScrollPane scroll(JComponent pane){var result=new JScrollPane(pane);result.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);result.setBorder(null);return result;}
     private void responsive() {
         int orientation = getWidth() < 610 ? JSplitPane.VERTICAL_SPLIT : JSplitPane.HORIZONTAL_SPLIT;
@@ -186,17 +200,26 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
             selectedEffect=value==null?"":rememberedEffects.getOrDefault(value.path(),"");
             canvas.panX=canvas.panY=canvas.freeZoom=0;
             resetSelectedSlot=true;
-            autoPlayPending=value!=null&&value.path().endsWith(".skl")&&!selectedEffect.equals("actor");
-        }
-        reload();
+            newPlayback();
+        }else reload();
     }
     void resourcesChanged(){reload();}
+    private void newPlayback(){
+        pause();selectedFrame=0;clock.seek(0);
+        autoPlayPending=source!=null && autoPlay.isSelected();
+        reload();
+    }
     private void reload() {
         if(closed)return;
         long ticket=++generation;
-        if(playing&&model!=null&&model.usingSequence())autoPlayPending=true;
+        if(playing)autoPlayPending=true;
         pause();canvas.clearSelection();renderPending=false;renderAgain=false;model=null;
+        int requestedFrame=selectedFrame;
+        long position=clock.milliseconds();
+        boolean repeat=loop.isSelected();
         sourceTools.setVisible(false);
+        setFrameControls(0,-1);
+        play.setEnabled(false);
         if(source==null){canvas.frame=null;canvas.error="选择装备、装扮或技能";canvas.repaint();return;}
         ResourcePreviewPanel.Source snapshot=source;Set<String> files=paths;NpkResources indexed=resources.get();
         String requested=selectedJob,motion=selectedAction,selectedVisual=selectedEffect;int requestedLevel=levels.getOrDefault(snapshot.path(),1);boolean legacy=act1,reset=resetSelectedSlot,mirror=mirrored;
@@ -223,14 +246,26 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
                 for(var choice:choices) if(choice.path().endsWith(".ani")) animations.add(choice.path());
                 animations.retainAll(files);
             }
-            var loaded=new Loaded(metadata,preview,preview==null?null:preview.render(0,mirror,false,attacks,hurts),selected,slot,maximum,chosen,icon,iconWarning,List.copyOf(animations));
+            int pinned=preview==null?-1:Math.min(requestedFrame,preview.frameCount()-1);
+            long restored=position;
+            GamePreview.Rendered initial=null;
+            if(preview!=null && preview.frameCount()>0){
+                if(pinned>=0){
+                    restored=preview.frameStart(pinned);
+                    initial=preview.renderFrame(pinned,mirror,attacks,hurts);
+                }else{
+                    if(!repeat)restored=Math.min(position,preview.playbackDuration());
+                    initial=preview.render(!repeat&&restored==preview.playbackDuration()?restored-1:restored,mirror,repeat,attacks,hurts);
+                }
+            }
+            var loaded=new Loaded(metadata,preview,initial,selected,slot,maximum,chosen,icon,iconWarning,List.copyOf(animations),pinned,restored);
             SwingUtilities.invokeLater(()->{if(closed||ticket!=generation)return;accept(loaded,attacks,hurts);});
         }catch(Exception failure){SwingUtilities.invokeLater(()->{if(closed||ticket!=generation)return;canvas.frame=null;canvas.error="预览失败："+failure.getMessage();message.setText("配置无法预览 · 查看代码或重新选择资源");info.showStatus(snapshot.path()+"\n"+canvas.error);facing.setEnabled(true);canvas.repaint();});}});
     }
     private void accept(Loaded loaded,boolean attacks,boolean hurts) {
         model=loaded.preview();
         boolean skill=source.path().endsWith(".skl");
-        boolean playable=model!=null&&model.unavailableReason().isEmpty();
+        boolean playable=model!=null&&model.unavailableReason().isEmpty()&&model.frameCount()>0;
         boolean sameBoxes=attacks==attackBoxes.isSelected() && hurts==hurtBoxes.isSelected();
         canvas.frame=playable&&sameBoxes?loaded.frame():null;
         canvas.error=model==null?"请选择配套的资源目录":model.unavailableReason();
@@ -264,7 +299,6 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
             }
             model.appearance().wearing().forEach((slot,path)->wearing.addElement(new Wear(slot,path.isEmpty()?"（隐藏）":path)));
             canvas.actorView=model.actorBounds();
-            timeline.setMaximum((int)Math.min(60000,model.duration()));timeline.setValue(0);
             details.setText(resourceHtml(model).replace("</body>",loaded.iconWarning().isEmpty()?"</body>":"<p>"+html(loaded.iconWarning())+"</p></body>"));
             message.setText(playable?summary(model.warnings()):model.unavailableReason());
         }else{details.setText("请选择当前 PVF 对应的客户端或 ImagePacks2 目录。");message.setText("属性说明已加载 · 请选择资源目录查看动画");}
@@ -275,10 +309,9 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         sourceTools.setVisible((skill||character)&&!loaded.animations().isEmpty());
         effect.setVisible(effect.getItemCount()>1);
         changing=false;
-        clock.seek(0);
-        time.setText("0 ms");
+        clock.seek(loaded.position());selectedFrame=loaded.selectedFrame();
+        if(playable)showFrameTime(loaded.frame(),selectedFrame);else setFrameControls(0,-1);
         play.setEnabled(playable);
-        timeline.setEnabled(playable);
         facing.setEnabled(playable);
         startPendingPlayback();
         if(playable&&(!sameBoxes||showBoxes()))requestFrame();
@@ -288,47 +321,99 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
     private void requestFrame() {
         if(model==null||closed||canvas.selectedVolume>=0||!model.unavailableReason().isEmpty())return;
         if(renderPending){renderAgain=true;return;}
-        if(playing&&!loop.isSelected()&&clock.milliseconds()>=model.duration()){pause();clock.seek(model.duration());}
-        GamePreview snapshot=model;long ticket=generation,time=clock.milliseconds();boolean mirror=mirrored,repeat=loop.isSelected();
+        if(model.frameCount()==0)return;
+        long duration=model.playbackDuration();
+        if(playing&&!loop.isSelected()&&clock.milliseconds()>=duration){
+            pause();
+            clock.seek(duration);
+        }
+        GamePreview snapshot=model;
+        long ticket=generation,revision=cursorRevision,elapsed=clock.milliseconds();
+        boolean mirror=mirrored,repeat=loop.isSelected();
+        int pinned=selectedFrame;
+        long time=!repeat&&elapsed>=duration?duration-1:elapsed;
+        if(!repeat && elapsed>=duration && model.frameStart(model.frameCount()-1)>=duration-1)
+            pinned=model.frameCount()-1;
+        int renderIndex=pinned;
         boolean attacks=attackBoxes.isSelected(),hurts=hurtBoxes.isSelected();renderPending=true;
-        worker.execute(()->{try{var frame=snapshot.render(time,mirror,repeat,attacks,hurts);SwingUtilities.invokeLater(()->{
+        worker.execute(()->{try{var frame=renderIndex>=0?snapshot.renderFrame(renderIndex,mirror,attacks,hurts)
+                    :snapshot.render(time,mirror,repeat,attacks,hurts);SwingUtilities.invokeLater(()->{
             if(closed||ticket!=generation)return;
             renderPending=false;boolean again=renderAgain;renderAgain=false;
             // A click pins the frame the user actually saw, even if a later one was being rendered.
             if(canvas.selectedVolume>=0)return;
-            if(attacks!=attackBoxes.isSelected() || hurts!=hurtBoxes.isSelected()){requestFrame();return;}
+            if(revision!=cursorRevision || repeat!=loop.isSelected() || attacks!=attackBoxes.isSelected()
+                    || hurts!=hurtBoxes.isSelected()){requestFrame();return;}
             canvas.frame=frame;canvas.error="";
-            if(!again)showFrameTime(frame);
+            showFrameTime(frame,renderIndex);
             canvas.repaint();
             if(again)requestFrame();
         });}catch(Exception failure){SwingUtilities.invokeLater(()->{if(closed||ticket!=generation)return;renderPending=false;renderAgain=false;if(canvas.selectedVolume>=0)return;pause();message.setText("渲染失败："+failure.getMessage());});}});
     }
     private boolean showBoxes(){return attackBoxes.isSelected() || hurtBoxes.isSelected();}
 
-    private void showFrameTime(GamePreview.Rendered frame){
-        long displayed=frame.milliseconds(),duration=model.duration();
+    private void setFrameControls(int count,int index){
         changing=true;
-        timeline.setValue((int)(displayed>duration?displayed%duration:displayed));
+        timeline.setMaximum(Math.max(1,count));
+        timeline.setValue(Math.max(1,index+1));
         changing=false;
-        time.setText(displayed+" ms");
+        timeline.setEnabled(count>1);
+        previous.setEnabled(index>0);
+        next.setEnabled(index>=0&&index+1<count);
+        time.setText("帧 "+(index+1)+" / "+count);
+    }
+
+    private void showFrameTime(GamePreview.Rendered frame,int pinned){
+        long elapsed=frame.milliseconds();
+        if(loop.isSelected())elapsed%=model.playbackDuration();
+        setFrameControls(model.frameCount(),pinned>=0?pinned:model.frameAtTime(elapsed));
+        time.setToolTipText(frame.milliseconds()+" ms");
         message.setText(summary(frame.warnings()));
     }
-    private void seek(long time){pause();canvas.clearSelection();clock.seek(time);requestFrame();}
+
+    private void stepFrame(int delta){
+        if(model!=null && model.frameCount()>0)
+            seekFrame(Math.max(0,Math.min(model.frameCount()-1,timeline.getValue()-1+delta)));
+    }
+
+    private void seekFrame(int index){
+        if(model==null || index<0 || index>=model.frameCount())return;
+        autoPlayPending=false;
+        pause();canvas.clearSelection();
+        selectedFrame=index;
+        cursorRevision++;
+        clock.seek(model.frameStart(index));
+        setFrameControls(model.frameCount(),index);
+        requestFrame();
+    }
+
+    void seekMilliseconds(long time){
+        autoPlayPending=false;
+        pause();canvas.clearSelection();
+        selectedFrame=-1;cursorRevision++;
+        clock.seek(time);requestFrame();
+    }
+    private void pauseAtVisibleFrame(){
+        boolean wasPlaying=playing;
+        pause();
+        if(wasPlaying && canvas.frame!=null){
+            clock.seek(canvas.frame.milliseconds());
+            cursorRevision++; // Discard timer requests issued before the user paused.
+        }
+    }
     private void pause(){timer.stop();clock.pause();playing=false;play.setText("播放");}
     private void startPendingPlayback(){
         if(model==null||!isShowing())return;
-        boolean restart=autoPlayPending&&model.usingSequence();
-        autoPlayPending=false;
-        if(restart){
-            zoom.setSelectedIndex(1);
-            clock.seek(0);
+        if(autoPlayPending){
+            autoPlayPending=false;
+            if(model.usingSequence())zoom.setSelectedIndex(1);
             startPlayback();
         }
     }
     private void startPlayback(){
-        if(model==null||!model.unavailableReason().isEmpty())return;
-        canvas.clearSelection();
-        if(!loop.isSelected()&&clock.milliseconds()>=model.duration())clock.seek(0);
+        if(model==null||!model.unavailableReason().isEmpty()||model.frameCount()==0)return;
+        if(selectedFrame==model.frameCount()-1 || clock.milliseconds()>=model.playbackDuration())clock.seek(0);
+        canvas.clearSelection();selectedFrame=-1;cursorRevision++;
         clock.play();
         playing=true;
         play.setText("暂停");
@@ -354,7 +439,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
     }
 
     void deactivate(){
-        if(model!=null&&model.usingSequence())autoPlayPending=true;
+        autoPlayPending=autoPlayPending||playing&&autoPlay.isSelected();
         ++generation;
         pause();canvas.clearSelection();
         renderPending=false;
@@ -447,7 +532,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
             selectedVolume=picked;
             pause();
             clock.seek(frame.milliseconds());
-            showFrameTime(frame);
+            showFrameTime(frame,selectedFrame);
             repaint();
         }
         private List<CombatDebug.Volume> visibleVolumes(){

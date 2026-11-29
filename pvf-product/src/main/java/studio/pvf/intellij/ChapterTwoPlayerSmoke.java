@@ -5,7 +5,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.JComboBox;
-import javax.swing.JSlider;
 import studio.pvf.preview.CharacterAppearance;
 import static studio.pvf.intellij.GamePreviewWorkbenchSmoke.current;
 import static studio.pvf.intellij.GamePreviewWorkbenchSmoke.field;
@@ -35,7 +34,7 @@ final class ChapterTwoPlayerSmoke {
             if(job.equals("gunner")){
                 selectMotion(game,"gaebolgpunch.ani");
                 await(()->current(game)!=null&&current(game).boundSkill().equals("skill/gunner/gaebolgpunch.skl"));
-                edt(()->{named(game,"game-timeline",JSlider.class).setValue(220);return null;});
+                edt(()->{game.seekMilliseconds(220);return null;});
                 await(()->rendered(game)!=null&&rendered(game).milliseconds()==220&&rendered(game).draws().stream().anyMatch(d->d.label().equals("gaebolgpunch")));
                 edt(()->{screenshot(frame,output.resolve("gunner-switch.png"));return null;});
             }
@@ -45,7 +44,7 @@ final class ChapterTwoPlayerSmoke {
         await(()->current(game)!=null&&current(game).appearance().job().equals("fighter")&&ready(frame));
         selectMotion(game,"blockbuster.ani");
         await(()->bound(game)&&current(game).animationSources().stream().filter(s->s.contains("/effect/animation/blockbuster")).count()==3);
-        edt(()->{named(game,"game-timeline",JSlider.class).setValue(220);return null;});
+        edt(()->{game.seekMilliseconds(220);return null;});
         await(()->rendered(game)!=null&&rendered(game).milliseconds()==220&&rendered(game).draws().stream().anyMatch(d->d.label().equals("blockbusterglow")));
         edt(()->{
             rows.add("brick\t"+current(game).boundSkill()+"\t"+rendered(game).draws().stream().map(d->d.label()).toList());
@@ -54,7 +53,7 @@ final class ChapterTwoPlayerSmoke {
         var tabs=edt(()->components(frame,EditorTabs.class).getFirst());
         await(()->tabs.getToolTipTextAt(tabs.getSelectedIndex()).startsWith("skill/fighter/blockbuster.skl [")&&bound(game)
                 &&rendered(game)!=null&&ready(frame));
-        edt(()->{named(game,"game-timeline",JSlider.class).setValue(220);return null;});
+        edt(()->{game.seekMilliseconds(220);return null;});
         await(()->rendered(game)!=null&&rendered(game).milliseconds()==220);
         edt(()->{screenshot(frame,output.resolve("bound-skill.png"));return null;});
         ResourceDesignSmoke.editCase(frame,edit,false,false,List.of(),false);

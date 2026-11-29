@@ -49,14 +49,14 @@ final class ComposedSceneSmoke {
             if(panel.renderedScene().draws().size()!=idle*9)throw new AssertionError("怪物攻击配置应激活组合霸体");
             choose(panel,"ArmyAnimation/Attack2.ani");
             waitFor(()->hasFrame(panel,"armyanimation/attack2.ani"),"attack 2");
-            edt(()->{for(var slider:components(panel,JSlider.class))if(slider.isShowing()){slider.setValue(150);break;}return null;});
+            edt(()->{panel.seekMilliseconds(150);return null;});
             waitFor(()->panel.renderedScene()!=null&&panel.renderedScene().milliseconds()==150,"attack time");
             capture(frame,panel,out,"tau-attack2-superarmor",log);
             if(panel.renderedScene().draws().stream().filter(d->d.prepared().source().img().equals("组合霸体轮廓")).count()!=idle*8)
                 throw new AssertionError("第二次攻击的组合霸体轮廓不完整");
             if(!panel.previewDetails().contains("[blow] [no blood]")||!panel.previewDetails().contains("30%"))
                 throw new AssertionError("牛头兵攻击 2 命中配置和眩晕概率");
-            edt(()->{for(var slider:components(panel,JSlider.class))if(slider.isShowing()){slider.setValue(600);break;}return null;});
+            edt(()->{panel.seekMilliseconds(600);return null;});
             waitFor(()->components(panel,JLabel.class).stream().anyMatch(l->l.getText()!=null&&l.getText().contains("UNBREAKABLE")),"无敌帧状态");
             edt(()->{button(panel,"眩晕样片").doClick();return null;});
             waitFor(()->hasFrame(panel,"stun1.ani")&&hasFrame(panel,"stun2.ani"),"命中触发的双层眩晕动画");
@@ -71,7 +71,7 @@ final class ComposedSceneSmoke {
             open(frame,"monster/headlessknight/headlessknight.mob");
             waitFor(()->hasFrame(panel,"knight_animation/stay.ani"),"无头骑士");
             for(int ms:new int[]{0,150,400,500,700}){
-                edt(()->{for(var slider:components(panel,JSlider.class))if(slider.isShowing()){slider.setValue(ms);break;}return null;});
+                edt(()->{panel.seekMilliseconds(ms);return null;});
                 waitFor(()->panel.renderedScene()!=null&&panel.renderedScene().milliseconds()==ms,"骑士轮廓 "+ms);
                 capture(frame,panel,out,"headless-armor-"+ms,log);
             }
@@ -196,7 +196,7 @@ final class ComposedSceneSmoke {
             waitFor(()->GamePreviewWorkbenchSmoke.current(game)!=null && GamePreviewWorkbenchSmoke.current(game).animationSources()
                     .contains("character/priest/animation/choppinghammer.ani"),"实际圣职者 ChoppingHammer 身体动作");
             for(int ms:new int[]{50,220}){
-                edt(()->{VisualDungeonWorkbenchSmoke.named(game,"game-timeline",JSlider.class).setValue(ms);return null;});
+                edt(()->{game.seekMilliseconds(ms);return null;});
                 waitFor(()->GamePreviewWorkbenchSmoke.rendered(game)!=null && GamePreviewWorkbenchSmoke.rendered(game).milliseconds()==ms,"圣职者动作时钟 "+ms);
                 var layers=GamePreviewWorkbenchSmoke.rendered(game).draws().stream().filter(GamePreview.Draw::armorOutline).count();
                 if((ms==50)!=(layers>0))throw new AssertionError(path+" "+ms+"ms 霸体层数 "+layers);
@@ -207,7 +207,7 @@ final class ComposedSceneSmoke {
         }
     }
     private static void seek(ResourcePreviewPanel panel,int ms)throws Exception{
-        edt(()->{for(var slider:components(panel,JSlider.class))if(slider.isShowing()){slider.setValue(ms);break;}return null;});
+        edt(()->{panel.seekMilliseconds(ms);return null;});
         waitFor(()->panel.renderedScene()!=null&&panel.renderedScene().milliseconds()==ms,"跳转："+ms);
     }
     private static boolean hasFrame(ResourcePreviewPanel panel,String suffix){

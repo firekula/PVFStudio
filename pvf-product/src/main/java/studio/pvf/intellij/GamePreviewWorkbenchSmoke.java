@@ -35,7 +35,7 @@ final class GamePreviewWorkbenchSmoke {
                     throw new AssertionError("Missing aimvitalpoint2.ani: "+current(game).animationSources());
                 });
                 var time=edt(()->named(game,"game-timeline",JSlider.class));
-                edt(()->{time.setValue(Math.max(1,time.getMaximum()/3));return null;});
+                edt(()->{time.setValue(Math.min(time.getMaximum(),Math.max(2,time.getMaximum()/3)));return null;});
                 await(()->renderedTime(game)>0 && !rendered(game).draws().isEmpty());
                 edt(()->{screenshot(frame,output.resolve("skill-preview.png"));
                     named(game,"game-edit-animation",JButton.class).doClick();return null;});
@@ -52,7 +52,7 @@ final class GamePreviewWorkbenchSmoke {
             edt(()->{frame.openEntry(avatar);return null;});
             await(()->ready(frame)&&loaded(game,"白色校服衬衫"));
             var tabs=edt(()->components(frame,EditorTabs.class).getFirst());var surface=edt(()->(VisualEditorSurface)tabs.getSelectedComponent());var code=edt(()->editor(tabs.getSelectedComponent()));String baseline=edt(()->code.getDocument().getText());
-            edt(()->{check(surface.mode()==VisualEditorSurface.Mode.DESIGN,"Game file did not default to preview");check(named(game,"game-canvas",JPanel.class).getWidth()>300,"Preview canvas is too narrow");screenshot(frame,output.resolve("game-avatar-1264.png"));named(game,"game-timeline",JSlider.class).setValue(150);return null;});
+            edt(()->{check(surface.mode()==VisualEditorSurface.Mode.DESIGN,"Game file did not default to preview");check(named(game,"game-canvas",JPanel.class).getWidth()>300,"Preview canvas is too narrow");screenshot(frame,output.resolve("game-avatar-1264.png"));game.seekMilliseconds(150);return null;});
             await(()->renderedTime(game)==150);
             edt(()->{button(game,"播放").doClick();((AnimationTimeline.Clock)field(game,"clock")).seek(current(game).duration()+300);return null;});
             await(()->renderedTime(game)>current(game).duration());edt(()->{button(game,"暂停").doClick();return null;});
@@ -74,7 +74,7 @@ final class GamePreviewWorkbenchSmoke {
             edt(()->{frame.validate();return null;});await(()->game.getWidth()<800);
             edt(()->{screenshot(frame,output.resolve("game-title-1024.png"));check(named(game,"game-play",JButton.class).isShowing(),"Playback disappeared in small window");check(SwingUtilities.convertRectangle(game.getParent(),game.getBounds(),frame).getMaxX()<=frame.getWidth(),"Game preview extends outside resized window");frame.setSize(1264,811);frame.openEntry("skill/gunner/laserrifle.skl");return null;});await(()->ready(frame)&&loaded(game,"激光炮"));
             edt(()->{named(game,"game-level",JSpinner.class).setValue(14);return null;});await(()->current(game)!=null&&current(game).info().rows().stream().anyMatch(r->r.label().equals("预览等级")&&r.value().startsWith("14")));
-            edt(()->{named(game,"game-timeline",JSlider.class).setValue(525);return null;});
+            edt(()->{game.seekMilliseconds(525);return null;});
             await(()->renderedTime(game)==525&&rendered(game).draws().stream().anyMatch(d->d.label().equals("激光光束")));
             var unlearnedLaser=edt(()->current(game));
             edt(()->{
@@ -91,6 +91,7 @@ final class GamePreviewWorkbenchSmoke {
             });
             edt(()->{screenshot(frame,output.resolve("game-skill.png"));frame.openEntry("skill/mage/launchjol.skl");return null;});await(()->ready(frame)&&current(game)!=null&&current(game).appearance().job().equals("mage"));
             edt(()->{check(current(game).effects().stream().anyMatch(e->e.key().equals("passive:23008")),"Mage native object binding missing");screenshot(frame,output.resolve("game-mage-jol.png"));return null;});
+            edt(()->{var autoplay=named(game,"game-autoplay",JCheckBox.class);if(!autoplay.isSelected())autoplay.doClick();return null;});
             checkAutomaticSkill(frame,game,output,"mage","halloweenbuster",2405,"杰克降临 · 爆炸");
             checkCombatBoxes(frame,game,output,"halloweenbuster",1);
             checkAutomaticSkill(frame,game,output,"fighter","blockbuster",220,"砖袭 · 挥击光效");
@@ -108,7 +109,7 @@ final class GamePreviewWorkbenchSmoke {
             var hurtBoxes=edt(()->named(game,"game-hurt-boxes",JCheckBox.class));
             edt(()->{
                 check(!attackBoxes.isSelected()&&!hurtBoxes.isSelected()&&rendered(game).combatVolumes().isEmpty(),"Collision debug must start disabled");
-                named(game,"game-timeline",JSlider.class).setValue(100);
+                game.seekMilliseconds(100);
                 attackBoxes.doClick(); hurtBoxes.doClick();
                 return null;
             });
@@ -324,7 +325,7 @@ final class GamePreviewWorkbenchSmoke {
                 skillDraw(missed,"煌龙偃月 · 消散");
                 check(missed.draws().stream().noneMatch(d->d.label().contains("爆炸")||d.label().contains("炫纹")),
                         "A missed Dragon Spear displayed the on-hit effects");
-                named(game,"game-timeline",JSlider.class).setValue(1950);
+                game.seekMilliseconds(1950);
                 return null;
             });
             await(()->renderedTime(game)==1950);
@@ -354,7 +355,7 @@ final class GamePreviewWorkbenchSmoke {
                 check(skillDraw(charge,"跃翔 · 聚气").y()==-157,"Shared buff charge is not anchored above the head");
                 check(charge.draws().stream().anyMatch(d->d.label().equals("跃翔 · 聚气粒子")&&d.y()<-135),
                         "Shared buff charge particles remained near the body");
-                named(game,"game-timeline",JSlider.class).setValue(200);
+                game.seekMilliseconds(200);
                 return null;
             });
             await(()->renderedTime(game)==200);
@@ -655,7 +656,7 @@ final class GamePreviewWorkbenchSmoke {
             var info=named(game,"game-item-info",GameTooltipPanel.class);
             check(info.getFont().getFamily(Locale.ENGLISH).equals("SimSun")&&info.getFont().getSize()==16,"ACT1 tooltip font or screenshot scale differs");
             check(info.item().tooltip().heading().contains(" Lv"),"Skill level is missing from tooltip heading");
-            named(game,"game-timeline",JSlider.class).setValue(at);
+            game.seekMilliseconds(at);
             return null;
         });
         await(()->renderedTime(game)==at&&rendered(game).draws().stream().anyMatch(draw->draw.label().equals(track)));

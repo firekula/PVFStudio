@@ -34,8 +34,7 @@ final class MonsterStageSmoke {
             }throw new AssertionError("缺少冰息攻击");});
             awaitFrame(()->panel.renderedScene()!=null && panel.renderedScene().activeFrames().keySet().stream().anyMatch(p->p.endsWith("/icebreath.ani")),"选中冰息攻击");
             for(int ms:new int[]{240,460}){
-                edt(()->{for(var s:components(panel,JSlider.class))if(s.isShowing()){s.setValue(ms);return null;}
-                    throw new AssertionError("找不到场景时间轴");});
+                edt(()->{panel.seekMilliseconds(ms);return null;});
                 awaitFrame(()->panel.renderedScene()!=null && panel.renderedScene().milliseconds()==ms, "冰息时间 "+ms);
                 if((panel.renderedScene().draws().stream().anyMatch(d->d.prepared().source().img().toLowerCase(Locale.ROOT).contains("icebreath")))!=(ms>=260))
                     throw new AssertionError("冰息释放时机/像素错误 " + ms+" "+panel.renderedScene().warnings()+" "+panel.renderedScene().draws().stream().map(d->d.prepared().source().img()).toList());
@@ -56,7 +55,7 @@ final class MonsterStageSmoke {
                 }
             }throw new AssertionError("找不到旋风准备动作");});
             awaitFrame(()->panel.renderedScene()!=null && panel.renderedScene().activeFrames().keySet().stream().anyMatch(p->p.endsWith("/typhoondust3.ani")),"准备动作四层");
-            edt(()->{for(var slider:components(panel,JSlider.class))if(slider.isShowing()){slider.setValue(160);break;}return null;});
+            edt(()->{panel.seekMilliseconds(160);return null;});
             awaitFrame(()->panel.renderedScene()!=null && panel.renderedScene().milliseconds()==160,"准备动作时间");
             var active=panel.renderedScene().activeFrames().keySet();
             for(String leaf:List.of("/whirl_attack.ani","/magic_effect.ani","/typhoondust1.ani","/typhoondust2.ani","/typhoondust3.ani"))

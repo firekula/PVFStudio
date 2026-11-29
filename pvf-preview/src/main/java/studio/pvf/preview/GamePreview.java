@@ -98,6 +98,9 @@ public final class GamePreview {
     private Rectangle2D bounds;
     private Rectangle2D actorBounds;
     private long cacheBytes,duration;
+    private Track frameTrack;
+    private long[] frameStarts=new long[0];
+    private final Map<Integer,Map<AnimationTimeline,Integer>> zeroDelayFrames=new HashMap<>();
     private boolean wholeSequence;
     private boolean sortByGroundDepth;
     private boolean armorPossible;
@@ -279,6 +282,7 @@ public final class GamePreview {
         model.armorPossible=(model.act1||options.chapterTwo())&&(model.runtimeArmor!=null||model.tracks.stream().anyMatch(
                 track->track.combat().body()&&track.timeline().hasAuthoredArmor()));
         model.duration=Math.max(1,model.duration);
+        model.indexPlaybackFrames();
         if(model.bounds==null)model.bounds=new Rectangle2D.Double(-36,-160,72,176);
         if(model.actorBounds==null)model.actorBounds=(Rectangle2D)model.bounds.clone();
         return model;
@@ -636,9 +640,9 @@ public final class GamePreview {
                 if(right>left)extendBounds(new Rectangle2D.Double(left,partBounds.getMinY()+y-rise,right-left,partBounds.getHeight()+rise+dip));
             }
             if(combat.body())combat.actor().body=timeline;
-            tracks.add(new Track(path,timeline,layer,label,start,stop,x,y,loop,style.castClip(),style.motion(),style.mirror(),
+            tracks.add(new Track(path,timeline,layer,label,start,stop,x,y,loop||parsed.loop(),style.castClip(),style.motion(),style.mirror(),
                     visualStyle,combat,style.scale()));
-            duration=Math.max(duration,Math.min(60000,stop==Long.MAX_VALUE?start+timeline.duration():stop));
+            duration=Math.max(duration,stop==Long.MAX_VALUE?start+timeline.duration():stop);
             for(String warning:parsed.warnings())warn(path+"："+warning);
             return localBounds;
         }catch(IOException|IllegalArgumentException failure){warn(label+"："+failure.getMessage());}
@@ -722,7 +726,7 @@ public final class GamePreview {
             double x=emitter.x()+(reverse?-pos.x():pos.x()),y=emitter.y()+pos.y(),z=emitter.z()+pos.z();
             particles.add(new ParticleTrack(emitter.path(),simulation,List.copyOf(animations),emitter.label(),
                     emitter.start(),emitter.start()+active,x,y,z,emitter.clipX(),reverse,emitter.sourceMotion()));
-            duration=Math.max(duration,Math.min(60000,emitter.start()+active));
+            duration=Math.max(duration,emitter.start()+active);
             for(int i=0;i<=20;i++){
                 long local=active*i/20;
                 var sample=simulation.sample(local,x,y,z,reverse);
@@ -816,6 +820,17 @@ public final class GamePreview {
     }
 
     public Rendered render(long milliseconds,boolean mirrored,boolean repeatSequence,boolean attacks,boolean hurts) throws IOException {
+        return render(milliseconds,mirrored,repeatSequence,attacks,hurts,Map.of());
+    }
+
+    /** Selecting a native ordinal can expose a zero-delay frame which playback skips. */
+    public Rendered renderFrame(int index,boolean mirrored,boolean attacks,boolean hurts) throws IOException {
+        var pinned=frameTrack==null?zeroDelayFrames.getOrDefault(index,Map.of()):Map.of(frameTrack.timeline(),index);
+        return render(frameStart(index),mirrored,false,attacks,hurts,pinned);
+    }
+
+    private Rendered render(long milliseconds,boolean mirrored,boolean repeatSequence,boolean attacks,boolean hurts,
+                            Map<AnimationTimeline,Integer> pinnedFrames) throws IOException {
         boolean debug=attacks||hurts;
         long time=Math.max(0,milliseconds);var draws=new ArrayList<Draw>();
         var volumes=debug?new ArrayList<CombatDebug.Volume>():null;
@@ -831,11 +846,18 @@ public final class GamePreview {
         for(var track:orderedTracks(sequenceTime)) {
             boolean title=track.label().equals("title name");
             long trackTime=title?time:sequenceTime;
-            if(trackTime<track.start()||trackTime>=track.end())continue;
+            Integer pinned=pinnedFrames.get(track.timeline());
+            if(pinned==null && !pinnedFrames.isEmpty() && track.combat().actor()!=null){
+                var body=track.combat().actor().body;
+                var ordinal=body==null?null:pinnedFrames.get(body);
+                if(ordinal!=null && ordinal<track.timeline().frameCount()
+                        && track.timeline().frameStart(ordinal)==body.frameStart(ordinal))pinned=ordinal;
+            }
+            if(trackTime<track.start()||trackTime>=track.end()&&pinned==null)continue;
             long local=trackTime-track.start(),period=track.visualStyle().loopPeriod();
             long frameTime=period>0?local%period:local;
             boolean loopTrack=track.loop()||repeatSequence&&(!wholeSequence||title);
-            var frame=track.timeline().sample(frameTime,loopTrack);
+            var frame=pinned==null?track.timeline().sample(frameTime,loopTrack):track.timeline().frame(pinned);
             if(frame==null||frame.image().isEmpty()&&!debug)continue;
             try {
                 boolean faceLeft=mirrored&&!title;
@@ -997,6 +1019,101 @@ public final class GamePreview {
         paths.addAll(particleAnimationSources);
         return List.copyOf(paths);
     }
+    /** Ordinary equipment and character previews follow the body, even when a title loops independently. */
+    private void indexPlaybackFrames(){
+        if(!wholeSequence){
+            frameTrack=tracks.stream().filter(t->t.combat().body()&&!t.combat().actor().secondary).findFirst().orElse(null);
+        }
+        if(frameTrack==null && tracks.size()==1 && particles.isEmpty() && attackAreas.isEmpty()){
+            var track=tracks.get(0);
+            if(track.start()==0 && (track.end()==Long.MAX_VALUE || track.end()==track.timeline().duration()))
+                frameTrack=track;
+        }
+        if(frameTrack!=null || tracks.isEmpty()&&particles.isEmpty()&&attackAreas.isEmpty())return;
+
+        // A multi-stage skill has no single ANI. Coalesce simultaneous source-frame and
+        // phase boundaries. Clothes follow their actor, and titles keep a separate clock.
+        var starts=new TreeSet<Long>();
+        var zeroPoses=new TreeMap<Long,List<Map<AnimationTimeline,Integer>>>();
+        starts.add(0L);
+        for(var track:tracks){
+            if(track.label().equals("title name") || track.combat().actor()!=null&&!track.combat().body())continue;
+            long end=Math.min(duration,track.end());
+            long period=track.visualStyle().loopPeriod();
+            if(period==0 && track.loop())period=track.timeline().duration();
+            indexFrames(starts,track.timeline(),track.start(),end,period,zeroPoses);
+            if(end<duration)starts.add(end);
+            for(var key:track.visualStyle().keyframes())
+                if(track.start()+key.time()<end)starts.add(track.start()+key.time());
+        }
+        for(var track:particles){
+            long end=Math.min(duration,track.end());
+            for(var animation:track.animations())indexFrames(starts,animation,track.start(),end,0,null);
+            // The PTL continues moving after its sprite stops changing.
+            if(end>track.start())starts.add(end-1);
+            if(end<duration)starts.add(end);
+        }
+        for(var area:attackAreas){
+            for(long edge:new long[]{area.start(),area.growthEnd(),area.firstPulse(),area.end()})
+                if(edge>=0&&edge<duration)starts.add(edge);
+        }
+        var times=new TreeSet<>(starts);
+        times.addAll(zeroPoses.keySet());
+        var order=new ArrayList<Long>();
+        for(long at:times){
+            for(var simultaneous:zeroPoses.getOrDefault(at,List.of())){
+                zeroDelayFrames.put(order.size(),simultaneous);
+                order.add(at);
+            }
+            if(starts.contains(at))order.add(at);
+        }
+        frameStarts=order.stream().mapToLong(Long::longValue).toArray();
+    }
+
+    private static void indexFrames(Set<Long> starts,AnimationTimeline animation,long start,long end,long period,
+                                    Map<Long,List<Map<AnimationTimeline,Integer>>> zeroPoses){
+        if(start>end)return;
+        int count=animation.frameCount();
+        if(start<end)starts.add(start);
+        // One original cycle always remains addressable, including long held poses.
+        // For unbounded or extremely long loops keep each authored frame and phase, without
+        // materializing millions of identical repetitions between two sparse events.
+        long cycles=period<=0 || start==end?1:1+(end-start-1)/period;
+        if(cycles>65_536L/Math.max(1,count))cycles=1;
+        for(long cycle=0;cycle<cycles;cycle++){
+            long origin=start+cycle*period;
+            long lastOffset=-1;
+            int rank=0;
+            for(int i=0;i<count;i++){
+                long offset=animation.frameStart(i),at=origin+offset;
+                if(at>end || period>0&&offset>period)break;
+                if(zeroPoses!=null && animation.frame(i).delay()==0){
+                    if(lastOffset!=offset)rank=0;
+                    var together=zeroPoses.computeIfAbsent(at,k->new ArrayList<>());
+                    if(together.size()<=rank)together.add(new IdentityHashMap<>());
+                    together.get(rank++).put(animation,i);
+                    lastOffset=offset;
+                }else if(at<end && (period<=0 || offset<period))starts.add(at);
+            }
+        }
+    }
+
+    public int frameCount(){return frameTrack==null?frameStarts.length:frameTrack.timeline().frameCount();}
+    public long frameStart(int index){return frameTrack==null?frameStarts[index]:frameTrack.timeline().frameStart(index);}
+    public long playbackDuration(){return frameTrack==null?duration:Math.max(1,frameTrack.timeline().duration());}
+    public int frameAtTime(long milliseconds){
+        if(frameCount()==0)return -1;
+        if(milliseconds>=playbackDuration())return frameCount()-1;
+        long time=Math.max(0,milliseconds);
+        if(frameTrack!=null)return frameTrack.timeline().frameAt(time,false);
+        int low=0,high=frameStarts.length;
+        while(low<high){
+            int middle=(low+high)>>>1;
+            if(frameStarts[middle]<=time)low=middle+1;else high=middle;
+        }
+        return Math.max(0,low-1);
+    }
+
     public long duration(){return duration;}
     public boolean usingSequence(){return wholeSequence;}
     public String unavailableReason(){return unavailableReason;}

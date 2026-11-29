@@ -57,7 +57,9 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
     private final JButton play = new JButton("播放");
     private final JButton previous = new JButton("◀");
     private final JButton next = new JButton("▶");
-    private final JCheckBox loop = new JCheckBox("循环");
+    private final JCheckBox autoPlay = new JCheckBox("自动播放");
+    private final JCheckBox loop = new JCheckBox("循环播放",true);
+    private final JCheckBox sceneLoop = new JCheckBox("强制各轨道循环");
     private final JComboBox<String> speed = new JComboBox<>(new String[]{"0.25×", "0.5×", "1×", "2×", "4×"});
     private final JComboBox<String> zoom = new JComboBox<>(new String[]{"自适应", "25%", "50%", "100%", "200%", "400%"});
     private final JCheckBox collision = new JCheckBox("碰撞区域");
@@ -99,8 +101,8 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
     private long timelineStart;
     private long generation;
     private long directoryGeneration;
-    private boolean changing, playing, closed;
-    private int currentFrame, detailWarnings;
+    private boolean changing, playing, closed, userPaused;
+    private int currentFrame, detailWarnings, selectedSceneFrame=-1;
     private Path settings;
     private Path archiveParent;
 
@@ -126,7 +128,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         armorHit.setName("actor-armor-hit");armorHit.setEnabled(false);
         armorHit.setToolTipText("在当前位置播放霸体受击闪光、抖动和粒子；再次点击可重新开始。");
         armorHit.addActionListener(e->{if(scene==null)return;hitAt=sceneClock.milliseconds();
-            playing=true;sceneClock.play();play.setText("暂停");renderScene();});
+            selectedSceneFrame=-1;playing=true;sceneClock.play();play.setText("暂停");renderScene();});
         armorTools.add(armorHit);
         linkedFiles.setName("actor-source-files");openLink.setName("actor-open-file");stun.setName("actor-stun-sample");
         actorLinks.add(linkedFiles);actorLinks.add(openLink,BorderLayout.EAST);actorLinks.setVisible(false);header.add(actorLinks);
@@ -134,7 +136,10 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         motionTools.setVisible(false);header.add(motionTools);
         motionPercent.setName("actor-motion-percent");
         motionPercent.setToolTipText("身体与装备的 ANI 速度。100% 使用原始时长，霸体颜色和收拢使用场景时间。");
-        motionPercent.addChangeListener(e->{if(!changing && scene!=null)renderScene();});
+        motionPercent.addChangeListener(e->{
+            if(changing || scene==null)return;
+            if(selectedSceneFrame>=0)seekSceneFrame(selectedSceneFrame);else renderScene();
+        });
         armorTools.add(stun);stun.setVisible(false);
         stun.setToolTipText("播放该次攻击成功触发眩晕后的两层目标效果");
         openLink.addActionListener(e->{var link=(ActorActionInfo.Link)linkedFiles.getSelectedItem();if(link!=null)openResource.accept(link.path());});
@@ -153,8 +158,9 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         conditionalEntities.setToolTipText("同时预览 monster condition 中的候选怪物；不判断游戏中的出现条件，每条配置仅放置一个。");
         clientViewport.setToolTipText("MAP 的原生 640×480 视口；拖动相机受客户端边界限制。缩放只改变显示大小。边框内为实际画面。");
         overlays.add(collision); overlays.add(entityMarkers); overlays.add(conditionalEntities); settingsPanel.add(overlays);
-        JPanel loopOptions = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0)); loopOptions.add(loop); settingsPanel.add(loopOptions);
         JPanel cameraControls = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0)); cameraControls.add(clientViewport); cameraControls.add(options); header.add(cameraControls);
+        sceneLoop.setName("resource-track-loop");sceneLoop.setToolTipText("默认各轨道遵循原始 ANI 的 LOOP");
+        sceneLoop.setVisible(false);settingsPanel.add(sceneLoop);
         settingsPanel.setVisible(false); header.add(settingsPanel);
         header.add(dungeonPanel);
         options.setName("preview-options"); options.setToolTipText("展开外观、缩放、叠加显示和副本布局选项");
@@ -177,7 +183,13 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
         controls.add(previous); controls.add(play); controls.add(next); controls.add(speed);
         previous.setPreferredSize(new Dimension(32, 28)); next.setPreferredSize(new Dimension(32, 28));
-        speed.setSelectedIndex(2); footer.add(controls); footer.add(timeline);
+        autoPlay.setName("resource-autoplay"); loop.setName("resource-loop");
+        play.setName("resource-play"); previous.setName("resource-previous"); next.setName("resource-next");
+        timeline.setName("resource-timeline"); frameLabel.setName("resource-frame-label");
+        autoPlay.setToolTipText("打开资源或切换动作时自动播放");
+        JPanel playbackOptions=new JPanel(new FlowLayout(FlowLayout.LEFT,4,0));
+        playbackOptions.add(autoPlay);playbackOptions.add(loop);
+        speed.setSelectedIndex(2); footer.add(controls); footer.add(playbackOptions); footer.add(timeline);
         JPanel summary = new JPanel(new BorderLayout(4, 0)); summary.add(frameLabel); summary.add(showDetails, BorderLayout.EAST); footer.add(summary);
         details.setEditable(false); details.setLineWrap(true); details.setWrapStyleWord(true);
         details.setOpaque(false); details.setFont(UIManager.getFont("Label.font"));
@@ -189,39 +201,90 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         });
         choose.addActionListener(e -> chooseDirectory());
         refresh.addActionListener(e -> reloadSource());
-        references.addActionListener(e -> { if (!changing) loadSelection(); });
+        references.addActionListener(e -> { if(!changing){userPaused=false;loadSelection();} });
         variants.addActionListener(e -> loadSelection());
         collision.addActionListener(e -> {
             canvas.overlay = collision.isSelected(); legend.setVisible(scene != null);
             legend.setEnabled(collision.isSelected()); canvas.repaint();
         });
-        loop.addActionListener(e -> { if (scene != null) renderScene(); });
+        autoPlay.addItemListener(e -> {userPaused=false;if(autoPlay.isSelected())startAutomatically();else pauseAtVisibleFrame();});
+        loop.addItemListener(e -> {
+            if(scene==null || scene.playbackTimeline()==null)return;
+            if(!loop.isSelected() && playing){
+                long duration=scene.playbackTimeline().duration();
+                long now=sceneClock.milliseconds(),pose=scene.motionTime(now,(int)motionPercent.getValue());
+                if(duration>0 && pose>=duration){
+                    long inCycle=sceneTime(pose%duration);
+                    triggeredAt=Math.max(0,triggeredAt-(now-inCycle));
+                    hitAt=hitAt<0?-1:Math.max(-1,hitAt-(now-inCycle));
+                    sceneClock.seek(inCycle);
+                }
+            }
+            renderScene();
+        });
+        sceneLoop.addItemListener(e->{if(scene!=null && scene.playbackTimeline()==null)renderScene();});
+        addHierarchyListener(e -> {
+            if((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED)==0)return;
+            if(isShowing())startAutomatically();else pause();
+        });
         entityMarkers.addActionListener(e -> { canvas.markers = entityMarkers.isSelected(); canvas.repaint(); });
         conditionalEntities.addActionListener(e -> { if (scene != null) renderScene(); });
-        play.addActionListener(e -> {
-            if (playing) pause();
-            else if (scene != null) { playing = true; sceneClock.play(); play.setText("暂停"); renderScene(); }
-            else if (animation != null) {
-                playing = true; play.setText("暂停");
-                if (currentFrame == animation.frames().size() - 1) showFrame(0); else scheduleNext();
-            }
-        });
-        previous.addActionListener(e -> {
-            pause(); if (scene != null) { sceneClock.seek(Math.max(0, sceneClock.milliseconds() - 16)); renderScene(); }
-            else showFrame(Math.max(0, currentFrame - 1));
-        });
-        next.addActionListener(e -> {
-            pause(); if (scene != null) { sceneClock.seek(sceneClock.milliseconds() + 16); renderScene(); }
-            else if (animation != null) showFrame(Math.min(animation.frames().size() - 1, currentFrame + 1));
-        });
+        play.addActionListener(e -> {userPaused=playing;if(playing)pauseAtVisibleFrame();else startPlayback();});
+        previous.addActionListener(e -> step(-1));
+        next.addActionListener(e -> step(1));
         timeline.addChangeListener(e -> {
-            if (!changing && scene != null) { pause(); sceneClock.seek(timelineStart + timeline.getValue()); renderScene(); }
-            else if (!changing && animation != null) { pause(); showFrame(timeline.getValue()); }
+            if(changing)return;
+            if(scene!=null && scene.playbackTimeline()==null)seekMilliseconds(timelineStart+timeline.getValue());
+            else selectFrame(timeline.getValue()-1);
         });
         speed.addActionListener(e -> { sceneClock.speed(speedFactor()); if (playing) scheduleNext(); });
         zoom.addActionListener(e -> { canvas.zoom = zoom.getSelectedIndex(); canvas.freeZoom = 0;
             if (!canvas.usingClient()) { canvas.panX = 0; canvas.panY = 0; } canvas.repaint(); });
         playback.setRepeats(false); updateControls();
+    }
+
+    void bindPlayback(PreviewPlaybackPreferences prefs){prefs.bind(autoPlay,loop);}
+    private void startAutomatically(){
+        if(autoPlay.isSelected() && !userPaused && isShowing() && !playing && play.isEnabled())startPlayback();
+    }
+    private void startPlayback(){
+        if(!play.isEnabled())return;
+        playing=true;play.setText("暂停");
+        if(scene!=null){
+            var frames=scene.playbackTimeline();
+            if(frames!=null && timeline.getValue()==frames.frameCount()){
+                sceneClock.seek(0);hitAt=-1;triggeredAt=0;
+            }
+            selectedSceneFrame=-1;sceneClock.play();renderScene();
+        }else if(animation!=null){
+            if(currentFrame==animation.frames().size()-1)showFrame(0);else scheduleNext();
+        }
+    }
+
+    private void step(int direction){
+        if(scene!=null && scene.playbackTimeline()==null){
+            seekMilliseconds(Math.max(0,sceneClock.milliseconds()+direction*16L));
+        }else selectFrame(Math.clamp(timeline.getValue()-1+direction,0,Math.max(0,timeline.getMaximum()-1)));
+    }
+    private void selectFrame(int index){
+        userPaused=true;pause();
+        if(scene!=null && scene.playbackTimeline()!=null)seekSceneFrame(index);
+        else if(animation!=null)showFrame(index);
+    }
+    private void seekSceneFrame(int index){
+        var frames=scene.playbackTimeline();
+        if(index<0 || index>=frames.frameCount())return;
+        selectedSceneFrame=index;
+        sceneClock.seek(sceneTime(frames.frameStart(index)));
+        changing=true;timeline.setValue(index+1);changing=false;
+        renderScene();
+    }
+    private long sceneTime(long poseTime){
+        return scene.actionInfo()==null?poseTime:Math.round(poseTime*100.0/(int)motionPercent.getValue());
+    }
+    void seekMilliseconds(long time){
+        if(scene==null)return;
+        userPaused=true;pause();selectedSceneFrame=-1;sceneClock.seek(time);renderScene();
     }
 
     void mount(Path directory, Path parent) {
@@ -309,7 +372,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         editorDungeon=null; editorDungeonPanel=null; editorResolved=null; editorMap=null; canvas.interaction=null; references.setVisible(true);
         boolean sameSource=source!=null && value!=null && source.path().equals(value.path()) && source.chapterTwo()==value.chapterTwo();
         if (!sameSource) {
-            editorFrame=0;requestedTownMap="";
+            userPaused=false;editorFrame=0;requestedTownMap="";
             changing=true;appearance.setSelectedItem(MonsterAppearance.FULL);changing=false;
             changing=true;armorMode.setSelectedItem(ScenePreview.ArmorMode.AUTO);motionPercent.setValue(100);changing=false;
         }
@@ -427,7 +490,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
                 }else if(selected instanceof CompositionChoice c){
                     loaded=ScenePreview.actor(path,text,c,selectedAppearance,snapshot.chapterTwo(),snapshot.lookup()::read,indexed,values);
                 }else loaded=ScenePreview.load(path, text, snapshot.lookup()::read, indexed, values);
-                return new SceneLoaded(loaded, loaded.render(0, false, conditional,armor),path,text);
+                return new SceneLoaded(loaded,loaded.render(0,false,conditional,armor,0,100,-1,loaded.playbackTimeline()==null?-1:0),path,text);
             }, loaded -> {
                 acceptLoadedScene(loaded, loaded.sourcePath());
                 appearanceTools.setVisible(loaded.scene().hasPartStages());
@@ -452,14 +515,14 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
             }
             return new Loaded(snapshot.path(), ResourceScript.animation(snapshot.text()));
         }, loaded -> {
-            animationPath = loaded.path(); animation = loaded.animation(); loop.setSelected(animation.loop());
+            animationPath = loaded.path(); animation = loaded.animation();
             if (animation.frames().isEmpty()) {
                 frameLabel.setText("空动画 · FRAME MAX 0"); details.setText(animationPath + "\n此配置没有动画帧。");
                 updateControls(); return;
             }
             int initial = isAnimationEditor(snapshot.path()) ? Math.min(editorFrame, animation.frames().size()-1) : 0;
-            changing = true; timeline.setMaximum(animation.frames().size() - 1); timeline.setValue(initial); changing = false;
-            updateControls(); showFrame(initial);
+            setTimeline(1,animation.frames().size(),initial+1);
+            updateControls(); showFrame(initial);startAutomatically();
         });
     }
 
@@ -467,7 +530,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         if (source == null || !source.path().equals(path) || index < 0) return;
         editorFrame = index;
         if (animation != null && index < animation.frames().size()) {
-            pause();
+            userPaused=true;pause();
             showFrame(index);
         }
     }
@@ -480,7 +543,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
     private void showFrame(int index) {
         if (animation == null || index < 0 || index >= animation.frames().size()) return;
         playback.stop(); currentFrame = index; canvas.prepared = null; canvas.error = "读取帧…"; canvas.repaint();
-        changing = true; timeline.setValue(index); changing = false;
+        changing = true; timeline.setValue(index+1); changing = false;
         ResourceScript.Frame frame = animation.frames().get(index); NpkResources indexed = resources;
         var kind = animationPath.toLowerCase(Locale.ROOT).startsWith("monster/")
                 ? CombatDebug.Kind.ENEMY_HURT : CombatDebug.Kind.PLAYER_HURT;
@@ -523,7 +586,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         }
         if (!playing || animation == null || !isShowing()) { pause(); return; }
         int index = currentFrame + 1;
-        if (index == animation.frames().size()) { if (loop.isSelected()) index = 0; else { pause(); return; } }
+        if (index == animation.frames().size()) { if (loop.isSelected()) index = 0; else { userPaused=true;pause(); return; } }
         showFrame(index);
     }
     private void scheduleNext() {
@@ -532,19 +595,35 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         double factor = speedFactor();
         playback.setInitialDelay(Math.max(1, (int) (animation.frames().get(currentFrame).delay() / factor))); playback.restart();
     }
+    private void pauseAtVisibleFrame() {
+        boolean wasPlaying=playing;
+        pause();
+        if(wasPlaying && scene!=null && canvas.scene!=null){
+            sceneClock.seek(canvas.scene.milliseconds());
+            renderScene(); // Supersede an in-flight tick with the frame visible at the click.
+        }
+    }
     private void pause() { playback.stop(); sceneClock.pause(); playing = false; play.setText("播放"); }
     private void invalidatePreview() {
         previewProgress.clear();
         detailWarnings = 0; updateDetailsLabel();
         pause(); generation++; if (job != null) job.cancel(false);
         animation = null; scene = null; canvas.scene = null; canvas.camera = null;canvas.sceneSourcePath=null;canvas.sceneSourceText=null;
-        loop.setText("循环"); loop.setToolTipText(null); legend.setVisible(false);
+        selectedSceneFrame=-1;setTimeline(0,0,0);legend.setVisible(false);
         canvas.prepared = null; canvas.frameBoxes = null; canvas.world = null; canvas.resetView(); canvas.error = ""; canvas.repaint(); updateControls();
     }
+    private void setTimeline(int min,int max,int value){
+        changing=true;
+        try{timeline.getModel().setRangeProperties(value,0,min,max,false);}
+        finally{changing=false;}
+    }
+
     private void updateControls() {
         boolean loaded = scene != null || animation != null && !animation.frames().isEmpty();
-        previous.setEnabled(loaded); next.setEnabled(loaded); play.setEnabled(scene != null || loaded && animation.frames().size() > 1);
-        timeline.setEnabled(loaded); loop.setEnabled(loaded); speed.setEnabled(loaded);
+        boolean sceneTime=scene!=null && !scene.isActionPreview();
+        boolean seekable=sceneTime || loaded && timeline.getMaximum()>timeline.getMinimum();
+        previous.setEnabled(seekable);next.setEnabled(seekable);
+        play.setEnabled(sceneTime || seekable);timeline.setEnabled(seekable);speed.setEnabled(loaded);
         attackBoxes.setEnabled(loaded); hurtBoxes.setEnabled(loaded);
         collision.setEnabled(scene != null); clientViewport.setEnabled(canvas.scene != null && canvas.scene.cameraLimits() != null);
         boolean town = canvas.scene != null && canvas.scene.town();
@@ -554,22 +633,39 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         legend.setVisible(scene != null); legend.setEnabled(collision.isSelected());
         entityMarkers.setEnabled(scene != null);
         conditionalEntities.setEnabled(scene != null && canvas.scene != null && canvas.scene.conditionalCount() > 0);
-        previous.setToolTipText(scene == null ? "上一帧" : "场景时间后退 16 ms");
-        next.setToolTipText(scene == null ? "下一帧" : "场景时间前进 16 ms");
+        previous.setToolTipText(sceneTime ? "场景时间后退 16 ms" : "上一帧");
+        next.setToolTipText(sceneTime ? "场景时间前进 16 ms" : "下一帧");
+        sceneLoop.setVisible(sceneTime);
+        loop.setEnabled(!sceneTime);
+        loop.setToolTipText(sceneTime?"多轨场景按各自 ANI 计时，可在预览设置中调整。":"播放到最后一帧后回到第一帧");
+        if(!sceneTime)timeline.setToolTipText("拖动定位到原始动画帧");
     }
 
     private void renderScene() {
         if (scene == null) return;
-        playback.stop(); ScenePreview snapshot = scene; long time = sceneClock.milliseconds(); boolean force = loop.isSelected();
+        playback.stop(); ScenePreview snapshot=scene;
+        long time=sceneClock.milliseconds();
+        var frames=scene.playbackTimeline();
+        boolean force=frames==null?sceneLoop.isSelected():loop.isSelected();
+        if(playing && frames!=null){
+            long end=sceneTime(frames.duration());
+            if((!force || end==0) && time>=end){
+                selectedSceneFrame=frames.frameCount()-1;
+                long stopAt=hitAt<0?end:Math.max(end,hitAt+ScenePreview.armorHitDuration());
+                if(time>=stopAt){userPaused=true;pause();sceneClock.seek(stopAt);time=stopAt;}
+            }
+        }
         boolean conditional = conditionalEntities.isSelected();
         var armor=(ScenePreview.ArmorMode)armorMode.getSelectedItem();
         long trigger=triggeredAt,hit=hitAt;
         int percent=(int)motionPercent.getValue();
-        submit(() -> snapshot.render(time,force,conditional,armor,trigger,percent,hit),this::acceptScene);
+        long renderTime=time;int selected=selectedSceneFrame;
+        submit(() -> snapshot.render(renderTime,force,conditional,armor,trigger,percent,hit,selected),this::acceptScene);
     }
     private void loadDungeonRoom(DungeonPanel.Selection selection) {
         boolean keepView = dungeonSelection != null && dungeonSelection.room().position().equals(selection.room().position())
                 && dungeonSelection.map() != null && selection.map() != null && dungeonSelection.map().path().equals(selection.map().path());
+        if(!keepView)userPaused=false;
         Point cameraPosition = canvas.camera == null ? null : canvas.camera.position();
         double panX = canvas.panX, panY = canvas.panY, freeZoom = canvas.freeZoom;
         invalidatePreview(); dungeonSelection = selection;
@@ -604,29 +700,40 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         canvas.sceneSourcePath=loaded.sourcePath();canvas.sceneSourceText=loaded.sourceText();
         scene = loaded.scene(); animationPath = path;
         sceneClock = new AnimationTimeline.Clock(); sceneClock.speed(speedFactor());
-        loop.setText("强制循环"); loop.setSelected(false);
-        loop.setToolTipText("场景时间持续前进。默认各 ANI 遵循自己的 LOOP；勾选后所有动画独立循环。");
-        timelineStart = 0; changing = true; timeline.setMaximum(60_000); timeline.setValue(0); changing = false;
+        var frames=scene.playbackTimeline();
+        timelineStart=0;
+        if(frames==null)setTimeline(0,scene.isActionPreview()?0:60_000,0);
+        else{selectedSceneFrame=0;setTimeline(1,frames.frameCount(),1);}
         canvas.clientViewport = clientViewport.isSelected();
         boolean actor=source!=null && (source.path().endsWith(".mob")||source.path().endsWith(".npc")||source.path().endsWith(".obj"));
         canvas.world=actor?loaded.rendered().bounds():loaded.rendered().overviewBounds();
         canvas.resetView();acceptScene(loaded.rendered());updateControls();
         if(editorMap!=null) { editorMap.restoreView(canvas); canvas.repaint(); }
         if(editorDungeonPanel!=null){editorDungeonPanel.restoreView(canvas);canvas.repaint();}
+        startAutomatically();
     }
     private void acceptScene(ScenePreview.Rendered rendered) {
         canvas.scene = rendered; canvas.overlay = collision.isSelected(); canvas.markers = entityMarkers.isSelected(); canvas.error = "";
         updateControls();
         if (rendered.cameraLimits() != null && (canvas.camera == null || !canvas.camera.limits().equals(rendered.cameraLimits())))
             canvas.camera = new SceneCamera(rendered.cameraLimits());
-        long time = rendered.milliseconds(); timelineStart = time / 60_000 * 60_000;
-        changing = true; timeline.setValue((int) (time - timelineStart)); changing = false;
-        timeline.setToolTipText("当前时间窗口 " + timelineStart / 1000 + "–" + (timelineStart / 1000 + 60) + " 秒；拖动可定位，播放持续前进");
-        frameLabel.setText(String.format(Locale.ROOT, "场景 %.3f s · %d 个轨道 · 独立计时", time / 1000.0, rendered.trackCount()));
+        long time=rendered.milliseconds();
+        var frames=scene.playbackTimeline();
+        if(frames!=null){
+            int index=scene.playbackFrame(rendered);
+            changing=true;timeline.setValue(index+1);changing=false;
+            String info=scene.actorFrameDetails(index);
+            frameLabel.setText("帧 "+(index+1)+" / "+frames.frameCount()+(info.isEmpty()?"":" · "+info));
+        }else if(scene.isActionPreview()){
+            frameLabel.setText("没有可播放的动作帧");
+        }else{
+            timelineStart=time/60_000*60_000;
+            changing=true;timeline.setValue((int)(time-timelineStart));changing=false;
+            timeline.setToolTipText("当前时间窗口 "+timelineStart/1000+"–"+(timelineStart/1000+60)+" 秒");
+            frameLabel.setText(String.format(Locale.ROOT,"场景 %.3f s · %d 个轨道 · 独立计时",time/1000.0,rendered.trackCount()));
+        }
         armorHit.setEnabled(scene!=null && scene.canPreviewArmorHit(time,loop.isSelected(),
                 (ScenePreview.ArmorMode)armorMode.getSelectedItem(),triggeredAt,(int)motionPercent.getValue()));
-        String actorFrame=scene==null?"":scene.actorFrameDetails(scene.motionTime(time,(int)motionPercent.getValue()),loop.isSelected());
-        if(!actorFrame.isEmpty())frameLabel.setText(String.format(Locale.ROOT,"%.3f s · %s",time/1000d,actorFrame));
         detailWarnings = rendered.warnings().size() + (dungeonSelection == null ? 0 : dungeonSelection.layout().warnings().size()); updateDetailsLabel();
         details.setText((dungeonSelection == null ? "" : source.path() + "\n" + dungeonSelection.description())
                 + animationPath + "\n"+(scene==null||scene.actionInfo()==null?"":scene.actionInfo().details())

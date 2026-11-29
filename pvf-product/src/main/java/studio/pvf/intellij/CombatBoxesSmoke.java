@@ -43,7 +43,7 @@ final class CombatBoxesSmoke {
                 throw new AssertionError("牛头兵 Attack2 动作缺失");
             });
             await(() -> preview.renderedScene()!=null && preview.renderedScene().activeFrames().keySet().stream().anyMatch(s -> s.endsWith("armyanimation/attack2.ani")));
-            edt(() -> {slider(preview).setValue(1190);return null;});
+            edt(() -> {slider(preview).setValue(5);return null;});
             await(() -> preview.renderedScene()!=null && preview.renderedScene().milliseconds()==1190);
             var attackPath = "monster/tau/armyanimation/attack2.ani";
             var layers=edt(() -> preview.renderedScene().combatLayers());
@@ -53,7 +53,7 @@ final class CombatBoxesSmoke {
                     && preview.renderedScene().milliseconds()==1190 && preview.renderedScene().combatLayers().contains(body));
             edt(() -> {frame.openEntry(attackPath);return null;});
             await(() -> canvas.frameBoxes!=null && attackPath.equals(canvas.frameBoxes.path()) && canvas.prepared!=null);
-            edt(() -> {slider(preview).setValue(4);return null;});
+            edt(() -> {slider(preview).setValue(5);return null;});
             await(() -> canvas.frameBoxes!=null && canvas.prepared!=null && !canvas.frameBoxes.volumes(true,false).isEmpty());
             verify(frame,preview,canvas,"resource","ani",output,log,() -> canvas.prepared!=null && canvas.frameBoxes!=null
                     && canvas.frameBoxes.path().equals(attackPath) && !canvas.frameBoxes.frame().attack().isEmpty());
@@ -86,7 +86,7 @@ final class CombatBoxesSmoke {
     private static JSlider slider(Container p) { return components(p,JSlider.class).stream().filter(Component::isShowing).findFirst().orElseThrow(); }
 
     private static void gameAt(PvfStudioFrame frame,GamePreviewPanel game,int time,String id,Path output,List<String> log)throws Exception {
-        edt(() -> {named(game,"game-timeline",JSlider.class).setValue(time);return null;});
+        edt(() -> {game.seekMilliseconds(time);return null;});
         await(() -> rendered(game)!=null && rendered(game).milliseconds()==time);
         var canvas=edt(() -> named(game,"game-canvas",JPanel.class));
         verify(frame,game,canvas,"game",id,output,log,() -> !(boolean)field(game,"renderPending") && rendered(game)!=null && rendered(game).milliseconds()==time

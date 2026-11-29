@@ -172,6 +172,10 @@ final class PvfStudioFrame extends JFrame {
         this.draftsRoot = draftsRoot; this.exitOnClose = exitOnClose;
         recentFile = (draftsRoot == null ? Path.of(System.getProperty("user.home"), ".pvf-studio") : draftsRoot)
                 .resolve("recent-files.properties");
+        var playback=new PreviewPlaybackPreferences(recentFile.resolveSibling("preview-playback.properties"),io,status::setText);
+        preview.bindPlayback(playback);
+        gamePreview.bindPlayback(playback);
+        playback.load();
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         setSize(1280, 820);
         setLocationRelativeTo(null);

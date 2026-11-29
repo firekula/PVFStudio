@@ -271,7 +271,7 @@ final class ResourcePreviewSmoke {
             edt(() -> { screenshot(panel, output.resolve("preview-animation.png")); button(panel, "▶").doClick(); return null; });
             await(() -> panel.hasPreparedFrame() && panel.previewDetails().contains(" #1"));
             edt(() -> {
-                components(panel, JCheckBox.class).stream().filter(box -> box.getText().equals("循环")).findFirst().orElseThrow().setSelected(true);
+                VisualDungeonWorkbenchSmoke.named(panel, "resource-loop", JCheckBox.class).setSelected(true);
                 button(panel, "播放").doClick(); return null;
             });
             await(() -> panel.hasPreparedFrame() && !panel.previewDetails().contains(" #1"));

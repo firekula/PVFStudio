@@ -21,6 +21,29 @@ class ComposedResourceTest {
         assertEquals(List.of(3d,12d,20d),frame.draws().stream().map(ScenePreview.Draw::x).toList());
         assertEquals(List.of(9d,25d,33d),frame.draws().stream().map(ScenePreview.Draw::y).toList());
     }
+    @Test void actorSliderUsesTheUnderlyingBodyAndRetainsInstantaneousFrames() throws Exception {
+        String mob="[waiting motion] `idle.ani` [equipment] 1 `test.equ`";
+        String ani="[LOOP] 1 [FRAME000] [IMAGE] `body.img` 0 [DELAY] 180 "
+                +"[FRAME001] [IMAGE] `body.img` 9 [DELAY] 0 "
+                +"[FRAME002] [IMAGE] `body.img` 2 [DELAY] 20";
+        var assets=Map.of("monster/idle.ani",ani,"equipment/test.equ","[equipment type] `[weapon]` [layer variation] 0 -1 [waiting motion] `effect.ani`",
+                "equipment/effect.ani","[FRAME000] [IMAGE] `effect.img` 0 [DELAY] 7000");
+        var choice=CompositionChoice.forSource("monster/m.mob",mob).get(0);
+        var scene=ScenePreview.actor("monster/m.mob",mob,choice,assets::get,IMAGES);
+        var frames=scene.playbackTimeline();
+        assertEquals(2,scene.render(0,false).activeFrames().size());
+        assertEquals(3,frames.frameCount());
+        assertEquals(200,frames.duration());
+        var paused=scene.render(90,false,false,ScenePreview.ArmorMode.OFF,0,200,-1,1);
+        assertEquals(1,scene.playbackFrame(paused));
+        assertTrue(paused.draws().stream().anyMatch(draw->draw.prepared().source().requestedFrame()==9));
+        assertEquals(2,scene.playbackFrame(scene.render(90,false,false,ScenePreview.ArmorMode.OFF,0,200)));
+        var last=scene.render(100,false,false,ScenePreview.ArmorMode.OFF,0,200,-1,2);
+        assertEquals(2,scene.playbackFrame(last));
+        assertEquals(0,scene.playbackFrame(scene.render(100,true,false,ScenePreview.ArmorMode.OFF,0,200)));
+        assertNull(ScenePreview.load("ui/screen.ui","",assets::get,IMAGES).playbackTimeline());
+    }
+
     @Test void monsterContourUsesTheCurrentHoofPoseAcrossTheLoopBoundary() throws Exception {
         String mob="[category] `[full-superarmor]` [/category] [move motion] `move.ani`";
         String ani="[LOOP] 1 [FRAME000] [IMAGE] `horse.img` 0 [DELAY] 80 " +

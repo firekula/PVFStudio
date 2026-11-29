@@ -34,6 +34,13 @@ public final class AnimationTimeline {
         }
         armorAcrossLoop = crossing;
     }
+    public int frameCount() { return frames.size(); }
+    /** Authored frame starts may coincide when a frame has zero delay. */
+    public long frameStart(int index) {
+        java.util.Objects.checkIndex(index, frames.size());
+        return index == 0 ? 0 : ends[index - 1];
+    }
+    public ResourceScript.Frame frame(int index) { return frames.get(index); }
     public long duration() { return ends.length == 0 ? 0 : ends[ends.length - 1]; }
     public int frameAt(long milliseconds, boolean forceLoop) {
         if (ends.length == 0) return -1;

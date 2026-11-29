@@ -10,6 +10,25 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GamePreviewTest {
+    @Test void characterTransportCountsAllBodyFramesIncludingZeroDelayAndLongHolds() throws Exception {
+        var files=data();
+        String owner="character/gunner/gunner.chr";
+        files.put(owner,"[waiting motion] `body.ani`");
+        files.put("character/gunner/body.ani","""
+                [FRAME000] [IMAGE] `body.img` 0 [DELAY] 90
+                [FRAME001] [IMAGE] `body.img` 1 [DELAY] 0
+                [FRAME002] [IMAGE] `body.img` 2 [DELAY] 70000
+                [FRAME003] [IMAGE] `body.img` 3 [DELAY] 40
+                """);
+        var preview=GamePreview.load(owner,files.get(owner),files::get,files.keySet(),new Pixels(),GamePreview.Options.defaults());
+        assertEquals(4,preview.frameCount());
+        assertEquals(70130,preview.playbackDuration());
+        assertEquals(70090,preview.frameStart(3));
+        assertEquals(2,preview.frameAtTime(90));
+        assertEquals(1,preview.renderFrame(1,false,false,false).draws().stream().filter(d->d.label().equals("body"))
+                .findFirst().orElseThrow().prepared().source().requestedFrame());
+    }
+
     @Test void chapterTwoBindingsFollowRegisteredSkillAndMotionEvenWhenRenamed() throws Exception {
         var files=data();
         String owner="character/gunner/gunner.chr";
@@ -29,6 +48,32 @@ class GamePreviewTest {
         }
         files.put("skill/gunnerskill.lst","68 `gunner/renamed.skl`");
         assertTrue(GamePreview.load(owner,files.get(owner),files::get,files.keySet(),new Pixels(),options).boundSkill().isEmpty());
+    }
+
+    @Test void attachedSkillKeepsAZeroDelayBodyPoseAtTheSameTimeAsItsNextFrame() throws Exception {
+        var files=data();
+        String owner="character/gunner/gunner.chr",skill="skill/gunner/remoteswitch.skl";
+        files.put("skill/gunnerskill.lst","67 `gunner/remoteswitch.skl`");
+        files.put(skill,"[type] `[active]`");
+        var actions=new ArrayList<>(Collections.nCopies(41,"`missing.ani`"));
+        actions.add("`body.ani`");
+        files.put(owner,"[etc motion] "+String.join(" ",actions));
+        String clip="""
+                [FRAME000] [IMAGE] `body.img` 0 [DELAY] 90
+                [FRAME001] [IMAGE] `body.img` 1 [DELAY] 0
+                [FRAME002] [IMAGE] `body.img` 2 [DELAY] 180
+                """;
+        files.put("character/gunner/body.ani",clip);
+        files.put("character/gunner/effect/animation/gaebolgpunch.ani",clip.replace("body.img","light.img"));
+        var model=GamePreview.load(skill,files.get(skill),files::get,files.keySet(),new Pixels(),
+                new GamePreview.Options("gunner","",Map.of(),1,false,"",true));
+        assertEquals(3,model.frameCount());
+        assertEquals(90,model.frameStart(1));
+        assertEquals(90,model.frameStart(2));
+        assertEquals(2,model.frameAtTime(90));
+        var selected=model.renderFrame(1,false,false,false).draws();
+        assertEquals(2,selected.size());
+        assertTrue(selected.stream().allMatch(d->d.prepared().source().requestedFrame()==1));
     }
 
     @Test void chapterTwoCharacterReadsRegisteredDefaultGunAndUsesOpenCharacterDraft() throws Exception {
@@ -322,6 +367,10 @@ class GamePreviewTest {
         assertEquals(List.of("body.img","flash.img","shot.img"),shot.stream().map(d->d.prepared().source().img()).toList());
         assertEquals(1,shot.get(0).prepared().source().requestedFrame());
         assertEquals(820,preview.duration());
+        assertEquals(820,preview.playbackDuration());
+        var starts=java.util.stream.IntStream.range(0,preview.frameCount()).mapToLong(preview::frameStart).toArray();
+        assertTrue(java.util.Arrays.binarySearch(starts,220)>=0,"firing action must be reachable");
+        assertTrue(java.util.Arrays.binarySearch(starts,320)>=0,"hand flash ending must remain reachable");
     }
 
     @Test void ordinaryFlameUsesForwardStreaksAndVariesTheParticlePatternPerCast() throws Exception {
