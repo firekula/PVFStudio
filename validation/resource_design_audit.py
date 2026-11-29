@@ -102,8 +102,8 @@ def scene_and_sequence_resources(edited):
     p = 'map/demo.til'
     documents[p] = [['[image]', '`map.img`', 0], ['[pass type]'], [0, value('tile', p, 0, 1, 0, 2)] + [0] * 12, ['[/pass type]']]
     p = 'worldmap/demo.wdm'
-    documents[p] = [['[dungeon]', value('worldmap', p, 0, 2, 21, 22), -1], ['[/dungeon]'],
-                    ['[minimap points]', 560, 62], ['[/minimap points]']]
+    documents[p] = [['[dungeon]', 21, -1], ['[/dungeon]'],
+                    ['[minimap points]', value('worldmap', p, '@X', 2, 560, 561), 62], ['[/minimap points]']]
     p = 'town/demo.twn'
     documents[p] = [['[area]', 0, '`demo.map`', '`[minimap rect]`', value('town', p, '@左', 2, 40, 42),
                      50, 80, 90, '`[/minimap rect]`', '`[normal]`'], ['[/area]']]

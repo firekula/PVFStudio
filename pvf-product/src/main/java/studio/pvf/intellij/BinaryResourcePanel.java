@@ -82,6 +82,10 @@ final class BinaryResourcePanel extends ResourceDesignPanel<BinaryResourceAsset.
         super.addNotify();if(state!=null)loadPage(frame);
     }
     private static void cancel(SwingWorker<?,?> job){if(job!=null)job.cancel(true);}
+    void showStringSlot(int id) {
+        if (asset.table != null) jump(id);
+    }
+
     private void jump(int id) {
         if(id<0||id>=entryCount()||!finishEditing())return;
         offset=id/PAGE*PAGE;frame=id;index.setValue(id);loadPage(id);

@@ -15,9 +15,9 @@ import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 
 final class ButtonSkinDesignPanel extends ResourceDesignPanel<ButtonSkinDesignPanel.Skin> {
-    private static final List<String> STATES = List.of("正常", "悬停", "按下", "禁用");
+    private static final List<String> STATES = List.of("正常", "悬停", "按下", "禁用", "高亮");
 
-    record Button(boolean indexed, Token image, List<Token> frames) {}
+    record Button(boolean indexed, Token sourceTag, Token image, List<Token> frames) {}
     record Skin(SourceDocument source, List<Button> buttons) {
         ScriptEdit frameEdit(int button, int state, String value) throws IOException {
             nonnegative(value);
@@ -27,19 +27,29 @@ final class ButtonSkinDesignPanel extends ResourceDesignPanel<ButtonSkinDesignPa
 
         ScriptEdit imageEdit(int button, String value, boolean binaryScript) throws IOException {
             Button binding = buttons.get(button);
+            return source.replace("修改按钮图像来源",binding.image().range(),imageLiteral(binding.indexed(),binding.image(),value,binaryScript));
+        }
+        ScriptEdit switchImage(int button,String value,boolean binaryScript)throws IOException{
+            Button binding=buttons.get(button);
+            boolean indexed=!binding.indexed();
+            return new ScriptEdit("切换按钮图像来源",source.text(),List.of(
+                    source.replacement(binding.sourceTag().range(),NativeField.literal(binding.sourceTag(),indexed?"[img index]":"[img path]",binaryScript)),
+                    source.replacement(binding.image().range(),imageLiteral(indexed,binding.sourceTag(),value,binaryScript))));
+        }
+        private String imageLiteral(boolean indexed,Token tag,String value,boolean binaryScript)throws IOException{
             String encoded;
-            if (binding.indexed()) {
+            if (indexed) {
                 nonnegative(value);
                 encoded = value;
             } else {
                 if (value.isBlank() || value.indexOf('\0') >= 0 || value.contains("\r") || value.contains("\n"))
                     throw new IOException("请输入有效的 IMG 路径");
-                char quote = binding.image().raw().charAt(0);
+                char quote = tag.raw().charAt(0);
                 if (!binaryScript && value.indexOf(quote) >= 0)
                     throw new IOException("IMG 路径不能含有字符串分隔符");
                 encoded = quote + (binaryScript ? value.replace("\\", "\\\\").replace("\u0060", "\\\u0060") : value) + quote;
             }
-            return source.replace("修改按钮图像来源", binding.image().range(), encoded);
+            return encoded;
         }
     }
 
@@ -63,8 +73,10 @@ final class ButtonSkinDesignPanel extends ResourceDesignPanel<ButtonSkinDesignPa
                 throw new IOException("按钮区段缺少结束标记或含未识别子段");
             var tokens = section.values();
             Token image = null;
+            Token sourceTag = null;
             boolean indexed = false;
             List<Token> frames = List.of();
+            Token highlight=null;
             for (int j = 0; j < tokens.size();) {
                 Token label = tokens.get(j++);
                 if (label.kind() != SourceDocument.Kind.STRING) throw new IOException("无法识别按钮字段 " + label.raw());
@@ -72,6 +84,7 @@ final class ButtonSkinDesignPanel extends ResourceDesignPanel<ButtonSkinDesignPa
                     case "[img path]", "[img index]" -> {
                         if (image != null || j >= tokens.size()) throw new IOException("按钮图像来源重复或不完整");
                         image = tokens.get(j++);
+                        sourceTag=label;
                         indexed = label.value().equalsIgnoreCase("[img index]");
                         if (indexed) nonnegative(image.raw());
                         else if (image.kind() != SourceDocument.Kind.STRING) throw new IOException("IMG 路径应为字符串");
@@ -82,11 +95,16 @@ final class ButtonSkinDesignPanel extends ResourceDesignPanel<ButtonSkinDesignPa
                         for (var frame : frames) nonnegative(frame.raw());
                         j += 4;
                     }
+                    case "[highlight index]" -> {
+                        if(highlight!=null || j==tokens.size())throw new IOException("高亮帧重复或缺失");
+                        highlight=tokens.get(j++);nonnegative(highlight.raw());
+                    }
                     default -> throw new IOException("未识别的按钮字段 " + label.raw());
                 }
             }
             if (image == null || frames.size() != 4) throw new IOException("缺少图像来源或状态帧");
-            buttons.add(new Button(indexed, image, frames));
+            if(highlight!=null){frames=new ArrayList<>(frames);frames.add(highlight);}
+            buttons.add(new Button(indexed,sourceTag,image,List.copyOf(frames)));
         }
         if (buttons.isEmpty()) throw new IOException("未找到可解析的 CHANGEABLE BUTTON");
         return new Skin(source, List.copyOf(buttons));
@@ -101,6 +119,7 @@ final class ButtonSkinDesignPanel extends ResourceDesignPanel<ButtonSkinDesignPa
     private final JLabel[] swatches = new JLabel[STATES.size()];
     private final JTable frames;
     private final JTable images;
+    private final JButton sourceButton=new JButton("切换图像来源…");
     private Skin skin;
     private long stamp, previewRequest;
     private boolean writable, updating, committing;
@@ -112,10 +131,22 @@ final class ButtonSkinDesignPanel extends ResourceDesignPanel<ButtonSkinDesignPa
         this.worker = worker;
         setLayout(new BorderLayout(8, 8));
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        add(selector, BorderLayout.NORTH);
+        var top=new JPanel(new BorderLayout(6,0));top.add(selector);top.add(sourceButton,BorderLayout.EAST);add(top,BorderLayout.NORTH);
+        sourceButton.setName("button-change-image-source");
+        sourceButton.addActionListener(e->{
+            if(!finishEditing()||!writable||skin==null||selector.getSelectedIndex()<0)return;
+            int button=selector.getSelectedIndex();var original=skin;long version=stamp;
+            String field=original.buttons().get(button).indexed()?"新的 IMG 路径":"新的图像索引";
+            String value=JOptionPane.showInputDialog(this,field);
+            if(value==null)return;
+            try {
+                if(skin!=original||version!=stamp||!writable)throw new IOException("按钮记录已变化，请重新选择");
+                apply.apply(version,original.switchImage(button,value,binaryScript));
+            }catch(IOException invalid){message.setText(invalid.getMessage());}
+        });
         JPanel content = new JPanel();
         content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-        JPanel previews = new JPanel(new GridLayout(1, 4, 5, 0));
+        JPanel previews = new JPanel(new GridLayout(1, 0, 5, 0));
         for (int i = 0; i < swatches.length; i++) {
             JLabel tile = new JLabel("—", SwingConstants.CENTER);
             tile.setBorder(BorderFactory.createTitledBorder(STATES.get(i)));
@@ -151,7 +182,10 @@ final class ButtonSkinDesignPanel extends ResourceDesignPanel<ButtonSkinDesignPa
     private int editingButton;
     private JTable table(boolean imageTable) {
         var model = new AbstractTableModel() {
-            public int getRowCount() { return skin == null ? 0 : imageTable ? 1 : STATES.size(); }
+            public int getRowCount() {
+                int index=selector.getSelectedIndex();
+                return skin==null || index<0 || index>=skin.buttons().size()?0:imageTable?1:skin.buttons().get(index).frames().size();
+            }
             public int getColumnCount() { return 2; }
             public String getColumnName(int c) { return imageTable ? (c == 0 ? "来源" : "值") : (c == 0 ? "按钮状态" : "帧号"); }
             public boolean isCellEditable(int row, int col) { return writable && col == 1; }
@@ -211,6 +245,7 @@ final class ButtonSkinDesignPanel extends ResourceDesignPanel<ButtonSkinDesignPa
             for (JTable t : List.of(frames, images)) if (t.isEditing()) t.getCellEditor().cancelCellEditing();
         }
         stamp = version;
+        sourceButton.setEnabled(editable&&value!=null);
         if (value != skin) {
             int selected = selector.getSelectedIndex();
             skin = value;
@@ -238,6 +273,8 @@ final class ButtonSkinDesignPanel extends ResourceDesignPanel<ButtonSkinDesignPa
         var index = resources.get();
         for (int i = 0; i < swatches.length; i++) {
             swatches[i].setIcon(null);
+            swatches[i].setVisible(i<button.frames().size());
+            if(i>=button.frames().size())continue;
             swatches[i].setText("#" + button.frames().get(i).raw());
             swatches[i].setToolTipText(button.indexed() ? "该按钮使用图像索引 " + button.image().raw()
                     : index == null ? "选择同版本客户端资源目录后显示帧图像" : button.image().value());
@@ -245,7 +282,7 @@ final class ButtonSkinDesignPanel extends ResourceDesignPanel<ButtonSkinDesignPa
         if (index == null || button.indexed()) return;
         var img = images.getModel().getValueAt(0, 1).toString();
         worker.execute(() -> {
-            for (int i = 0; i < swatches.length; i++) {
+            for (int i = 0; i < button.frames().size(); i++) {
                 int state = i;
                 try {
                     var frame = index.sprite(img, Integer.parseInt(button.frames().get(i).raw())).image();

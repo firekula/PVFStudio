@@ -42,15 +42,53 @@ class IndexDesignPanelTest {
     @Test void reservedMapChoiceDoesNotDisableNeighboringFileRows() throws Exception {
         String text = "50000 " + BT + "RANDOM - 特殊选图" + BT + "\n50018 " + BT + "town/arena.map" + BT;
         var doc = IndexDocument.parse("index", text, false);
-        assertThrows(IOException.class, () -> doc.edit(0, 1, "arena.map"));
+        assertEquals(text.replace("特殊选图","联赛随机地图"),doc.edit(0,1,"RANDOM - 联赛随机地图").applyTo(text));
+        assertEquals(text.replace("50000","50001"),doc.edit(0,0,"50001").applyTo(text));
         assertEquals(text.replace("town/arena.map", "test.map"), doc.edit(1, 1, "test.map").applyTo(text));
     }
+    @Test void randomMapDescriptionsKeepTheirNativeStringBoundaries() throws Exception {
+        String text = "50000 " + BT + "RANDOM - arena" + BT;
+        var plain = IndexDocument.parse("index",text,false);
+        assertThrows(IOException.class, () -> plain.edit(0,1,"RANDOM - A"+BT+"B"));
+        assertThrows(IOException.class, () -> plain.edit(0,1,"RANDOM - A\u2028B"));
+        assertThrows(IOException.class, () -> plain.edit(0,1,"RANDOM - "));
+        var binary = IndexDocument.parse("index",text,true);
+        String raw = binary.edit(0,1,"RANDOM - A"+BT+"B").applyTo(text);
+        assertEquals("RANDOM - A"+BT+"B",IndexDocument.parse("index",raw,true).rows().getFirst().value());
+    }
+
     @Test void routesOnlyRecognizedExtensions() {
         assertEquals("index", IndexDesignPanel.kind("npc/NPC.LST.JPN"));
         assertEquals("index", IndexDesignPanel.kind("equipment/equipment.lst.chi"));
         assertEquals("strings", IndexDesignPanel.kind("npc/npc.chn.str"));
         assertEquals("", IndexDesignPanel.kind("skills/list.lst.bak"));
         assertEquals("", IndexDesignPanel.kind("some/unknown.kor"));
+        var preceding=LocaleIndexDesignPanel.region("worldmap/worldmap.jpn.lst");
+        assertEquals("worldmap/worldmap.lst",preceding.base());
+        assertEquals("jpn",preceding.locale());
+        assertEquals("worldmap/worldmap.lst",LocaleIndexDesignPanel.region("worldmap/worldmap.lst.jpn").base());
+        assertEquals("locale-index",ResourcePanelRegistry.forPath("npc/npc.jpn.lst",true));
+        assertEquals("locale-index",ResourcePanelRegistry.forPath("itemshop/itemshop.lst.jpn",false));
+    }
+    @Test void inactiveBlockMappingsAndLegacyRangeCaptionStayOutsideEditableRows() throws Exception {
+        String text="/*\r\n1 "+BT+"inactive.aic"+BT+"\r\n*/\r\n/ 05001~10000 : 怪物\r\n5001 "+BT+"active.aic"+BT;
+        var doc=IndexDocument.parse("index",text,false);
+        assertEquals(1,doc.rows().size());
+        assertEquals(text.replace("5001 "+BT,"5002 "+BT),doc.edit(0,0,"5002").applyTo(text));
+    }
+    @Test void namedAndStructuredListsWriteOnlyTheOriginalNativeField() throws Exception {
+        String pair="#PVF_File\n@7(83)\t2\t"+BT+"fire"+BT+"\t0\t\n";
+        var names=NativeListPanel.read("skillname0.lst",pair,true);
+        assertEquals(4,names.fieldCount());
+        assertEquals(pair.replace("@7(83)",BT+"other"+BT),names.edit(0,0,"other").applyTo(pair));
+        assertEquals(pair.replace("@7(83)","@7(73)"),names.edit(0,0,"@7(73)").applyTo(pair));
+        String shop="#PVF_File\n1\t"+BT+"a.shp"+BT+"\t2\t"+BT+"b.shp"+BT+"\t"+BT+"label"+BT+"\t\n";
+        var catalog=NativeListPanel.read("cashshop/cashshop.lst",shop,true);
+        assertEquals(5,catalog.fieldCount());
+        assertEquals(shop.replace("label","note"),catalog.edit(1,2,"note").applyTo(shop));
+        var header="#PVF_File\n[list]\n";
+        var seed=NativeListPanel.read("etc/globaltutorialinfo/characterlist.lst",header,true);
+        assertEquals(header+BT+"swordman.etc"+BT+"\n",seed.edit(0,2,"swordman.etc").applyTo(header));
     }
     @Test void committingAFilteredCellUsesItsModelRowAndKeepsInvalidInputActive() throws Exception {
         SwingUtilities.invokeAndWait(() -> {

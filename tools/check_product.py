@@ -75,8 +75,10 @@ def run(app: Path, root: Path, mode: str, archive: Path | None, npk: Path | None
             command.insert(1, "-Dpvf.smoke.resourceDesignUndo=true")
         if version == 10:
             command.insert(1, "-Dpvf.smoke.collectResourceFailures=true")
-        if version == -1:
+        if version in (-1, -2):
             command.insert(1, "-Dpvf.smoke.inspectResourceFields=true")
+        if version == -2:
+            command.insert(1, "-Dpvf.smoke.inspectEveryEntry=true")
     log = root / f"{mode}.log"
     timeout=300 if any((progress_only,binary_ani,map_files,dungeon_86,entities_86,dungeon_100,
                         visual_dungeon,visual_map,visual_scene,dungeon_usability,export_save,game_preview)) else 120

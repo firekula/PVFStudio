@@ -62,7 +62,10 @@ final class NativeSectionsPanel extends CatalogFieldsPanel<NativeSectionsPanel.O
     private final DefaultListModel<Group> names=new DefaultListModel<>();
     private final JList<Group> groups=new JList<>(names);
     private final JTable fields;
-    NativeSectionsPanel(Apply apply,boolean binary) {
+    final WdmReferenceCells wdmCells;
+    private java.util.Map<SourceDocument.Range,WdmReferenceFields.Kind> wdmRoles=java.util.Map.of();
+    NativeSectionsPanel(Apply apply,boolean binary) { this(apply,binary,false); }
+    NativeSectionsPanel(Apply apply,boolean binary,boolean wdm) {
         super("native-fields",apply);this.binary=binary;
         fields=grid("resource-values",new String[]{"序号","原生类型","值"},()->selected().size(),
                 (r,c)->{
@@ -74,7 +77,9 @@ final class NativeSectionsPanel extends CatalogFieldsPanel<NativeSectionsPanel.O
                                 t.raw().matches("[+-]?\\d+")?"整数":t.raw().endsWith("f")?"浮点数":"原生单值";
                     }
                     try{return model.value(t);}catch(IOException invalid){return t.raw();}
-                },(r,c)->{if(c!=2)return null;var token=selected().get(r);return model.source().safe(token.range())?v->model.edit(token,v):null;});
+                },(r,c)->{if(c!=2)return null;var token=selected().get(r);if(!model.source().safe(token.range()))return null;
+                    return wdmRoles.containsKey(token.range())?v->WdmReferenceFields.edit(model.source(),token,v):v->model.edit(token,v);});
+        wdmCells=wdm?new WdmReferenceCells(fields,row->wdmRoles.get(selected().get(row).range())):null;
         groups.setSelectionModel(new DefaultListSelectionModel(){
             @Override public void setSelectionInterval(int anchor,int lead){
                 if(!fields.isEditing() || finishEditing())super.setSelectionInterval(anchor,lead);
@@ -136,6 +141,11 @@ final class NativeSectionsPanel extends CatalogFieldsPanel<NativeSectionsPanel.O
     @Override String designTitle(){return "原生区段";}
     @Override protected String statusText(){return model.groups().size()+" 个区段"+(model.source().diagnostics().isEmpty()?"":" · "+model.source().diagnostics().getFirst().message());}
     @Override protected void modelChanged(){
+        if(wdmCells!=null) {
+            var roles=new java.util.HashMap<SourceDocument.Range,WdmReferenceFields.Kind>();
+            if(model!=null)for(var slot:WdmReferenceFields.scan(model.source().sections()))roles.put(slot.token().range(),slot.kind());
+            wdmRoles=roles;
+        }
         int row=groups.getSelectedIndex();names.clear();
         if(model!=null)for(var g:model.groups())names.addElement(g);
         if(!names.isEmpty())groups.setSelectedIndex(Math.clamp(row,0,names.size()-1));

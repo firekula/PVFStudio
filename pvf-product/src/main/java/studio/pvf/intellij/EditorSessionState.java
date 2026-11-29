@@ -21,7 +21,10 @@ record EditorSessionState(List<EditorSessionState.Tab> tabs, String selectedPath
             selectedPath = tabs.isEmpty() ? "" : tabs.getFirst().path();
     }
 
-    record Tab(String path, String charset, int caret, int scrollX, int scrollY, String viewMode, double splitRatio, Map<String,String> visualState) {
+    record Tab(String path, String charset, int caret, int scrollX, int scrollY, String viewMode, double splitRatio, Map<String,String> visualState, Boolean automaticEncoding) {
+        Tab(String path,String charset,int caret,int scrollX,int scrollY,String viewMode,double splitRatio,Map<String,String> visualState) {
+            this(path,charset,caret,scrollX,scrollY,viewMode,splitRatio,visualState,null);
+        }
         Tab(String path,String charset,int caret,int scrollX,int scrollY,String viewMode,double splitRatio) {this(path,charset,caret,scrollX,scrollY,viewMode,splitRatio,Map.of());}
         Tab(String path, String charset, int caret, int scrollX, int scrollY) { this(path, charset, caret, scrollX, scrollY, "CODE", .5); }
         Tab {
@@ -59,7 +62,8 @@ record EditorSessionState(List<EditorSessionState.Tab> tabs, String selectedPath
                 paths.add(path);
                 tabs.add(new Tab(path, charset, offset(properties, prefix + "caret"),
                         offset(properties, prefix + "scrollX"), offset(properties, prefix + "scrollY"),
-                        properties.getProperty(prefix + "viewMode", "CODE"), ratio(properties, prefix + "splitRatio"), visual(properties,prefix)));
+                        properties.getProperty(prefix + "viewMode", "CODE"), ratio(properties, prefix + "splitRatio"), visual(properties,prefix),
+                        properties.containsKey(prefix+"automaticEncoding") ? Boolean.valueOf(properties.getProperty(prefix+"automaticEncoding")) : null));
             }
             return new ReadResult(new EditorSessionState(tabs, properties.getProperty("selected", "")), warnings);
         } catch (IOException | IllegalArgumentException failure) {
@@ -90,6 +94,7 @@ record EditorSessionState(List<EditorSessionState.Tab> tabs, String selectedPath
             properties.setProperty(prefix + "caret", Integer.toString(tab.caret()));
             properties.setProperty(prefix + "scrollX", Integer.toString(tab.scrollX()));
             properties.setProperty(prefix + "scrollY", Integer.toString(tab.scrollY()));
+            if (tab.automaticEncoding() != null) properties.setProperty(prefix + "automaticEncoding", tab.automaticEncoding().toString());
             properties.setProperty(prefix + "viewMode", tab.viewMode());
             properties.setProperty(prefix + "splitRatio", Double.toString(tab.splitRatio()));
             tab.visualState().forEach((key,value) -> properties.setProperty(prefix+"visual."+key,value));

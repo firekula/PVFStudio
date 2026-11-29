@@ -28,6 +28,14 @@ final class RegionDesignPanel extends CatalogFieldsPanel<RegionDesignPanel.Regio
             return ScriptEdit.combine("移动"+shape.caption(),changes);
         }
         ScriptEdit edit(Field field,String value) throws IOException {
+            if(field.token().range().start()==field.token().range().end())
+                return RegionPurposeFields.initialize(source,field,value,binary);
+            if(field.label().equals(RegionPurposeFields.STRINGS)||field.label().equals(RegionPurposeFields.INTS))
+                return RegionPurposeFields.resize(source,field,value);
+            if(field.group().startsWith("区域 ") && field.label().equals("区域类型") && field.token().kind()==SourceDocument.Kind.STRING)
+                return RegionPurposeFields.areaType(source,field,value,binary);
+            if(field.label().equals("城镇名") && field.token().raw().startsWith("<") && !value.matches("<[0-9]+::[^<>\\s]+>"))
+                throw new IOException("请输入 <表号::文字键> 格式的城镇名引用");
             if(field.group().equals("地区图像")){
                 if(field.label().endsWith("路径")&&!value.isEmpty()){
                     if(!value.toLowerCase(Locale.ROOT).endsWith(".img"))throw new IOException("地区图像需要 IMG 路径");
@@ -35,7 +43,7 @@ final class RegionDesignPanel extends CatalogFieldsPanel<RegionDesignPanel.Regio
                 }
                 if(field.label().endsWith("帧号")&&NativeField.integer(value)<0)throw new IOException("帧号必须为非负整数");
             }
-            String raw = NativeField.literal(field.token(),value,binary);
+            String raw = NativeField.scalarLiteral(field.token(),value,binary);
             for (var shape : shapes) {
                 var xy = shape.coordinates();
                 if (xy.size() != 4 || !xy.contains(field)) continue;
@@ -49,7 +57,10 @@ final class RegionDesignPanel extends CatalogFieldsPanel<RegionDesignPanel.Regio
     private static final List<String> RECT = List.of("左","上","右","下"), POINT = List.of("X","Y");
     private final String kind;
     private final boolean binary;
+    private String sourcePath="";
+    private JSplitPane spatialView;
     private final JTable table;
+    final WdmReferenceCells wdmCells;
     private final JComboBox<String> plane = new JComboBox<>();
     private record Hit(Shape shape,Rectangle bounds,double scale) {}
     private final List<Hit> hits=new ArrayList<>();
@@ -93,7 +104,8 @@ final class RegionDesignPanel extends CatalogFieldsPanel<RegionDesignPanel.Regio
         this.kind=kind; this.binary=binary;
         table=grid("resource-values",new String[]{"记录","字段","值"},()->model.fields().size(),
                 (r,c)->{var f=model.fields().get(r);return c==0?f.group():c==1?f.label():f.value();},
-                (r,c)->c==2 ? value->model.edit(model.fields().get(r),value) : null);
+                (r,c)->c==2 && !model.fields().get(r).label().equals("默认控件类型") ? value->editValue(model.fields().get(r),value) : null);
+        wdmCells=kind.equals("worldmap") ? new WdmReferenceCells(table,row->WdmReferenceFields.kind(model.fields().get(row).label())) : null;
         var toolbar=new JPanel(new BorderLayout());
         toolbar.add(new JLabel(designTitle()),BorderLayout.WEST);toolbar.add(plane,BorderLayout.EAST);
         add(toolbar,BorderLayout.NORTH);
@@ -135,12 +147,25 @@ final class RegionDesignPanel extends CatalogFieldsPanel<RegionDesignPanel.Regio
             }
         });
         var split=new JSplitPane(JSplitPane.VERTICAL_SPLIT,canvas,new JScrollPane(table));
-        split.setResizeWeight(.4);add(split);
+        split.setResizeWeight(.4);add(split);spatialView=split;
+    }
+    RegionDesignPanel(String kind,Apply apply,boolean binary,String path) {
+        this(kind,apply,binary);
+        sourcePath=path;
+    }
+    private studio.pvf.sceneedit.ScriptEdit editValue(Field field,String value)throws IOException {
+        return kind.equals("worldmap") && WdmReferenceFields.kind(field.label())!=null
+                ?WdmReferenceFields.edit(model.source(),field.token(),value):model.edit(field,value);
     }
     @Override String designTitle() { return switch(kind) {
         case "town"->"城镇区域";case "worldmap"->"世界选图";case "region-minimap"->"地区底图与城镇投影";case "ui"->"界面控件布局";case "ui-position"->"界面定位";
         case "skill-layout"->"技能图标布局";case "stage-map"->"关卡选图";default->"城镇小地图";}; }
     @Override protected void modelChanged() {
+        if(spatialView!=null && model!=null && (kind.equals("town")||kind.equals("ui"))){
+            boolean show=!model.shapes().isEmpty();plane.setVisible(show);
+            if(show && spatialView.getTopComponent()==null){spatialView.setTopComponent(canvas);spatialView.setDividerLocation(.4);}
+            else if(!show && spatialView.getTopComponent()!=null)spatialView.setTopComponent(null);
+        }
         Object last=plane.getSelectedItem();
         plane.removeAllItems();
         if(model!=null) model.shapes().stream().map(Shape::plane).distinct().forEach(plane::addItem);
@@ -160,25 +185,31 @@ final class RegionDesignPanel extends CatalogFieldsPanel<RegionDesignPanel.Regio
         return p.equals("etc/minimap.mm") ? "minimap" : "";
     }
     @Override Region parse(String text)throws IOException {
-        return parseRegion(kind,text,binary);
+        return parseRegion(kind,text,binary,sourcePath);
     }
     static Region parseRegion(String kind,String text,boolean binary)throws IOException {
+        return parseRegion(kind,text,binary,"");
+    }
+    static Region parseRegion(String kind,String text,boolean binary,String path)throws IOException {
         var source=SourceDocument.parse(text);
         if(!source.diagnostics().isEmpty())throw new IOException(source.diagnostics().getFirst().message());
         var builder=new Builder(binary);
         switch(kind) {
             case "worldmap" -> builder.world(source.sections());
-            case "town" -> builder.town(source.sections());
+            case "town" -> {builder.town(source.sections());RegionPurposeFields.town(builder,source.sections());}
             case "minimap" -> builder.minimap(source.sections());
             case "region-minimap" -> {builder.regionImages(source.sections());builder.minimap(source.sections());}
-            case "ui" -> builder.controls(source.sections());
+            case "ui" -> {
+                builder.controls(source.sections());RegionPurposeFields.window(builder,source.sections());
+                if(builder.fields.isEmpty())RegionPurposeFields.empty(builder,source,path);
+            }
             case "ui-position", "skill-layout", "stage-map" -> builder.layout(kind,source.sections());
             default -> throw new IOException("未识别的区域用途");
         }
         if(builder.fields.isEmpty()) throw new IOException("没有识别到此版的区域记录");
         return new Region(source,List.copyOf(builder.fields),List.copyOf(builder.shapes),binary);
     }
-    private static final class Builder {
+    static final class Builder {
         final boolean binary;
         final List<Field> fields=new ArrayList<>();
         final List<Shape> shapes=new ArrayList<>();
@@ -190,14 +221,15 @@ final class RegionDesignPanel extends CatalogFieldsPanel<RegionDesignPanel.Regio
                         || v.get(1).kind()!=SourceDocument.Kind.STRING)continue;
                 String name=NativeField.display(v.get(1),binary);
                 add(name,"控件类型",v.get(0));add(name,"控件名",v.get(1));
-                shape(name,"界面坐标",v.subList(2,4),POINT);
-                for(int i=4;i<v.size();i++)if(integer(v.get(i)) || v.get(i).kind()==SourceDocument.Kind.STRING) {
-                    String label="原生参数 "+(i+1);
-                    if(v.get(0).value().equalsIgnoreCase("[button]")){
-                        if(i==5)label="IMG 路径";else if(i==6)label="图帧数";else if(i>6)label="状态帧 "+(i-6);
-                    }
-                    add(name,label,v.get(i));
+                // The 86 crane-game text control uses an inline string and a counted integer list, without coordinates.
+                if(v.get(0).value().equalsIgnoreCase("[text]") && v.get(2).kind()==SourceDocument.Kind.STRING
+                        && integer(v.get(3)) && NativeField.integer(v.get(3).raw())==v.size()-4) {
+                    add(name,"文字参数",v.get(2));add(name,RegionPurposeFields.INTS,v.get(3));
+                    for(int i=4;i<v.size();i++)add(name,RegionPurposeFields.textParameter(i-4),v.get(i));
+                    continue;
                 }
+                shape(name,"界面坐标",v.subList(2,4),POINT);
+                for(int i=4;i<v.size();i++)add(name,RegionPurposeFields.controlParameter(v,i),v.get(i));
             }
         }
         void layout(String kind,List<Section> sections)throws IOException {
@@ -233,7 +265,7 @@ final class RegionDesignPanel extends CatalogFieldsPanel<RegionDesignPanel.Regio
             }
         }
         Field add(String group,String title,Token tok)throws IOException {
-            var field=new Field(group,title,tok,NativeField.display(tok,binary));
+            var field=new Field(group,title,tok,NativeField.scalarValue(tok,binary));
             fields.add(field);return field;
         }
         void shape(String group,String plane,List<Token> tokens,List<String> labels)throws IOException {
@@ -251,14 +283,15 @@ final class RegionDesignPanel extends CatalogFieldsPanel<RegionDesignPanel.Regio
             }
         }
         void world(List<Section> sections)throws IOException {
+            for(var slot:WdmReferenceFields.scan(sections))add(slot.group(),slot.label(),slot.token());
             for(var s:sections)switch(s.tag()){
-                case "dungeon"->values("地下城",s.values(),List.of("地下城 ID","所需任务 ID"),true);
+                case "dungeon","in progress","hell quest"->{ /* Handled below, across native section boundaries. */ }
                 case "map image"->values("底图",s.values(),List.of("IMG 路径","帧号"),false);
                 case "minimap points"->{
                     for(int i=0;i+1<s.values().size();i+=2)
                         shape("标记 "+(i/2+1),"选图位置",s.values().subList(i,i+2),POINT);
                 }
-                case "hell dungeon","hell quest"->values("深渊条件",s.values(),List.of(s.heading().value()),true);
+                case "hell dungeon"->values("深渊条件",s.values(),List.of(s.heading().value()),true);
                 case "item condition"->values("物品条件",s.values(),List.of("物品 ID","数量"),true);
             }
         }

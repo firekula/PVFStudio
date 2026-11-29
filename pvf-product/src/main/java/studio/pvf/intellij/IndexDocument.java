@@ -17,6 +17,7 @@ record IndexDocument(String text, boolean strings, boolean binary, List<Row> row
     private static final Pattern BINARY_PAIR = Pattern.compile(
             "[ \\t]*([0-9]+)[ \\t]+`((?:[^`\\\\]++|\\\\.)*+)`(?=[ \\t]|$)");
     private static final Pattern KEY = Pattern.compile("[^\\s>]+", Pattern.UNICODE_CHARACTER_CLASS);
+    private static final Pattern RANGE_COMMENT=Pattern.compile("/\\s+\\d+\\s*~\\s*\\d+\\s*:.*");
     private static final Pattern UNSAFE_LINE = Pattern.compile("[\\x00\\r\\n\\x0b\\f\\x85\\u2028\\u2029]");
 
     static IndexDocument parse(String kind, String text, boolean binary) throws IOException {
@@ -25,12 +26,26 @@ record IndexDocument(String text, boolean strings, boolean binary, List<Row> row
         List<Row> rows = new ArrayList<>();
         Matcher lines = LINE.matcher(text);
         int number = 0;
+        boolean blockComment=false;
         while (lines.find() && lines.start() < text.length()) {
             number++;
             int start = lines.start(), end = lines.end();
             while (end > start && (text.charAt(end - 1) == '\r' || text.charAt(end - 1) == '\n')) end--;
             if (start == 0 && end > 0 && text.charAt(0) == '\uFEFF') start++;
             String line = text.substring(start, end), trimmed = line.strip();
+            if(!strings && !binary){
+                if(blockComment){
+                    int close=line.indexOf("*/");
+                    if(close<0)continue;
+                    blockComment=false;start+=close+2;line=text.substring(start,end);trimmed=line.strip();
+                }
+                while(trimmed.startsWith("/*")){
+                    int close=line.indexOf("*/",line.indexOf("/*")+2);
+                    if(close<0){blockComment=true;break;}
+                    start+=close+2;line=text.substring(start,end);trimmed=line.strip();
+                }
+                if(blockComment || trimmed.startsWith("/")&&RANGE_COMMENT.matcher(trimmed).matches())continue;
+            }
             if (trimmed.isEmpty() || trimmed.startsWith("//") || (!strings && trimmed.equals("#PVF_File"))) continue;
             try {
                 if (strings) {
@@ -62,6 +77,7 @@ record IndexDocument(String text, boolean strings, boolean binary, List<Row> row
                 throw new IOException("第 " + number + " 行：" + invalid.getMessage(), invalid);
             }
         }
+        if(blockComment)throw new IOException("块注释尚未结束");
         return new IndexDocument(text, strings, binary, List.copyOf(rows));
     }
 
@@ -69,7 +85,7 @@ record IndexDocument(String text, boolean strings, boolean binary, List<Row> row
         String key = pair.group(1), raw = pair.group(2);
         checkId(key);
         String value = binary ? decodePath(raw) : raw;
-        if (!reservedChoice(value)) checkPath(value, binary);
+        checkMappingValue(value, binary);
         return new Row(key, value, offset + pair.start(1), offset + pair.end(1),
                 offset + pair.start(2), offset + pair.end(2), number);
     }
@@ -94,10 +110,14 @@ record IndexDocument(String text, boolean strings, boolean binary, List<Row> row
         try { Integer.parseInt(value); }
         catch (NumberFormatException bad) { throw new IOException("编号超过整数范围"); }
     }
-    private static void checkPath(String value, boolean binary) throws IOException {
+    private static void checkMappingValue(String value, boolean binary) throws IOException {
         if (value.chars().anyMatch(Character::isISOControl) || UNSAFE_LINE.matcher(value).find()
                 || (!binary && value.indexOf('`') >= 0))
-            throw new IOException("路径含有当前格式无法表示的字符");
+            throw new IOException("索引值含有当前格式无法表示的字符");
+        if (reservedChoice(value)) {
+            if (value.substring("RANDOM - ".length()).isBlank()) throw new IOException("随机地图指令需要单行说明");
+            return;
+        }
         PvfArchive.normalizePath(value);
         if (!value.contains("/") && !value.contains("\\") && !value.contains("."))
             throw new IOException("索引值缺少可识别的资源路径");
@@ -108,11 +128,11 @@ record IndexDocument(String text, boolean strings, boolean binary, List<Row> row
     }
     // The ACT1 map list includes a numbered RANDOM selector among real MAP references.
     private static boolean reservedChoice(String value) { return value.startsWith("RANDOM - "); }
-    boolean editable(int row) { return strings || !reservedChoice(rows.get(row).value()); }
+    boolean editable(int row) { return row>=0 && row<rows.size(); }
 
     ScriptEdit firstMapping(String id,String path)throws IOException {
         if(strings || !rows.isEmpty())throw new IOException("此索引已有映射");
-        checkId(id);checkPath(path,binary);
+        checkId(id);checkMappingValue(path,binary);
         String nl=studio.pvf.sceneedit.SourceDocument.parse(text).newline();
         String sep=text.isEmpty()||text.endsWith("\r")||text.endsWith("\n")?"":nl;
         String encoded=binary?studio.pvf.workspace.BinaryScriptCodec.quote(path):"`"+path+"`";
@@ -121,7 +141,6 @@ record IndexDocument(String text, boolean strings, boolean binary, List<Row> row
 
     ScriptEdit edit(int rowIndex, int column, String value) throws IOException {
         Row row = rows.get(rowIndex);
-        if (!editable(rowIndex)) throw new IOException("此记录是原生选图指令，请保留原值");
         int start, end;
         if (column == 0) {
             if (strings) checkKey(value); else checkId(value);
@@ -130,7 +149,7 @@ record IndexDocument(String text, boolean strings, boolean binary, List<Row> row
             if (strings) {
                 if (UNSAFE_LINE.matcher(value).find()) throw new IOException("译文须保存在同一行，换行可输入字面 \\n");
             } else {
-                checkPath(value, binary);
+                checkMappingValue(value, binary);
                 if (binary) value = value.replace("\\", "\\\\").replace("`", "\\`");
             }
             start = row.valueStart(); end = row.valueEnd();

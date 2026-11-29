@@ -54,6 +54,25 @@ class WorkspaceTest {
         }
     }
 
+    @Test void zeroByteTitleBookUsesTheSiblingUiDialectAndRestoresItsEmptyBody() throws Exception {
+        String path = "ui/titlebook/normaltab.ui";
+        var cp = StandardCharsets.US_ASCII;
+        String control = "[ui controls]\n`[text]` `label` 0 0 0 0\n[/ui controls]\n";
+        try (var w = PvfWorkspace.open(fixture(new byte[0],path),temporary.resolve("titlebook"))) {
+            w.stageText(path,control,cp);
+            assertArrayEquals(control.getBytes(cp),w.readBytes(path));
+            w.stageText(path,"",cp);
+            w.createFile("stringtable.bin",ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putInt(0).putInt(4).array());
+            w.createFile("ui/titlebook/eventtab.ui",new byte[]{(byte)0xb0,(byte)0xd0});
+            w.stageEditorText(path,control,cp,"");
+            assertTrue(BinaryScriptCodec.isScript(w.readBytes(path)));
+            String saved = w.readText(path,cp);
+            assertTrue(saved.contains("label"));
+            w.stageEditorText(path,"",cp,saved);
+            assertArrayEquals(new byte[0],w.readBytes(path));
+        }
+    }
+
     @Test void zeroByteIndependentDropUsesItsOwnIndexDialectAndCanReturnToZeroAfterSaving() throws Exception {
         String path="etc/independentdrop/empty.etc", source="[list]\n7001\t1\n[/list]\n";
         try(var w=PvfWorkspace.open(fixture(new byte[0],path),temporary.resolve("pool-drafts"))) {

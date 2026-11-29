@@ -10,6 +10,15 @@ import static org.junit.jupiter.api.Assertions.*;
 class EditorSessionStateTest {
     @TempDir Path directory;
 
+    @Test void remembersWhetherAnEncodingWasExplicitAndReadsOlderTabsWithoutThatFlag() throws Exception {
+        var explicit = new EditorSessionState.Tab("a.twn", "Big5", 0, 0, 0, "DESIGN", .5, java.util.Map.of(), false);
+        var automatic = new EditorSessionState.Tab("b.twn", "x-windows-949", 0, 0, 0, "DESIGN", .5, java.util.Map.of(), true);
+        var previous = new EditorSessionState.Tab("c.twn", "Big5", 0, 0, 0);
+        var state = new EditorSessionState(List.of(explicit, automatic, previous), "b.twn");
+        state.write(directory);
+        assertEquals(state, EditorSessionState.read(directory).state());
+    }
+
     @Test void viewMetadataRoundTripsAndUnknownMetadataKeepsTheTab() throws Exception {
         var state = new EditorSessionState(List.of(new EditorSessionState.Tab("x.map", "GBK", 7, 4, 8, "SPLIT", .7)), "x.map");
         state.write(directory); assertEquals(state, EditorSessionState.read(directory).state());

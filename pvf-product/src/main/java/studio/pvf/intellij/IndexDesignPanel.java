@@ -32,6 +32,8 @@ class IndexDesignPanel extends ResourceDesignPanel<IndexDocument> {
     static String kind(String path) {
         String lower = path.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".str")) return "strings";
+        String nativeList=NativeListPanel.kind(lower);
+        if(!nativeList.isEmpty())return nativeList;
         if (lower.endsWith(".lst") || lower.endsWith(".lst.chi") || lower.endsWith(".lst.jap")
                 || lower.endsWith(".lst.jpn") || lower.endsWith(".lst.kor")) return "index";
         return "";
@@ -39,6 +41,7 @@ class IndexDesignPanel extends ResourceDesignPanel<IndexDocument> {
     static ResourceDesignPanel<?> create(String path, Apply apply, boolean binaryScript) {
         String kind = kind(path);
         if (kind.isEmpty()) throw new IllegalArgumentException("未识别的索引或本地化路径：" + path);
+        if(!NativeListPanel.kind(path).isEmpty())return new NativeListPanel(path,apply,binaryScript);
         return new IndexDesignPanel(kind, apply, binaryScript);
     }
 
@@ -80,7 +83,7 @@ class IndexDesignPanel extends ResourceDesignPanel<IndexDocument> {
         });
         label.setDisplayedMnemonic(KeyEvent.VK_F);
         search.add(label, BorderLayout.WEST); search.add(filter, BorderLayout.CENTER);
-        if(kind.equals("locale-index")){
+        if(!isStrings()){
             firstMapping.add(new JLabel("首条映射编号"));firstMapping.add(firstId);firstMapping.setVisible(false);
             firstId.addChangeListener(e->records.fireTableDataChanged());search.add(firstMapping,BorderLayout.EAST);
         }
@@ -121,10 +124,10 @@ class IndexDesignPanel extends ResourceDesignPanel<IndexDocument> {
         refreshStatus();
     }
     private void refreshStatus() {
-        if(seeding() && diagnostic.isEmpty()){status.setText("填写首条资源路径后即可保存地区映射。");return;}
+        if(seeding() && diagnostic.isEmpty()){status.setText("填写首条资源路径后即可保存索引。");return;}
         status.setText(diagnostic.isEmpty() ? "显示 " + table.getRowCount() + " / " + records.getRowCount() + " 条记录" : diagnostic);
     }
-    private boolean seeding(){return kind.equals("locale-index") && document!=null && document.rows().isEmpty();}
+    private boolean seeding(){return !isStrings() && document!=null && document.rows().isEmpty();}
 
     private final class Records extends AbstractTableModel {
         @Override public int getRowCount() { return document == null ? 0 : seeding()?1:document.rows().size(); }

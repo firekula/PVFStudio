@@ -294,7 +294,17 @@ final class ResourceDesignSmoke {
     }
 
     private static JTable enter(PvfStudioFrame frame, Case row) throws Exception {
-        openTree(frame, row);
+        if(row.panel.equals("string-table") && row.view.startsWith("名称引用 ")){
+            String[] parts=row.view.split(" ");
+            int sourceRow=Integer.parseInt(parts[2]);
+            JTable names=enterPanel(frame,NativeListPanel.kind(parts[1]),parts[1],sourceRow);
+            edt(()->{
+                check(names.getValueAt(sourceRow,0).equals("@7("+parts[3]+")"),"Expected the original undecodable name's slot reference");
+                names.setRowSelectionInterval(sourceRow,sourceRow);
+                var action=button(frame,"查看原始槽位");
+                check(action.isEnabled(),"Original slot navigation is disabled");action.doClick();return null;
+            });
+        }else openTree(frame, row);
         try {
             await(() -> button(frame, "打开 PVF…").isEnabled() && visibleTable(frame, row) != null);
         } catch (AssertionError failure) {
@@ -374,6 +384,8 @@ final class ResourceDesignSmoke {
         for (JPanel panel : components(tab, JPanel.class)) {
             if (!("resource-design-" + (expected.nativeSection()?"native-fields":expected.panel)).equals(panel.getName())) continue;
             int requestedSlot=-1;
+            if(expected.panel.equals("string-table") && expected.view.startsWith("名称引用 "))
+                requestedSlot=Integer.parseInt(expected.view.split(" ")[3]);
             if(expected.panel.equals("string-table") && expected.view.startsWith("槽位 ")){
                 requestedSlot=Integer.parseInt(expected.view.substring(3).trim());
                 var spinner=components(panel,JSpinner.class).stream().filter(s->"binary-slot-index".equals(s.getName())).findFirst().orElseThrow();

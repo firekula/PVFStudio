@@ -21,6 +21,7 @@ def display_names():
         'pvp-exp':'决斗场经验','reseal':'重新封装','tutorial-tip':'教程提示',
         'client-settings':'客户端参数','chaos-shop':'混沌商店','independent-drop':'独立掉落组',
         'region-minimap':'地区小地图','native-bytes':'字节检查','native-fields':'原生区段',
+        'list-operation-values':'AI 操作值字典','list-skill-names':'技能名称索引',
         'sample-dismantle':'分解晶块样例','sample-avatar-compose':'装扮合成样例',
         'sample-cashshop':'旧商城柜台样例','sample-tutorial':'韩文教程提示卡',
     })

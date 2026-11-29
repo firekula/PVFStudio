@@ -5,10 +5,34 @@ import java.nio.charset.Charset;
 import java.nio.charset.CharacterCodingException;
 import java.util.regex.Pattern;
 
-/** Container defaults and a narrow repair for legacy sessions saved with the old GBK default. */
+/** Lossless container defaults and entry-specific detection for mixed-language authoring archives. */
 public final class PvfTextEncoding {
     private static final Charset GBK = Charset.forName("GBK"), KOREAN = Charset.forName("MS949");
     private static final Pattern LEGACY_TAG = Pattern.compile("\\[(?:타일|통과 속성|미로 정보|필드 애니메이션|대기 모션|기본 모션|그리드)\\]");
+    private static final Pattern REGIONAL_RESOURCE = Pattern.compile("\\.(?:lst(?:\\.(?:chi|jap|jpn|kor))?|ui(?:\\.bk)?|cbt|twn|wdm)$", Pattern.CASE_INSENSITIVE);
+    // The early archives share original Korean authoring vocabulary, even when their container defaults differ.
+    private static final Pattern KOREAN_AUTHORING = Pattern.compile(
+            "고유번호|인덱스|스크립트|애니메이션|리스트|사용하면|아이템|사용하는|마스터리|빠른 성장|두번 나와|라인분할|라디오버튼|완전 동일함");
+    private static final Pattern INDEX_ROW = Pattern.compile("(?m)^\\h*(?:-?\\d+\\h+`[^`\\r\\n]+`|`[^`\\r\\n]+`\\h+-?\\d+)");
+
+    private static Charset regionalResourceCharset(byte[] bytes, Charset requested) {
+        boolean nonAscii = false;
+        for (byte b : bytes) {
+            if (b == 0) return requested;
+            if (b < 0) nonAscii = true;
+        }
+        if (!nonAscii) return requested;
+        try {
+            String korean = TextCodec.decode(bytes, KOREAN);
+            if (KOREAN_AUTHORING.matcher(korean).find()) return KOREAN;
+            if (korean.codePoints().filter(c -> c >= 0xac00 && c <= 0xd7a3).limit(4).count() == 4
+                    && ((korean.contains("[") && korean.contains("]")) || INDEX_ROW.matcher(korean).find())) {
+                try { TextCodec.decode(bytes, requested); }
+                catch (CharacterCodingException invalidPreferred) { return KOREAN; }
+            }
+        } catch (CharacterCodingException invalidKorean) { /* Keep the requested encoding. */ }
+        return requested;
+    }
     private PvfTextEncoding() {}
     private static Charset squirrelEncoding(String path,byte[] bytes,Charset requested) {
         try {
@@ -35,12 +59,14 @@ public final class PvfTextEncoding {
     public static Charset defaultCharset(PvfFormat format) {
         return switch (format) { case LEGACY -> KOREAN; case UUID -> Charset.forName("Big5"); case ACT1 -> GBK; };
     }
-    /** Four original Korean authoring samples are plain CP949 text in both ACT1 and the early UUID archives. */
+    /** An explicit encoding choice always wins. */
     public static Charset forEntry(PvfFormat format,String path,byte[] bytes,Charset requested,boolean automatic){
         if(!automatic || (format!=PvfFormat.ACT1&&format!=PvfFormat.UUID))return requested;
         if(format==PvfFormat.UUID && NativeLanguageCodec.isSquirrel(path)
                 && !NativeLanguageCodec.isBytecode(path,bytes) && !BinaryScriptCodec.isScript(bytes))
             return squirrelEncoding(path,bytes,requested);
+        if (BinaryScriptCodec.isScript(bytes)) return requested;
+        if (REGIONAL_RESOURCE.matcher(path).find()) return regionalResourceCharset(bytes, requested);
         Charset earlyEtc=RemainingEtcTextEncoding.detect(path,bytes);
         if(earlyEtc!=null)return earlyEtc;
         String[] evidence=switch(path.toLowerCase(java.util.Locale.ROOT)){
@@ -50,13 +76,10 @@ public final class PvfTextEncoding {
             case "sample/tutorialtipsample.etc" -> new String[]{"[일련번호]","[중요도]","[튜토리얼팁끝]"};
             case "etc/newcashshop.etc.chi","etc/newcashshop.etc.jap","etc/newcashshop.etc.kor" ->
                     new String[]{"국가별 캐시샵 스크립트","[national item]","[national avatar]"};
-            case "equipment/equipment.lst.chi" -> new String[]{"중국용 장비 리스트","완전 동일함"};
-            case "itemshop/itemshop.lst.jpn" -> new String[]{"아이템샵 스크립트 리스트","고유번호"};
             default -> null;
         };
-        if(BinaryScriptCodec.isScript(bytes))return requested;
         if(evidence==null){
-            if(format!=PvfFormat.UUID || !(path.endsWith(".ui") || path.endsWith(".cbt") || path.endsWith(".etc")))return requested;
+            if(format!=PvfFormat.UUID || !path.endsWith(".etc"))return requested;
             for(byte b:bytes)if(b==0)return requested;
             try {TextCodec.decode(bytes,requested);return requested;}
             catch(CharacterCodingException invalid){
@@ -75,6 +98,25 @@ public final class PvfTextEncoding {
             return KOREAN;
         }catch(CharacterCodingException invalid){return requested;}
     }
+    public static Charset restoredCharset(PvfFormat format, String path, byte[] bytes, Charset saved, Boolean automatic) {
+        if (Boolean.FALSE.equals(automatic)) return saved;
+        if (Boolean.TRUE.equals(automatic)) {
+            // An edited draft may no longer contain the marker that selected its original encoding.
+            if (!saved.equals(defaultCharset(format))) {
+                // B0 stores slot numbers here. Its text encoding applies to the separate string table.
+                if (BinaryScriptCodec.isScript(bytes)) return saved;
+                try { TextCodec.decode(bytes, saved); return saved; }
+                catch (CharacterCodingException invalidSaved) { /* Redetect from the current bytes. */ }
+            }
+            return forEntry(format, path, bytes, defaultCharset(format), true);
+        }
+        // Older metadata recorded only the effective charset. Migrate a container-default choice
+        // on the affected resource families, and retain any other explicitly selected charset.
+        if (saved.equals(defaultCharset(format)) && REGIONAL_RESOURCE.matcher(path).find())
+            return forEntry(format, path, bytes, saved, true);
+        return restoredCharset(format, bytes, saved);
+    }
+
     public static Charset restoredCharset(PvfFormat format, byte[] bytes, Charset saved) {
         if (format != PvfFormat.LEGACY || !saved.equals(GBK)) return saved;
         try {

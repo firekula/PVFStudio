@@ -119,6 +119,31 @@ public final class PvfWorkspace implements AutoCloseable {
         return decodeText(path,readBytes(path),charset,false);
     }
 
+    /** Search and the desktop tree use the same entry and shared-string evidence. */
+    public synchronized String readText(String path, Charset requested, boolean automatic) throws IOException {
+        byte[] bytes = readBytes(path);
+        return decodeText(path, bytes, entryCharset(path, bytes, requested, automatic), false);
+    }
+
+    public synchronized Charset entryCharset(String path, byte[] bytes, Charset requested, boolean automatic) throws IOException {
+        Charset selected = PvfTextEncoding.forEntry(archive.format(), path, bytes, requested, automatic);
+        if (!automatic || !BinaryScriptCodec.isScript(bytes) || !ListNameEncoding.matches(path)
+                || !origins.containsKey("stringtable.bin")) return selected;
+        try {
+            return ListNameEncoding.detect(path, bytes, scriptTable(Charset.forName("MS949"), false), selected);
+        } catch (IOException unavailable) {
+            // A broken string table still goes through the normal editor diagnostic for the resource.
+            return selected;
+        }
+    }
+
+    public synchronized Charset restoredEntryCharset(String path, byte[] bytes, Charset saved, Boolean automatic) throws IOException {
+        if (!Boolean.FALSE.equals(automatic) && saved.equals(PvfTextEncoding.defaultCharset(archive.format()))
+                && BinaryScriptCodec.isScript(bytes) && ListNameEncoding.matches(path))
+            return entryCharset(path, bytes, saved, true);
+        return PvfTextEncoding.restoredCharset(archive.format(), path, bytes, saved, automatic);
+    }
+
     public synchronized String readOriginalText(String path, Charset charset) throws IOException {
         return decodeText(path,readOriginalBytes(path),charset,true);
     }
@@ -191,8 +216,8 @@ public final class PvfWorkspace implements AutoCloseable {
         if(!same)throw new IOException(message);
     }
     private void stageText(String path,String text,Charset charset,byte[] before)throws IOException {
-        if (restoreZeroPool(path,before,text)) { stageBytes(path,new byte[0]); return; }
-        before=poolCompilationBase(path,before,text);
+        if (restoreZeroLengthScript(path,before,text)) { stageBytes(path,new byte[0]); return; }
+        before=emptyScriptCompilationBase(path,before,text);
         String codecPath=nativeEncodingPath(path,before);
         if (NativeLanguageCodec.matches(codecPath,before)) stageBytes(path,NativeLanguageCodec.encode(codecPath,text,before,charset));
         else if (NativeAttachmentCodec.matches(codecPath,before)) stageBytes(path,NativeAttachmentCodec.encode(codecPath,text,before,charset));
@@ -207,15 +232,28 @@ public final class PvfWorkspace implements AutoCloseable {
         stageBatch(Map.of(path, content));
     }
 
-    private byte[] poolCompilationBase(String path,byte[] before,String text) throws IOException {
-        if (before.length!=0 || text.isBlank() || !IndependentDropEncoding.isPool(path)
-                || !origins.containsKey("stringtable.bin") || !origins.containsKey(IndependentDropEncoding.INDEX)) return before;
-        return BinaryScriptCodec.isScript(readBytes(IndependentDropEncoding.INDEX))
-                ? new byte[]{(byte)0xb0,(byte)0xd0}:before;
+    private static String emptyScriptPeer(String path) {
+        if (IndependentDropEncoding.isPool(path)) return IndependentDropEncoding.INDEX;
+        if (path.equals("ui/titlebook/normaltab.ui")) return "ui/titlebook/eventtab.ui";
+        return null;
     }
 
-    private boolean restoreZeroPool(String path,byte[] before,String text) throws IOException {
-        if(!text.isEmpty() || !BinaryScriptCodec.isScript(before) || !IndependentDropEncoding.isPool(path)) return false;
+    /** A zero-byte entry has no type marker. Check its known sibling before compiling the first row. */
+    public synchronized boolean usesBinaryScriptDialect(String path, byte[] bytes) throws IOException {
+        if (bytes.length != 0) return BinaryScriptCodec.isScript(bytes);
+        String peer = emptyScriptPeer(path);
+        return peer != null && origins.containsKey("stringtable.bin") && origins.containsKey(peer)
+                && BinaryScriptCodec.isScript(readBytes(peer));
+    }
+
+    private byte[] emptyScriptCompilationBase(String path,byte[] before,String text) throws IOException {
+        if (before.length == 0 && !text.isBlank() && usesBinaryScriptDialect(path,before))
+            return new byte[]{(byte)0xb0,(byte)0xd0};
+        return before;
+    }
+
+    private boolean restoreZeroLengthScript(String path,byte[] before,String text) throws IOException {
+        if(!text.isEmpty() || !BinaryScriptCodec.isScript(before) || emptyScriptPeer(path)==null) return false;
         String origin=origins.get(PvfArchive.normalizePath(path));
         return origin!=null && (origin.isEmpty() || archive.entry(origin).length()==0);
     }
@@ -266,10 +304,10 @@ public final class PvfWorkspace implements AutoCloseable {
                 if (change.expectedBytes == null || !Arrays.equals(before,change.expectedBytes)) throw new IOException("文件快照已变化："+path);
             }
             byte[] output;
-            boolean clearPool=restoreZeroPool(path,before,change.text);
-            before=poolCompilationBase(path,before,change.text);
+            boolean restoreEmpty=restoreZeroLengthScript(path,before,change.text);
+            before=emptyScriptCompilationBase(path,before,change.text);
             String codecPath=nativeEncodingPath(path,before);
-            if (clearPool) output=new byte[0];
+            if (restoreEmpty) output=new byte[0];
             else if (NativeLanguageCodec.matches(codecPath,before))
                 output = NativeLanguageCodec.encode(codecPath,change.text,before,change.charset);
             else if (NativeAttachmentCodec.matches(codecPath,before))

@@ -42,3 +42,30 @@ python -X utf8 validation/real_panel_index.py --expect-jar-sha256 $program --inv
 ```
 
 `validation/ResourcePanelCoverage.java` 对实际 PVF 进行只读盘点。可在 JVM 中设置 `pvf.coverage.previous` 为上一轮 TSV 的路径，从其中的 `unmatched-entry` 生成逐条 `previous-gap` 对照。盘点表还记录各包的 SHA-256，便于识别原始版本。[七包盘点](../resource-panel-coverage.tsv)
+
+### LST 索引、词典和任务清单
+
+普通索引和地区索引按编号及资源路径编辑。`*.jpn.lst` 和 `*.lst.jpn` 等地区后缀均可打开对应基础索引。地图索引可修改随机选图指令，空索引可在首行录入映射。原文的块注释、分组说明、空行保留在原位置。技能、物品、怪物、NPC、APC 和被动对象的名称索引按「名称、编号」显示。AI 操作值字典、商城配置目录、禁发任务和教程角色清单使用各自的字段。史诗、训练和随机日常任务清单显示原生区段及其中的值。
+
+二进制名称表依据引用槽里的实际文字选择编码。选中显示 `@7(编号)` 的名称后，可点击「查看原始槽位」核对或编辑该槽的十六进制字节。修改共享槽会影响引用它的其他记录。在名称格中直接填写新名称可以只修改当前记录的引用。70S2 残缺名称的逐槽编码、同 ID 跨版本比对、原始字节及错误签名，可用 `python -B -X utf8 validation/list_name_slot_evidence.py --output build/new-slot-evidence` 重新生成。
+
+下列命令扫描七个原包的所有 LST 和地区变体。脚本使用所选桌面产品的路由、自动编码和文档模型，逐格校验参数写入位置。GUI 专项用小 PVF 保存从原包抽取的真实条目，核对原文、撤销重做、草稿恢复、导出重开和独立预测的字节。每个操作批次使用新目录。
+
+```powershell
+python -B -X utf8 validation/list_resource_acceptance.py audit
+python -B -X utf8 validation/list_resource_acceptance.py prepare --sample DNFS1C2
+python -B -X utf8 validation/list_resource_acceptance.py exercise --sample DNFS1C2 --attempt desktop-check
+```
+
+
+### 整包打开与写回复验
+
+从工作树根目录执行以下命令。第一条在实际桌面通过文件树逐一打开该包的 LST（含地区变体）、CBT、UI（含 .ui.bk）、TWN、WDM，检查用途面板是否出现可编辑控件。逐文件结果在 `opened-resources.tsv`。第二条对第二章整包内的六个字段执行实际编辑、撤销重做、草稿恢复及导出重开，并用独立读包器逐条比对正文和目录。WDM 的独立专项实际点击下拉选项，再在新工作区核对显示名称和写入的 ID。修改 B0 全局名称槽后，先在 `stringtable.bin` 面板按 Ctrl+S 保存草稿，再切回世界选图面板查看名称。
+
+```powershell
+python -B validation/regional_desktop.py scan DNFS1C2 'F:/DNFS1C2/Script.pvf' build/regional-tree-c2-local
+python -B validation/regional_desktop.py edit DNFS1C2 'F:/DNFS1C2/Script.pvf' build/regional-export-c2-local
+python -B validation/wdm_choices_desktop.py DNFS1C2 build/wdm-c2-local --archive 'F:/DNFS1C2/Script.pvf'
+```
+
+空的 `ui/titlebook/normaltab.ui` 在同包 `eventtab.ui` 使用 B0 且存在字符串表时，以 B0 写入首个控件。原文件为零字节时，撤销至空正文可以保存回零字节。空的活动公告清单以同包活动清单为建项模板；原件本身没有记录可用来确认客户端对新公告的运行时行为。
