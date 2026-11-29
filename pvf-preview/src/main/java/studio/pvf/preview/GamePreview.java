@@ -104,6 +104,7 @@ public final class GamePreview {
     private final GameItemInfo info;
     private final List<GameEffectRecipes.Effect> effects;
     private final boolean act1;
+    private final boolean syncWearableDelays;
     private List<Act1SkillSequence.Pose> sequencePoses=List.of();
     private Rectangle2D bounds;
     private Rectangle2D actorBounds;
@@ -120,12 +121,13 @@ public final class GamePreview {
     public String boundSkill(){return boundSkill;}
     private static final long CACHE_LIMIT=32L*1024*1024;
     private GamePreview(ScenePreview.SpriteLookup sprites,CharacterAppearance.Model appearance,GameItemInfo info,
-                        List<GameEffectRecipes.Effect> effects,boolean act1){
+                        List<GameEffectRecipes.Effect> effects,Options options){
         this.sprites=sprites;
         this.appearance=appearance;
         this.info=info;
         this.effects=effects;
-        this.act1=act1;
+        this.act1=options.act1();
+        this.syncWearableDelays=options.act1() || options.chapterTwo();
         warnings.addAll(appearance.warnings());
         warnings.addAll(info.warnings());
     }
@@ -241,7 +243,7 @@ public final class GamePreview {
             if(chargedLaser!=null)
                 choices.add(new GameEffectRecipes.Effect("laser:charged","激光炮 · 满蓄力（被动 Lv."+chargeLevel+"）","",path,"蓄力参数来自同包被动技能"));
         }
-        var model=new GamePreview(sprites,appearance,GameItemInfo.read(path,text,lookup,options.level()),List.copyOf(choices),options.act1());
+        var model=new GamePreview(sprites,appearance,GameItemInfo.read(path,text,lookup,options.level()),List.copyOf(choices),options);
         if(binding!=null)model.boundSkill=binding.path();
         if(options.act1()&&sequence!=null&&path.equals("skill/gunner/mechadrop.skl"))
             model.particleTrackLimit=160; // At most 32 scripted drops, each with five time-limited sources.
@@ -323,7 +325,7 @@ public final class GamePreview {
     private void addActor(CharacterAppearance.Model actor,GameScript.Lookup lookup,long start,long end,boolean title,
                           Integer holdDelay,int firstFrameDelay,SkillMotion motion,long fitDuration,int firstFrame,int endFrame,
                           boolean reverseFacing,List<Act1SkillSequence.VisualKeyframe> keyframes,boolean secondary){
-        List<Integer> poseDelays=act1?actorDelays(actor.bodyAnimation(),lookup,holdDelay,firstFrameDelay,fitDuration,
+        List<Integer> poseDelays=syncWearableDelays?actorDelays(actor.bodyAnimation(),lookup,holdDelay,firstFrameDelay,fitDuration,
                 firstFrame,endFrame):List.of();
         addActor(actor,lookup,start,end,title,holdDelay,motion,firstFrame,endFrame,reverseFacing,keyframes,secondary,poseDelays);
     }
@@ -355,7 +357,7 @@ public final class GamePreview {
         }
     }
 
-    /** ACT1 copies body frame delays into the overlapping frames of equipped layers (0x493B70). */
+    /** Wearable ANIs inherit the body's delays for their shared frame ordinals (ACT1 0x493B70, Chapter Two 0x4B50A0). */
     private List<Integer> actorDelays(String body,GameScript.Lookup lookup,Integer holdDelay,int firstFrameDelay,long fitDuration,int firstFrame,int endFrame){
         if(body==null)return List.of();
         try {

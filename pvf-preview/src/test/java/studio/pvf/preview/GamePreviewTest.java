@@ -29,7 +29,7 @@ class GamePreviewTest {
                 .findFirst().orElseThrow().prepared().source().requestedFrame());
     }
 
-    @Test void pausedCharacterLayersRetainTheirOwnAniFrameAcrossMirroringAndReload() throws Exception {
+    @Test void chapterTwoEquipmentKeepsItsOwnImagesAndExtraFramesOnTheBodyClock() throws Exception {
         var files=data();
         String owner="character/gunner/gunner.chr";
         String body="character/gunner/body.ani";
@@ -37,18 +37,60 @@ class GamePreviewTest {
         files.put("equipment/equipment.lst","31300 `character/gunner/weapon/automatic/starter.equ`");
         files.put(gear+"starter.equ","[equipment type] `[weapon]` 0 [waiting motion] `gun.ani`");
         files.put(body,laserAni("body",30,70,100).replace("`body.img` 1","`body.img` 41"));
-        files.put(gear+"gun.ani",laserAni("gun",5,8,100).replace("`gun.img` 2","`gun.img` 41"));
+        files.put(gear+"gun.ani",laserAni("gun",5,8,100,40,60)
+                .replace("`gun.img` 1","`gun.img` 41").replace("`gun.img` 2","`gun.img` 41"));
         var options=new GamePreview.Options("gunner","waiting motion",Map.of(),1,false,"",true);
         var preview=GamePreview.load(owner,files.get(owner),files::get,files.keySet(),new Pixels(),options);
         var first=preview.render(45,false).draws();
         assertEquals(Set.of(body,gear+"gun.ani"),first.stream().map(d->d.layer().path()).collect(java.util.stream.Collectors.toSet()));
         for(var draw:first){
             assertEquals(41,draw.prepared().source().requestedFrame());
-            assertEquals(draw.layer().path().equals(body)?1:2,draw.layer().frameIndex());
+            assertEquals(1,draw.layer().frameIndex());
+        }
+        for(long time:new long[]{105,210,240}){
+            var draw=preview.render(time,false).draws().stream().filter(d->d.label().equals("weapon")).findFirst().orElseThrow();
+            int ordinal=time<200?2:time<240?3:4;
+            assertEquals(ordinal,draw.layer().frameIndex());
+            assertEquals(ordinal==2?41:ordinal,draw.prepared().source().requestedFrame());
         }
         var reloaded=GamePreview.load(owner,files.get(owner),files::get,files.keySet(),new Pixels(),options);
         assertEquals(first.stream().map(GamePreview.Draw::layer).toList(),
                 reloaded.render(45,true).draws().stream().map(GamePreview.Draw::layer).toList());
+    }
+
+    @Test void chapterTwoBrickOutfitFollowsTheActorWhileGlowAndTitleSampleTheirOwnFrames() throws Exception {
+        String chr="character/fighter/fighter.chr",skill="skill/fighter/blockbuster.skl";
+        String body="character/fighter/blockbuster.ani",coat="equipment/coat.ani";
+        String glow="character/fighter/effect/animation/blockbusterglow.ani",title="equipment/title.ani";
+        var files=new HashMap<String,String>();
+        String motions="[etc motion] "+"`missing.ani` ".repeat(19);
+        files.put(chr,motions+"`blockbuster.ani`");
+        files.put(skill,"[type] `[active]`");
+        files.put("skill/fighterskill.lst","60 `fighter/blockbuster.skl`");
+        files.put("equipment/coat.equ","[equipment type] `[coat avatar]` "+motions+"`coat.ani`");
+        files.put("equipment/title.equ","[equipment type] `[title name]` [custom animation] `title.ani`");
+        files.put(body,laserAni("skin",60,80,60,80,80,40,60));
+        files.put(coat,laserAni("coat",80,250,80,80,80,80,120));
+        files.put(glow,laserAni("glow",60,80,60,80,80,80));
+        files.put(title,"[LOOP] 1 "+laserAni("title",5,6));
+        var outfit=Map.of("coat avatar","equipment/coat.equ","title name","equipment/title.equ");
+        var options=new GamePreview.Options("fighter","etc motion:19",outfit,1,false,"",true);
+        for(String path:List.of(chr,skill)){
+            var model=GamePreview.load(path,files.get(path),files::get,files.keySet(),new Pixels(),options);
+            assertEquals(skill,model.boundSkill());
+            for(int ms:new int[]{399,400,411}){
+                var frames=new HashMap<String,Integer>();
+                for(var draw:model.render(ms,false).draws())frames.put(draw.layer().path(),draw.layer().frameIndex());
+                int pose=ms<400?5:6;
+                assertEquals(Map.of(body,pose,coat,pose,glow,5,title,ms%11<5?0:1),frames,path+" @ "+ms);
+            }
+            assertEquals(7,model.frameCount());
+            assertEquals(460,model.playbackDuration());
+            var paused=model.renderFrame(6,true,false,false);
+            for(var layer:List.of(coat,body)){
+                assertEquals(6,paused.draws().stream().filter(d->layer.equals(d.layer().path())).findFirst().orElseThrow().layer().frameIndex());
+            }
+        }
     }
 
     @Test void chapterTwoBindingsFollowRegisteredSkillAndMotionEvenWhenRenamed() throws Exception {

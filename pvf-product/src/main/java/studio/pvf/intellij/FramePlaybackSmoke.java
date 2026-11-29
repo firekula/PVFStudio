@@ -127,7 +127,7 @@ final class FramePlaybackSmoke {
             waitFor(()->player.at(4,4)&&rendered(game).milliseconds()==190,"fighter next frame");
             edt(()->{player.options(true,true);window.openEntry("skill/fighter/blockbuster.skl");return null;});
             waitFor(()->current(game)!=null&&current(game).boundSkill().equals("skill/fighter/blockbuster.skl")
-                    &&player.playing()&&player.bar().getMaximum()>=7,"autoplay bound skill with all body frames");
+                    &&player.playing()&&player.bar().getMaximum()==7,"autoplay the seven aligned brick poses");
             waitFor(()->player.playing()&&player.bar().getValue()>=6,"bound skill near end");
             waitFor(()->player.playing()&&player.bar().getValue()<=3,"bound skill loops");
             edt(()->{player.options(false,false);if(player.playing())player.play().doClick();return null;});
@@ -137,8 +137,9 @@ final class FramePlaybackSmoke {
             edt(()->{player.bar().setValue(1);return null;});
             waitFor(()->rendered(game)!=null&&rendered(game).milliseconds()==0&&bodySprite(game)==120,"bound skill first body sprite");
             edt(()->{player.bar().setValue(player.bar().getMaximum());return null;});
-            waitFor(()->rendered(game)!=null&&bodySprite(game)==127,"bound skill final body sprite");
-            edt(()->{screenshot(window,output.resolve("skill-last.png"));rows.add("blockbuster\t"+player.label().getText()+"\tIMG #127");return null;});
+            waitFor(()->player.at(7,7)&&rendered(game)!=null&&rendered(game).milliseconds()==400&&bodySprite(game)==127,
+                    "brick ends on the seventh pose at 400 ms");
+            edt(()->{screenshot(window,output.resolve("skill-last.png"));rows.add("blockbuster\t"+player.label().getText()+"\t400 ms\tIMG #127");return null;});
             Files.write(output.resolve("frame-playback.tsv"),rows);
         } catch (Exception | AssertionError e) {
             edt(()->{screenshot(window,output.resolve("failure.png"));return null;});throw e;
