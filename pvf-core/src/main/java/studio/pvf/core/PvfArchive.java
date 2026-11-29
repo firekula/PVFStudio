@@ -218,6 +218,14 @@ public final class PvfArchive implements AutoCloseable {
     public String sha256() { return sha256; }
     public PvfFormat format() { return format; }
 
+    /** The Chinese Chapter Two and Three releases share a UUID but have different revisions. */
+    public boolean isChapterTwo() {
+        if (format != PvfFormat.UUID || header.length != 56) return false;
+        var fields = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
+        return fields.getInt(40) == 0xa74f
+                && "13ff9a94-0204-0410-845a-ceeffe637190".equals(new String(header, 4, 36, StandardCharsets.US_ASCII));
+    }
+
     public PvfEntry entry(String virtualPath) throws IOException {
         ensureOpen();
         String normalized = normalizePath(virtualPath);

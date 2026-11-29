@@ -25,6 +25,10 @@ public final class CharacterAppearance {
         return JOBS.contains(requested)?requested:"gunner";
     }
     public static String inferJob(String path,String text,String requested,Set<String> paths){
+        if(path.endsWith(".chr")) {
+            String declared=GameScript.flag(GameScript.value(GameScript.fields(text),"job"));
+            if(!declared.isEmpty() && (JOBS.contains(declared) || paths.contains(characterFile(declared,paths))))return declared;
+        }
         if(path.startsWith("skill/")){
             int end=path.indexOf('/',6);
             if(end>6){
@@ -44,14 +48,18 @@ public final class CharacterAppearance {
     }
     public static String slot(String text){return GameScript.flag(GameScript.value(GameScript.fields(text),"equipment type"));}
     public static Model load(String path,String text,GameScript.Lookup rawLookup,Set<String> paths,String requested,String action,Map<String,String> outfit) throws IOException {
+        return load(path,text,rawLookup,paths,requested,action,outfit,true);
+    }
+    static Model load(String path,String text,GameScript.Lookup rawLookup,Set<String> paths,String requested,String action,
+                      Map<String,String> outfit,boolean discoverDefaults) throws IOException {
         GameScript.Lookup bounded=GameScript.boundedLookup(rawLookup,1024,16L*1024*1024);GameScript.Lookup lookup=p->p.equals(path)?text:bounded.read(p);String job=inferJob(path,text,requested,paths);
-        String chr=characterFile(job,paths),body=lookup.read(chr);var warnings=new ArrayList<String>();
+        String chr=path.endsWith(".chr")?path:characterFile(job,paths),body=lookup.read(chr);var warnings=new ArrayList<String>();
         if(body==null)return new Model(job,List.of(),Map.of(),Map.of(),List.of("找不到职业配置 "+chr),action,null);
         Map<String,String> actions=motions(body);String chosen=actions.containsKey(action)?action:"waiting motion";
         if(!actions.containsKey(chosen)&&!actions.isEmpty())chosen=actions.keySet().iterator().next();
         String reference=actions.get(chosen),bodyAnimation=reference==null?null:resolvedPath(chr,reference,lookup);
         var wearing=new LinkedHashMap<String,String>();
-        for(String candidate:paths.stream().filter(p->p.startsWith("equipment/character/"+job+"/avatar/")&&p.endsWith("_default.equ")).sorted().toList()){
+        if(discoverDefaults)for(String candidate:paths.stream().filter(p->p.startsWith("equipment/character/"+job+"/avatar/")&&p.endsWith("_default.equ")).sorted().toList()){
             try{String value=lookup.read(candidate);if(value!=null)wearing.putIfAbsent(slot(value),candidate);}catch(IOException failure){warnings.add(failure.getMessage());break;}
         }
         String ownSlot=path.endsWith(".equ")?slot(text):"";if(!ownSlot.isEmpty())wearing.put(ownSlot,path);wearing.putAll(outfit);

@@ -10,6 +10,42 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GamePreviewTest {
+    @Test void chapterTwoBindingsFollowRegisteredSkillAndMotionEvenWhenRenamed() throws Exception {
+        var files=data();
+        String owner="character/gunner/gunner.chr";
+        String target="skill/gunner/renamed.skl";
+        String effect="character/gunner/effect/animation/gaebolgpunch.ani";
+        files.put("skill/gunnerskill.lst","67 `gunner/renamed.skl`");
+        files.put(target,"[type] `[active]`");
+        files.put(effect,files.get("character/gunner/body.ani"));
+        var actions=new ArrayList<>(Collections.nCopies(41,"`missing.ani`"));
+        actions.add("`body.ani`");
+        files.put(owner,"[etc motion] "+String.join(" ",actions));
+        var options=new GamePreview.Options("gunner","etc motion:41",Map.of(),1,false,"",true);
+        for(String path:List.of(owner,target)){
+            var model=GamePreview.load(path,files.get(path),files::get,files.keySet(),new Pixels(),options);
+            assertEquals(target,model.boundSkill());
+            assertTrue(model.animationSources().contains(effect));
+        }
+        files.put("skill/gunnerskill.lst","68 `gunner/renamed.skl`");
+        assertTrue(GamePreview.load(owner,files.get(owner),files::get,files.keySet(),new Pixels(),options).boundSkill().isEmpty());
+    }
+
+    @Test void chapterTwoCharacterReadsRegisteredDefaultGunAndUsesOpenCharacterDraft() throws Exception {
+        var files=data();
+        String chr="character/gunner/gunner.chr";
+        String gun="equipment/character/gunner/weapon/automatic/starter.equ";
+        files.put("equipment/equipment.lst","31300 `character/gunner/weapon/automatic/starter.equ`");
+        files.put(gun,"[equipment type] `[weapon]` 0\n[waiting motion] `gun.ani`");
+        files.put("equipment/character/gunner/weapon/automatic/gun.ani",files.get("character/gunner/body.ani"));
+        files.put("character/gunner/revised.ani",files.get("character/gunner/body.ani"));
+        var options=new GamePreview.Options("fighter","waiting motion",Map.of(),1,false,"",true);
+        var model=GamePreview.load(chr,"[job] `[gunner]`\n[waiting motion] `revised.ani`",
+                files::get,files.keySet(),new Pixels(),options);
+        assertEquals(gun,model.appearance().wearing().get("weapon"));
+        assertEquals("character/gunner/revised.ani",model.appearance().bodyAnimation());
+    }
+
     @Test void alternateClassSkillReadsItsOwnCharacterMotionFromSharedFolder() throws Exception {
         var data=data();
         data.put("character/gunner/atgunner.chr","[etc motion] `female/spark.ani`");
@@ -75,6 +111,10 @@ class GamePreviewTest {
                 files::get,files.keySet(),new Pixels(),GamePreview.Options.defaults());
         var first=preview.render(20,true).draws();
         assertEquals(List.of(true,true,false,false),first.stream().map(GamePreview.Draw::armorOutline).toList());
+        var chapterTwo=GamePreview.load("equipment/coat.equ","[equipment type] `[coat avatar]` [waiting motion] `coat.ani`",
+                files::get,files.keySet(),new Pixels(),new GamePreview.Options("gunner","waiting motion",Map.of(),1,false,"",true));
+        assertTrue(chapterTwo.render(20,false).draws().stream().anyMatch(GamePreview.Draw::armorOutline));
+        assertFalse(chapterTwo.render(220,false).draws().stream().anyMatch(GamePreview.Draw::armorOutline));
         assertTrue(first.stream().allMatch(GamePreview.Draw::mirrored));
         assertEquals("LINEARDODGE",first.get(0).prepared().effect());
         assertTrue(preview.render(150,false).draws().stream().anyMatch(GamePreview.Draw::armorOutline));
@@ -735,7 +775,7 @@ class GamePreviewTest {
     }
 
     private static BufferedImage paint(GamePreview.Rendered frame){var img=new BufferedImage(32,32,BufferedImage.TYPE_INT_ARGB);var g=img.createGraphics();for(var d:frame.draws())d.paint(g,10,10,1);g.dispose();return img;}
-    private static class Pixels implements ScenePreview.SpriteLookup {
+    static class Pixels implements ScenePreview.SpriteLookup {
         public NpkResources.Info info(String path,int frame){return new NpkResources.Info(3,3,0,0,3,3);}
         public NpkResources.Sprite sprite(String path,int frame){var image=new BufferedImage(3,3,BufferedImage.TYPE_INT_ARGB);var g=image.createGraphics();g.setColor(path.equals("red.img")?Color.RED:path.equals("green.img")?Color.GREEN:Color.BLUE);g.fillRect(0,0,3,3);if(path.equals("title.img")){g.setColor(Color.RED);g.fillRect(0,0,1,3);}g.dispose();return new NpkResources.Sprite(image,0,0,3,3,Path.of("fixture.npk"),path,frame,frame);}
     }

@@ -23,6 +23,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
     private final JPanel sourceTools=new JPanel(new BorderLayout(4,0));
     private final JComboBox<String> animationSources=new JComboBox<>();
     private final JButton editAnimation=new JButton("编辑所选 ANI");
+    private final JButton openSkill=new JButton("打开关联技能");
     private final JComboBox<Object> effect=new JComboBox<>();
     private final JSpinner level=new JSpinner(new SpinnerNumberModel(1,1,1000,1));
     private final JLabel levelLabel=new JLabel("技能等级"),message=new JLabel("选择装备、装扮或技能");
@@ -30,7 +31,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
     private final JComboBox<String> speed=new JComboBox<>(new String[]{"0.25×","0.5×","1×","2×","4×"});
     private final JComboBox<String> zoom=new JComboBox<>(new String[]{"角色视角","全效果","100%","200%","400%"});
     private final JCheckBox loop=new JCheckBox("循环",true);
-    private final JCheckBox hitBoxes=new JCheckBox("判定框");
+    private final JCheckBox attackBoxes=new JCheckBox("攻击框"), hurtBoxes=new JCheckBox("受击框");
     private final JCheckBox boxCoordinates=new JCheckBox("框坐标");
     private final JSlider timeline=new JSlider(0,1000,0);
     private final JLabel time=new JLabel("0 ms");
@@ -56,6 +57,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
     private Path settings;
     private long settingsGeneration,choiceRevision;
     private boolean resetSelectedSlot;
+    private boolean chapterTwo;
     private boolean dividerPlaced;
     private record Choice(String key,String label){@Override public String toString(){return label;}}
     private record Wear(String slot,String path){@Override public String toString(){return slot+" · "+path.substring(path.lastIndexOf('/')+1);}}
@@ -75,7 +77,10 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         animationSources.setName("game-animation-sources");editAnimation.setName("game-edit-animation");
         animationSources.setToolTipText("当前技能使用的 ANI 文件");
         animationSources.setPrototypeDisplayValue("character/fighter/animation/skill.ani");
-        sourceTools.add(animationSources);sourceTools.add(editAnimation,BorderLayout.EAST);
+        sourceTools.add(animationSources);
+        JPanel sourceButtons=new JPanel(new FlowLayout(FlowLayout.RIGHT,3,0));
+        sourceButtons.add(openSkill);sourceButtons.add(editAnimation);sourceTools.add(sourceButtons,BorderLayout.EAST);
+        openSkill.addActionListener(e->{if(model!=null&&!model.boundSkill().isEmpty())openEntry.accept(model.boundSkill());});
         sourceTools.setVisible(false);header.add(sourceTools);
         editAnimation.addActionListener(e->{if(animationSources.getSelectedItem() instanceof String path && paths.contains(path))openEntry.accept(path);});
         message.setBorder(BorderFactory.createEmptyBorder(2,8,3,8));message.setPreferredSize(new Dimension(250,22));header.add(message);add(header,BorderLayout.NORTH);
@@ -89,11 +94,13 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         split.setLeftComponent(canvas);split.setRightComponent(inspector);split.setResizeWeight(.7);split.setBorder(null);add(split);
         JPanel footer=new JPanel();footer.setLayout(new BoxLayout(footer,BoxLayout.Y_AXIS));
         JPanel transport=new JPanel(new Wrap(4,2));JButton previous=new JButton("◀"),next=new JButton("▶");previous.setName("game-previous");next.setName("game-next");play.setName("game-play");timeline.setName("game-timeline");
-        hitBoxes.setName("game-hit-boxes");boxCoordinates.setName("game-hit-box-coordinates");boxCoordinates.setVisible(false);
-        hitBoxes.setToolTipText("显示三维判定框。单击框查看坐标与尺寸，单击空白取消。");
+        attackBoxes.setName("game-attack-boxes");hurtBoxes.setName("game-hurt-boxes");
+        boxCoordinates.setName("game-hit-box-coordinates");boxCoordinates.setVisible(false);
+        attackBoxes.setToolTipText("显示当前帧的攻击判定范围（红色）。单击框查看坐标与尺寸。");
+        hurtBoxes.setToolTipText("显示当前帧的角色和目标受击范围（蓝色、黄色）。单击框查看坐标与尺寸。");
         boxCoordinates.setToolTipText("同时显示所有判定框的坐标与尺寸。");
         transport.add(previous);transport.add(play);transport.add(next);transport.add(speed);transport.add(loop);transport.add(zoom);
-        transport.add(hitBoxes);transport.add(boxCoordinates);transport.add(time);
+        transport.add(attackBoxes);transport.add(hurtBoxes);transport.add(boxCoordinates);transport.add(time);
         speed.setSelectedIndex(2);footer.add(transport);footer.add(timeline);add(footer,BorderLayout.SOUTH);
         job.addActionListener(e->{if(!changing){selectedJob=((Choice)job.getSelectedItem()).key();selectedAction="waiting motion";reload();saveSettings();}});
         action.addActionListener(e->{if(!changing&&action.getSelectedItem() instanceof Choice choice){selectedAction=choice.key();if(source!=null&&source.path().endsWith(".skl"))selectedEffect="actor";reload();saveSettings();}});
@@ -114,14 +121,15 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         speed.addActionListener(e->clock.speed(switch(speed.getSelectedIndex()){case 0->.25;case 1->.5;case 3->2;case 4->4;default->1;}));
         timeline.addChangeListener(e->{if(!changing)seek(timeline.getValue());});
         zoom.addActionListener(e->{canvas.freeZoom=0;canvas.panX=0;canvas.panY=0;canvas.repaint();});
-        hitBoxes.addActionListener(e->{
-            boolean enabled=hitBoxes.isSelected();
-            boxCoordinates.setVisible(enabled);
-            if(!enabled)canvas.clearSelection();
+        ActionListener boxVisibility=e->{
+            boxCoordinates.setVisible(showBoxes());
+            canvas.clearSelection();
             transport.revalidate();
             requestFrame();
             canvas.repaint();
-        });
+        };
+        attackBoxes.addActionListener(boxVisibility);
+        hurtBoxes.addActionListener(boxVisibility);
         boxCoordinates.addActionListener(e->canvas.repaint());
         add.addActionListener(e->chooseOutfit());remove.addActionListener(e->{if(outfit.getSelectedValue() instanceof Wear selected){outfits.computeIfAbsent(selectedJob,k->new HashMap<>()).put(selected.slot(),"");reload();saveSettings();}});
         reset.addActionListener(e->{outfits.remove(selectedJob);reload();saveSettings();});
@@ -169,6 +177,10 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
     }
     private void saveSettings(){++choiceRevision;if(settings==null)return;Path config=settings;var p=new Properties();p.setProperty("job",selectedJob);p.setProperty("action",selectedAction);outfits.forEach((j,slots)->slots.forEach((s,path)->p.setProperty("outfit."+j+"."+s,path)));levels.forEach((path,value)->p.setProperty("level."+path,value.toString()));rememberedEffects.forEach((path,value)->p.setProperty("effect."+path,value));worker.execute(()->{try{Path tmp=Files.createTempFile(config.getParent(),"game-preview-",".tmp");try{try(var stream=Files.newOutputStream(tmp)){p.store(stream,"PVF Studio preview choices; does not modify scripts");}Files.move(tmp,config,StandardCopyOption.REPLACE_EXISTING);}finally{Files.deleteIfExists(tmp);}}catch(IOException ignored){}});}
     void setSource(ResourcePreviewPanel.Source value,Set<String> available,boolean legacy){
+        setSource(value,available,legacy,false);
+    }
+    void setSource(ResourcePreviewPanel.Source value,Set<String> available,boolean legacy,boolean chapterTwo){
+        this.chapterTwo=chapterTwo;
         boolean changed=source==null||value==null||!source.path().equals(value.path());source=value;paths=Set.copyOf(available);act1=legacy;
         if(changed){
             selectedEffect=value==null?"":rememberedEffects.getOrDefault(value.path(),"");
@@ -187,36 +199,40 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         sourceTools.setVisible(false);
         if(source==null){canvas.frame=null;canvas.error="选择装备、装扮或技能";canvas.repaint();return;}
         ResourcePreviewPanel.Source snapshot=source;Set<String> files=paths;NpkResources indexed=resources.get();
-        String requested=selectedJob,motion=selectedAction,selectedVisual=selectedEffect;int requestedLevel=levels.getOrDefault(snapshot.path(),1);boolean legacy=act1,reset=resetSelectedSlot,mirror=mirrored,debug=hitBoxes.isSelected();
+        String requested=selectedJob,motion=selectedAction,selectedVisual=selectedEffect;int requestedLevel=levels.getOrDefault(snapshot.path(),1);boolean legacy=act1,reset=resetSelectedSlot,mirror=mirrored;
+        boolean attacks=attackBoxes.isSelected(),hurts=hurtBoxes.isSelected();
         Map<String,Map<String,String>> wardrobe=new HashMap<>();outfits.forEach((j,slots)->wardrobe.put(j,Map.copyOf(slots)));
         facing.setEnabled(false);
         message.setText("正在组合角色与资源…");canvas.error="正在载入…";canvas.repaint();
+        boolean currentChapterTwo=chapterTwo;
         worker.execute(()->{try{
             GameScript.Lookup lookup=p->{if(closed||ticket!=generation)throw new IOException("预览已过期");return p.equals(snapshot.path())?snapshot.text():snapshot.lookup().read(p);};
             String selected=CharacterAppearance.inferJob(snapshot.path(),snapshot.text(),requested,files);var fields=GameScript.fields(snapshot.text());String slot=snapshot.path().endsWith(".equ")?CharacterAppearance.slot(snapshot.text()):"";
             int maximum=Math.max(1,Math.min(1000,GameScript.integer(GameScript.value(fields,"maximum level"),1))),chosen=Math.min(maximum,requestedLevel);
             var clothes=new HashMap<>(wardrobe.getOrDefault(selected,Map.of()));if(reset&&!slot.isEmpty())clothes.remove(slot);
-            var options=new GamePreview.Options(selected,motion,clothes,chosen,legacy,selectedVisual);
+            var options=new GamePreview.Options(selected,motion,clothes,chosen,legacy,selectedVisual,currentChapterTwo);
             GamePreview preview=indexed==null?null:GamePreview.load(snapshot.path(),snapshot.text(),lookup,files,indexed,options);
             var metadata=preview==null?GameItemInfo.read(snapshot.path(),snapshot.text(),lookup,options.level()):preview.info();
             java.awt.image.BufferedImage icon=null;String iconWarning="";
             try{icon=GameTooltipPanel.readIcon(snapshot.text(),indexed);}catch(IOException failure){iconWarning="图标："+failure.getMessage();}
             var animations=new LinkedHashSet<String>();
+            if(snapshot.path().endsWith(".chr") && preview!=null) animations.addAll(preview.animationSources());
             if(snapshot.path().endsWith(".skl")){
                 if(preview!=null) animations.addAll(preview.animationSources());
                 var choices=preview==null?GameEffectRecipes.skillClips(snapshot.path(),snapshot.text(),lookup,files,legacy):preview.effects();
                 for(var choice:choices) if(choice.path().endsWith(".ani")) animations.add(choice.path());
                 animations.retainAll(files);
             }
-            var loaded=new Loaded(metadata,preview,preview==null?null:preview.render(0,mirror,false,debug),selected,slot,maximum,chosen,icon,iconWarning,List.copyOf(animations));
-            SwingUtilities.invokeLater(()->{if(closed||ticket!=generation)return;accept(loaded);});
+            var loaded=new Loaded(metadata,preview,preview==null?null:preview.render(0,mirror,false,attacks,hurts),selected,slot,maximum,chosen,icon,iconWarning,List.copyOf(animations));
+            SwingUtilities.invokeLater(()->{if(closed||ticket!=generation)return;accept(loaded,attacks,hurts);});
         }catch(Exception failure){SwingUtilities.invokeLater(()->{if(closed||ticket!=generation)return;canvas.frame=null;canvas.error="预览失败："+failure.getMessage();message.setText("配置无法预览 · 查看代码或重新选择资源");info.showStatus(snapshot.path()+"\n"+canvas.error);facing.setEnabled(true);canvas.repaint();});}});
     }
-    private void accept(Loaded loaded) {
+    private void accept(Loaded loaded,boolean attacks,boolean hurts) {
         model=loaded.preview();
         boolean skill=source.path().endsWith(".skl");
         boolean playable=model!=null&&model.unavailableReason().isEmpty();
-        canvas.frame=playable?loaded.frame():null;
+        boolean sameBoxes=attacks==attackBoxes.isSelected() && hurts==hurtBoxes.isSelected();
+        canvas.frame=playable&&sameBoxes?loaded.frame():null;
         canvas.error=model==null?"请选择配套的资源目录":model.unavailableReason();
         info.showItem(loaded.info());
         if(info.getParent() instanceof JViewport viewport)viewport.setViewPosition(new Point());
@@ -227,7 +243,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
             for(int i=0;i<job.getItemCount();i++)if(job.getItemAt(i).key().equals(selectedJob))present=true;
             if(!present)job.addItem(new Choice(selectedJob,selectedJob));
         }
-        select(job,selectedJob);job.setEnabled(!source.path().contains("/character/"+selectedJob+"/")&&!source.path().startsWith("skill/"+selectedJob+"/"));
+        select(job,selectedJob);job.setEnabled(!source.path().endsWith(".chr")&&!source.path().contains("/character/"+selectedJob+"/")&&!source.path().startsWith("skill/"+selectedJob+"/"));
         if(resetSelectedSlot){var slots=outfits.get(selectedJob);if(slots!=null)slots.remove(loaded.slot());resetSelectedSlot=false;}
         level.setModel(new SpinnerNumberModel(loaded.level(),1,loaded.maximum(),1));if(source.path().endsWith(".skl"))levels.put(source.path(),loaded.level());level.setVisible(source.path().endsWith(".skl"));levelLabel.setVisible(level.isVisible());
         action.removeAllItems();effect.removeAllItems();effect.addItem(skill?"自动技能动画":"默认效果 / 穿戴外观");wearing.clear();
@@ -237,7 +253,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
                 String label=model.usingSequence()&&key.equals(model.appearance().action())?"技能预览":CharacterAppearance.actionLabel(key);
                 action.addItem(new Choice(key,label.equals(key)&&key.startsWith("etc motion")?"扩展动作 · "+value.substring(value.lastIndexOf('/')+1):label));
             });
-            select(action,!playable?"none":model.usingSequence()?model.appearance().action():selectedAction);
+            select(action,!playable?"none":model.appearance().action());
             action.setEnabled(playable&&!model.usingSequence());
             if(playable&&!model.usingSequence()&&action.getSelectedItem() instanceof Choice selected)selectedAction=selected.key();
             for(var item:model.effects()){effect.addItem(item);if(item.key().equals(selectedEffect))effect.setSelectedItem(item);}
@@ -253,7 +269,10 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
             message.setText(playable?summary(model.warnings()):model.unavailableReason());
         }else{details.setText("请选择当前 PVF 对应的客户端或 ImagePacks2 目录。");message.setText("属性说明已加载 · 请选择资源目录查看动画");}
         animationSources.setModel(new DefaultComboBoxModel<>(loaded.animations().toArray(String[]::new)));
-        sourceTools.setVisible(skill&&!loaded.animations().isEmpty());
+        boolean character=source.path().endsWith(".chr");
+        openSkill.setVisible(character && model!=null && !model.boundSkill().isEmpty());
+        if(openSkill.isVisible())openSkill.setToolTipText(model.boundSkill());
+        sourceTools.setVisible((skill||character)&&!loaded.animations().isEmpty());
         effect.setVisible(effect.getItemCount()>1);
         changing=false;
         clock.seek(0);
@@ -262,7 +281,7 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         timeline.setEnabled(playable);
         facing.setEnabled(playable);
         startPendingPlayback();
-        if(playable&&hitBoxes.isSelected())requestFrame();
+        if(playable&&(!sameBoxes||showBoxes()))requestFrame();
         canvas.repaint();
         responsive();
     }
@@ -270,18 +289,22 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
         if(model==null||closed||canvas.selectedVolume>=0||!model.unavailableReason().isEmpty())return;
         if(renderPending){renderAgain=true;return;}
         if(playing&&!loop.isSelected()&&clock.milliseconds()>=model.duration()){pause();clock.seek(model.duration());}
-        GamePreview snapshot=model;long ticket=generation,time=clock.milliseconds();boolean mirror=mirrored,repeat=loop.isSelected(),debug=hitBoxes.isSelected();renderPending=true;
-        worker.execute(()->{try{var frame=snapshot.render(time,mirror,repeat,debug);SwingUtilities.invokeLater(()->{
+        GamePreview snapshot=model;long ticket=generation,time=clock.milliseconds();boolean mirror=mirrored,repeat=loop.isSelected();
+        boolean attacks=attackBoxes.isSelected(),hurts=hurtBoxes.isSelected();renderPending=true;
+        worker.execute(()->{try{var frame=snapshot.render(time,mirror,repeat,attacks,hurts);SwingUtilities.invokeLater(()->{
             if(closed||ticket!=generation)return;
             renderPending=false;boolean again=renderAgain;renderAgain=false;
             // A click pins the frame the user actually saw, even if a later one was being rendered.
             if(canvas.selectedVolume>=0)return;
+            if(attacks!=attackBoxes.isSelected() || hurts!=hurtBoxes.isSelected()){requestFrame();return;}
             canvas.frame=frame;canvas.error="";
             if(!again)showFrameTime(frame);
             canvas.repaint();
             if(again)requestFrame();
         });}catch(Exception failure){SwingUtilities.invokeLater(()->{if(closed||ticket!=generation)return;renderPending=false;renderAgain=false;if(canvas.selectedVolume>=0)return;pause();message.setText("渲染失败："+failure.getMessage());});}});
     }
+    private boolean showBoxes(){return attackBoxes.isSelected() || hurtBoxes.isSelected();}
+
     private void showFrameTime(GamePreview.Rendered frame){
         long displayed=frame.milliseconds(),duration=model.duration();
         changing=true;
@@ -417,9 +440,9 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
             repaint();
         }
         private void pickVolume(MouseEvent event){
-            if(frame==null||model==null||!error.isEmpty()||!hitBoxes.isSelected())return;
+            if(frame==null||model==null||!error.isEmpty()||!showBoxes())return;
             var view=view();
-            int picked=CombatDebug.pick(frame.combatVolumes(),view.x(),view.y(),view.scale(),event.getX(),event.getY(),selectedVolume);
+            int picked=CombatDebug.pick(visibleVolumes(),view.x(),view.y(),view.scale(),event.getX(),event.getY(),selectedVolume);
             if(picked<0){clearSelection();return;}
             selectedVolume=picked;
             pause();
@@ -427,11 +450,14 @@ final class GamePreviewPanel extends JPanel implements AutoCloseable {
             showFrameTime(frame);
             repaint();
         }
+        private List<CombatDebug.Volume> visibleVolumes(){
+            return CombatDebug.visible(frame.combatVolumes(),attackBoxes.isSelected(),hurtBoxes.isSelected());
+        }
         @Override protected void paintComponent(Graphics graphics){super.paintComponent(graphics);var g=(Graphics2D)graphics.create();try{
             if(frame!=null){var view=view();double x=view.x(),y=view.y();
                 painter.paint(g,frame,getWidth(),getHeight(),x,y,view.scale(),getBackground());
                 g.setColor(UIManager.getColor("Label.disabledForeground"));g.drawLine((int)x-7,(int)y,(int)x+7,(int)y);g.drawLine((int)x,(int)y-4,(int)x,(int)y+4);
-                if(hitBoxes.isSelected())CombatDebug.paint(g,frame.combatVolumes(),x,y,view.scale(),boxCoordinates.isSelected(),selectedVolume);
+                if(showBoxes())CombatDebug.paint(g,visibleVolumes(),x,y,view.scale(),boxCoordinates.isSelected(),selectedVolume);
             }else painter.paint(g,null,getWidth(),getHeight(),0,0,1,getBackground());
             if(!error.isEmpty()){g.setColor(getForeground());FontMetrics fm=g.getFontMetrics();String label=error.length()>70?error.substring(0,70)+"…":error;g.drawString(label,Math.max(8,(getWidth()-fm.stringWidth(label))/2),frame==null?getHeight()/2:22);}
         }finally{g.dispose();}}

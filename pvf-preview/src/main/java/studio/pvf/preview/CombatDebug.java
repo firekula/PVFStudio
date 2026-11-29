@@ -11,6 +11,7 @@ import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.Point2D;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Locale;
 
 /** Diagnostic projection of the ACT1 world-space boxes into the skill viewport. */
@@ -95,6 +96,28 @@ public final class CombatDebug {
         }
     }
 
+    /** One sampled ANI, at its ACT attachment or world origin. IMG trim, rotation and image rate are visual only. */
+    public record Layer(CombatFrame frame, Kind hurtKind, String path, double x, double y, boolean mirrored,
+                        double scroll) {
+        public List<Volume> volumes(boolean attacks, boolean hurts) {
+            var volumes = new ArrayList<Volume>();
+            if (hurts) append(volumes, frame.hurt(), hurtKind);
+            if (attacks) append(volumes, frame.attack(), Kind.ATTACK);
+            return volumes;
+        }
+
+        private void append(List<Volume> result, List<CombatFrame.Box> boxes, Kind kind) {
+            for (var box : boxes) if (box.width() > 0 && box.depth() > 0 && box.height() > 0)
+                result.add(new Volume(kind, box, x, y, mirrored, path));
+        }
+    }
+
+    public static List<Volume> visible(List<Volume> volumes, boolean attacks, boolean hurts) {
+        if (attacks && hurts) return volumes;
+        if (!attacks && !hurts) return List.of();
+        return volumes.stream().filter(v -> v.kind() == Kind.ATTACK ? attacks : hurts).toList();
+    }
+
     private static String units(double value) {
         return value == (long) value ? Long.toString((long) value) : String.format(Locale.ROOT, "%.1f", value);
     }
@@ -120,6 +143,15 @@ public final class CombatDebug {
 
     public static void paint(Graphics2D graphics, List<Volume> volumes, double x, double y, double zoom,
                              boolean showCoordinates, int selected) {
+        paint(graphics,volumes,x,y,zoom,showCoordinates,selected,true);
+    }
+
+    public static void paintOverlay(Graphics2D graphics,List<Volume> volumes,double x,double y,double zoom) {
+        if (!volumes.isEmpty()) paint(graphics,volumes,x,y,zoom,false,-1,false);
+    }
+
+    private static void paint(Graphics2D graphics, List<Volume> volumes, double x, double y, double zoom,
+                              boolean showCoordinates, int selected, boolean legend) {
         var g = (Graphics2D) graphics.create();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -161,7 +193,7 @@ public final class CombatDebug {
                 }
                 paintSelection(g, volume);
             }
-            paintLegend(g);
+            if (legend && !volumes.isEmpty()) paintLegend(g, volumes.stream().map(Volume::kind).distinct().toList());
         } finally {
             g.dispose();
         }
@@ -256,14 +288,14 @@ public final class CombatDebug {
         g.drawString(label, left, baseline);
     }
 
-    private static void paintLegend(Graphics2D g) {
+    private static void paintLegend(Graphics2D g, List<Kind> kinds) {
         FontMetrics fm = g.getFontMetrics();
         int width = 12;
-        for (var kind : Kind.values()) width += 20 + fm.stringWidth(kind.label);
+        for (var kind : kinds) width += 20 + fm.stringWidth(kind.label);
         g.setColor(new Color(16, 18, 22, 220));
         g.fillRoundRect(8, 8, width, fm.getHeight() + 8, 8, 8);
         int left = 16, baseline = 12 + fm.getAscent();
-        for (var kind : Kind.values()) {
+        for (var kind : kinds) {
             g.setColor(kind.color);
             g.fillRect(left, baseline - 8, 8, 8);
             g.drawString(kind.label, left + 12, baseline);

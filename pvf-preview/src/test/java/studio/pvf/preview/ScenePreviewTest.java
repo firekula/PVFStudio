@@ -10,6 +10,25 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ScenePreviewTest {
+    @Test void combatLayersUseCurrentFrameAndTheObjectAnchorEvenWhenTheFrameHasNoImage() throws Exception {
+        Map<String,String> scripts = Map.of("map/a.til",tile("",false,0), "map/strike.ani",
+                "[FRAME000] [IMAGE] `front.img` 0 [IMAGE POS] 91 -47 [DAMAGE BOX] -8 -4 3 16 8 40 [DELAY] 50 "
+                + "[FRAME001] [ATTACK BOX] 10 -6 7 34 12 30 [DAMAGE BOX] -8 -4 3 16 8 40 [DELAY] 100");
+        var scene = ScenePreview.load("map/test.map","[tile] `a.til` [/tile] [animation] "
+                + "`strike.ani` `[normal]` 40 35 5 [/animation]",scripts::get,new Images());
+        var before = scene.render(49,false).combatLayers().get(0);
+        assertTrue(before.volumes(true,false).isEmpty());
+        var layer = scene.render(50,false).combatLayers().get(0);
+        assertEquals(1,layer.volumes(true,false).size());
+        assertEquals(1,layer.volumes(false,true).size());
+        assertEquals(2,layer.volumes(true,true).size());
+        assertTrue(layer.volumes(false,false).isEmpty());
+        var attack = layer.volumes(true,false).get(0);
+        var p = CombatDebug.corners(attack,100,20,2);
+        assertEquals(100 + (40 + 10)*2,p[0].x);
+        assertEquals(20 + (SceneCoordinates.screenY(35,5) - 6 - 7)*2,p[0].y);
+    }
+
     @Test void onlyNormalLayerSortsByWorldYWhileOtherLayersKeepCreationOrder() throws Exception {
         Map<String, String> scripts = Map.of("map/a.til", tile("", false, 0),
                 "map/rail.ani", ani("back.img", false, 100),

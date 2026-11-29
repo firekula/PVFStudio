@@ -96,6 +96,14 @@ class PvfTextEncodingTest {
         }
     }
 
+    @Test void decodesChapterTwoProjectileTrajectoryFromKoreanAuthorNotes() throws Exception {
+        var korean=Charset.forName("MS949");
+        String text="[x axis] // 이동 편집할 축. 이 표시 이후의 값은 x축\r\n[move type] `[stop]`";
+        byte[] original=text.getBytes(korean);
+        var actual=PvfTextEncoding.forEntry(PvfFormat.UUID,"monster/bantu/particle/icebreath1.ptl",original,Charset.forName("Big5"),true);
+        assertEquals(text,TextCodec.decode(original,actual));
+    }
+
     @Test void keepsNativeChineseCommentsAsciiAndBinaryPayloadsInTheirRequestedEncoding() {
         Charset gbk = Charset.forName("GBK"), big5 = Charset.forName("Big5");
         for (var sample : java.util.List.of("[name] `城市入口` // 点击地图后进入城镇", "7 `town/example.twn`")) {

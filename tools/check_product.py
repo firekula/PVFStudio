@@ -5,6 +5,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import uuid
@@ -12,7 +13,22 @@ import uuid
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def run(app: Path, root: Path, mode: str, archive: Path | None, npk: Path | None = None, progress_only: bool = False, binary_ani: bool = False, map_files: bool = False, dungeon_86: bool = False, entities_86: bool = False, dungeon_100: bool = False, visual_dungeon: bool = False, visual_map: bool = False, visual_scene: bool = False, dungeon_usability: bool = False, export_save: bool = False, game_preview: bool = False, resource_design: bool = False, resource_suite=None, shared_slot=False):
+def verify_player_export(source: Path, output: Path):
+    sys.path.insert(0, str(ROOT / "validation"))
+    from verify_pvf import Archive, verify
+
+    path = "character/fighter/fighter.chr"
+    original = Archive.read(source)
+    entry = next(item for item in original.entries if item.path == path)
+    before = original.plaintext(entry)
+    after, count = re.subn(rb"(\[width\]\s*)40\b", rb"\g<1>41", before, flags=re.IGNORECASE)
+    if count != 1 or not (output / "verified.tsv").is_file():
+        raise ValueError("Expected the Chapter Two fighter width and completed desktop checks")
+    result = verify(original, Archive.read(output / "edited.pvf"), {path: after})
+    (output / "writeback-audit.json").write_text(json.dumps(result, indent=2), encoding="utf8")
+
+
+def run(app: Path, root: Path, mode: str, archive: Path | None, npk: Path | None = None, progress_only: bool = False, binary_ani: bool = False, map_files: bool = False, dungeon_86: bool = False, entities_86: bool = False, dungeon_100: bool = False, visual_dungeon: bool = False, visual_map: bool = False, visual_scene: bool = False, dungeon_usability: bool = False, export_save: bool = False, game_preview: bool = False, resource_design: bool = False, resource_suite=None, shared_slot=False, combat_boxes=False, chapter_two_character=False):
     jar = app / "lib/pvf-studio.jar"
     jar_digest = hashlib.sha256(jar.read_bytes()).hexdigest() if resource_design else None
     config = root / mode / "config"
@@ -55,7 +71,11 @@ def run(app: Path, root: Path, mode: str, archive: Path | None, npk: Path | None
         command.insert(1,"-Dpvf.smoke.visualScene=true")
     if visual_map:
         command.insert(1, "-Dpvf.smoke.visualMap=true")
-    if game_preview:
+    if combat_boxes:
+        command.insert(1, "-Dpvf.smoke.combatBoxes=true")
+    if chapter_two_character:
+        command.insert(1, "-Dpvf.smoke.chapterTwoCharacter=true")
+    if game_preview or chapter_two_character:
         command.insert(1, "-Dpvf.smoke.gamePreview=true")
     if shared_slot:
         sys.path.insert(0, str(ROOT / "validation"))
@@ -81,7 +101,7 @@ def run(app: Path, root: Path, mode: str, archive: Path | None, npk: Path | None
             command.insert(1, "-Dpvf.smoke.inspectEveryEntry=true")
     log = root / f"{mode}.log"
     timeout=300 if any((progress_only,binary_ani,map_files,dungeon_86,entities_86,dungeon_100,
-                        visual_dungeon,visual_map,visual_scene,dungeon_usability,export_save,game_preview)) else 120
+                        visual_dungeon,visual_map,visual_scene,dungeon_usability,export_save,game_preview,combat_boxes,chapter_two_character)) else 120
     if resource_design:
         case_count=len(case_file.read_text(encoding="utf8").splitlines())
         timeout=1800 if version==10 else max(300,120+8*case_count)
@@ -90,6 +110,10 @@ def run(app: Path, root: Path, mode: str, archive: Path | None, npk: Path | None
     if result.returncode:
         print(log.read_text(encoding="utf-8", errors="replace")[-10000:])
         raise RuntimeError(f"Product {mode} failed ({result.returncode}); logs: {root}")
+    if chapter_two_character:
+        verify_player_export(archive, root / "smoke-results")
+    if combat_boxes and "PVF_STUDIO_COMBAT_BOXES_OK" not in log.read_text(encoding="utf-8", errors="replace").splitlines():
+        raise RuntimeError(f"Combat volume desktop checks did not finish: {log}")
     if resource_design:
         if "PVF_STUDIO_RESOURCE_DESIGN_SMOKE_OK" not in log.read_text(encoding="utf-8", errors="replace").splitlines():
             raise RuntimeError(f"The product did not complete its resource editor smoke: {log}")
@@ -121,6 +145,8 @@ def main():
     parser.add_argument("--visual-scene",action="store_true",help="Verify native scene document lifecycle and cross-file undo after tab reopening")
     parser.add_argument("--dungeon-usability",action="store_true",help="Verify mixed-newline Lorien editing, automatic choices and one preview layout")
     parser.add_argument("--export-save", action="store_true", help="Verify actual export chooser, metadata-only source changes and backups")
+    parser.add_argument("--chapter-two-character", action="store_true", help="Verify the five default outfits, bound actions and reopened fighter CHR edit")
+    parser.add_argument("--combat-boxes", action="store_true", help="Verify Chapter Two MOB, ANI, CHR and SKL attack/hurt overlays in the desktop")
     parser.add_argument("--game-preview",action="store_true",help="Verify real player equipment, preview/code/split and live skill/item UI")
     parser.add_argument("--resource-design", action="store_true",
                         help="With a synthetic panel fixture, edit using the desktop panels, export and independently verify every entry")
@@ -131,6 +157,10 @@ def main():
         parser.error("--shared-slot requires its own synthetic UUID --archive")
     if args.resource_design and (not args.archive or args.npk or any(value is True for key, value in vars(args).items() if key != "resource_design")):
         parser.error("--resource-design requires its own synthetic --archive and cannot combine with other smoke modes")
+    if args.chapter_two_character and (not args.archive or not args.npk or any(v is True for k,v in vars(args).items() if k != "chapter_two_character")):
+        parser.error("--chapter-two-character requires its own Chapter Two --archive and --npk")
+    if args.combat_boxes and (not args.archive or not args.npk or any(v is True for k,v in vars(args).items() if k != "combat_boxes")):
+        parser.error("--combat-boxes requires its own Chapter Two --archive and --npk")
     if args.game_preview and (not args.archive or not args.npk):
         parser.error("--game-preview requires --archive/--npk")
     if args.visual_map and (not args.archive or not args.npk):
@@ -156,7 +186,7 @@ def main():
     root.mkdir(parents=True)
     run(product / "app", root, "check", None)
     if args.archive:
-        run(product / "app", root, "smoke", args.archive.resolve(), args.npk.resolve() if args.npk else None, args.progress_only, args.binary_ani, args.map_files, args.dungeon_86, args.entities_86, args.dungeon_100, args.visual_dungeon, args.visual_map, args.visual_scene, args.dungeon_usability, args.export_save,args.game_preview,args.resource_design,shared_slot=args.shared_slot)
+        run(product / "app", root, "smoke", args.archive.resolve(), args.npk.resolve() if args.npk else None, args.progress_only, args.binary_ani, args.map_files, args.dungeon_86, args.entities_86, args.dungeon_100, args.visual_dungeon, args.visual_map, args.visual_scene, args.dungeon_usability, args.export_save,args.game_preview,args.resource_design,shared_slot=args.shared_slot,combat_boxes=args.combat_boxes,chapter_two_character=args.chapter_two_character)
 
 
 if __name__ == "__main__":

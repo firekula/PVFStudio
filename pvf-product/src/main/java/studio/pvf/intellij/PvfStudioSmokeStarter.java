@@ -55,9 +55,21 @@ public final class PvfStudioSmokeStarter implements ApplicationStarter {
     private static void run(Path archivePath, Path output) {
         try {
             Files.createDirectory(output);
+            if (Boolean.getBoolean("pvf.smoke.combatBoxes")) {
+                CombatBoxesSmoke.run(archivePath,output);
+                System.out.println("PVF_STUDIO_COMBAT_BOXES_OK");
+                ApplicationManager.getApplication().invokeLater(() -> ((ApplicationEx)ApplicationManager.getApplication()).exit(ApplicationEx.EXIT_CONFIRMED));
+                return;
+            }
             if (Boolean.getBoolean("pvf.smoke.emptyScripts")) {
                 EmptyScriptSmoke.run(archivePath,output);
                 System.out.println("PVF_STUDIO_EMPTY_SCRIPTS_OK");
+                ApplicationManager.getApplication().invokeLater(() -> ((ApplicationEx)ApplicationManager.getApplication()).exit(ApplicationEx.EXIT_CONFIRMED));
+                return;
+            }
+            if (Boolean.getBoolean("pvf.smoke.monsterStages")) {
+                MonsterStageSmoke.run(archivePath,output);
+                System.out.println("PVF_STUDIO_MONSTER_STAGES_OK");
                 ApplicationManager.getApplication().invokeLater(() -> ((ApplicationEx)ApplicationManager.getApplication()).exit(ApplicationEx.EXIT_CONFIRMED));
                 return;
             }

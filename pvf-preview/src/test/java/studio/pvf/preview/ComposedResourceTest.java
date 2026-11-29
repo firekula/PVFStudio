@@ -21,7 +21,7 @@ class ComposedResourceTest {
         assertEquals(List.of(3d,12d,20d),frame.draws().stream().map(ScenePreview.Draw::x).toList());
         assertEquals(List.of(9d,25d,33d),frame.draws().stream().map(ScenePreview.Draw::y).toList());
     }
-    @Test void monsterContourFollowsThePreviousHoofPoseBrieflyAtTheLoopBoundary() throws Exception {
+    @Test void monsterContourUsesTheCurrentHoofPoseAcrossTheLoopBoundary() throws Exception {
         String mob="[category] `[full-superarmor]` [/category] [move motion] `move.ani`";
         String ani="[LOOP] 1 [FRAME000] [IMAGE] `horse.img` 0 [DELAY] 80 " +
                 "[FRAME001] [IMAGE] `horse.img` 1 [IMAGE POS] 12 0 [DELAY] 80";
@@ -33,10 +33,10 @@ class ComposedResourceTest {
         double normal=scene.render(840,false).draws().get(0).x();
         var transition=scene.render(805,false);
         assertEquals(0,transition.activeFrames().values().iterator().next());
-        assertEquals(normal+12,transition.draws().get(0).x(),"上一姿态的蹄子应露在当前身体旁");
-        assertEquals(normal,scene.render(0,false,false,ScenePreview.ArmorMode.FORCE,0).draws().get(0).x()/2,1);
-        assertEquals(normal,scene.render(840,false).draws().get(0).x(),"轮廓须随后跟上身体");
-        assertEquals(normal+12,scene.render(805,false).draws().get(0).x(),"回拖应重现相同换帧");
+        assertEquals(normal,transition.draws().get(0).x(),"进入新贴图时不残留前一帧马蹄");
+        assertEquals(transition.draws().get(0).prepared().transform(),scene.render(840,false).draws().get(0).prepared().transform());
+        assertNotEquals(transition.draws().get(0).prepared().transform(),scene.render(795,false).draws().get(0).prepared().transform());
+        assertEquals(transition.draws().get(0).prepared().transform(),scene.render(805,false).draws().get(0).prepared().transform());
     }
     @Test void townOffersRealMapForEachArea() {
         var options=CompositionChoice.forSource("town/city.twn","[area] 2 `City/a.map` [/area] [area] 4 `City/b.map` [/area]");
@@ -50,13 +50,38 @@ class ComposedResourceTest {
         var choice=CompositionChoice.forSource("monster/m/m.mob",mob).stream().filter(c->c.reference().equals("b.ani")).findFirst().orElseThrow();
         var frame=ScenePreview.actor("monster/m/m.mob",mob,choice,lookup::get,IMAGES).render(0,false);
         assertEquals(List.of("body.img","axe.img"),frame.draws().stream().filter(d->!d.prepared().source().img().equals("组合霸体轮廓")).map(d->d.prepared().source().img()).toList());
-        assertEquals(10,frame.draws().size());
-        assertEquals(2,frame.draws().get(0).scaleX());
-        assertEquals(1,MonsterArmor.scale(500));assertEquals(1.5,MonsterArmor.scale(250));
-        assertEquals(0,MonsterArmor.color(0).getGreen());
-        assertEquals(255,MonsterArmor.color(500).getGreen());
+        assertEquals(18,frame.draws().size());
+        assertEquals(1.5,frame.draws().get(0).scaleX());
+        assertEquals(1,frame.draws().get(8).scaleX());
+        assertEquals("LINEARDODGE",frame.draws().get(0).prepared().effect());
+        assertEquals(0x96ff0000,frame.draws().get(0).prepared().image().getRGB(1,2));
+        assertEquals(0x96ffc800,MonsterArmor.Style.at(250,0,-1).color());
         var noEffect=ScenePreview.actor("monster/m/m.mob",mob,choice,lookup::get,IMAGES).render(0,false,false,ScenePreview.ArmorMode.OFF);
         assertEquals(2,noEffect.draws().size());
+    }
+    @Test void hitCanBeRestartedAndUsesActualBurstWithAnIndependentLifetime() throws Exception {
+        String mob="[category] `[full-superarmor]` [/category] [waiting motion] `idle.ani`";
+        var lookup=Map.of("monster/idle.ani","[FRAME000] [IMAGE] `body.img` 0 [DELAY] 100",
+                MonsterArmor.HIT_ANI,"[FRAME000] [IMAGE] `flash.img` 1 [DELAY] 160",
+                MonsterArmor.HIT_PTL,"[life time] 330 [creation frequency] -1 [maximum create number] 6 [object] `particle.img` 1 [/object]");
+        var scene=ScenePreview.actor("monster/m.mob",mob,CompositionChoice.forSource("monster/m.mob",mob).get(0),lookup::get,IMAGES);
+        assertTrue(scene.canPreviewArmorHit(240,false,ScenePreview.ArmorMode.AUTO,0,100));
+        assertFalse(scene.canPreviewArmorHit(240,false,ScenePreview.ArmorMode.OFF,0,100));
+        var early=scene.render(270,false,false,ScenePreview.ArmorMode.AUTO,0,100,240);
+        assertTrue(early.draws().stream().anyMatch(d->d.prepared().source().img().equals("flash.img")));
+        assertEquals(6,early.particleCount());
+        var finished=scene.render(840,false,false,ScenePreview.ArmorMode.AUTO,0,100,240);
+        assertFalse(finished.draws().stream().anyMatch(d->d.prepared().source().img().equals(MonsterArmor.HIT_MASK)));
+        assertEquals(0,finished.particleCount());
+        var again=scene.render(870,false,false,ScenePreview.ArmorMode.AUTO,0,100,840);
+        assertEquals(early.draws().size(),again.draws().size());
+    }
+    @Test void nativeMonochromeParticleUsesAuthoredColorAndSpriteAlpha() throws Exception {
+        var ani=ResourceScript.animation("[FRAME000] [IMAGE] `p.img` 0 [GRAPHIC EFFECT] `MONOCHROME` 255 150 0 [RGBA] 255 255 255 128 [DELAY] 80");
+        var frame=ani.frames().get(0);assertTrue(ani.warnings().isEmpty());
+        var image=PreviewRenderer.prepare(frame,IMAGES.sprite("p.img",0)).image();
+        assertEquals(0x80ff9600,image.getRGB(1,2));
+        assertEquals(0,image.getRGB(0,0)>>>24);
     }
     @Test void resolvesForwardParentAndRealClientText() throws Exception {
         String ui="[ui controls] `[image]` `child` 3 4 1 `a.img` 1 2 [parent] `root` [/ui controls] "

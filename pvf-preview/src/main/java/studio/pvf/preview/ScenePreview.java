@@ -16,10 +16,19 @@ public final class ScenePreview {
     private final List<Collision> collisions = new ArrayList<>();
     private final List<EntityInfo> entities = new ArrayList<>();
     private final Map<Integer,Track> bodies = new HashMap<>();
+    private MonsterAppearance appearance = MonsterAppearance.FULL;
+    private boolean partStages;
+    public boolean hasPartStages(){return partStages;}
+    private final List<LaunchedObject> projectiles = new ArrayList<>();
+    private record LaunchedObject(Emitter emitter, long release, long cycle) {}
     private final SpriteInkBounds ink=new SpriteInkBounds();
     private final Map<String,NpkResources.Sprite> interfaceLabels=new HashMap<>();
     private final Map<Integer,MonsterArmor.State> armorStates = new HashMap<>();
-    private boolean attackMotion;
+    private boolean attackMotion,recoveringMotion;
+    private final Set<Track> armorParts=Collections.newSetFromMap(new IdentityHashMap<>());
+    private AnimationTimeline hitFlash;
+    private EmitterVisual hitParticles;
+    private boolean hitLoaded;
     private ActorActionInfo actionInfo;
     private final List<Emitter> emitters = new ArrayList<>();
     private final List<ObjectCollision> objectCollisions = new ArrayList<>();
@@ -142,26 +151,60 @@ public final class ScenePreview {
     }
 
     public static ScenePreview actor(String path,String text,CompositionChoice motion,TextLookup lookup,SpriteLookup sprites,int... variants) throws IOException {
+        return actor(path,text,motion,MonsterAppearance.FULL,false,lookup,sprites,variants);
+    }
+
+    public static ScenePreview actor(String path,String text,CompositionChoice motion,MonsterAppearance appearance,boolean chapterTwo,
+                                     TextLookup lookup,SpriteLookup sprites,int... variants) throws IOException {
         var kind=CompositionChoice.actorKind(path);
         if(kind==null)throw new IOException("该文件没有角色动作");
         ScenePreview scene=new ScenePreview(lookup,sprites,variants,new Rectangle2D.Double(-1,-1,2,2),List.of(),true);
         scene.attackMotion=motion.tag().equals("attack motion")||motion.tag().equals("attack action");
-        int id=-1;
+        scene.recoveringMotion=motion.tag().startsWith("damage motion")||motion.tag().equals("down motion")||motion.tag().equals("overturn motion");
+        var registrations=new ArrayList<Integer>();
         try {
             String list=lookup.read(kind.list());
             if(list!=null)for(var entry:EntityScript.catalog(list).entrySet()){
-                if(ResourceScript.animationCandidates(kind.list(),entry.getValue()).contains(path)){id=entry.getKey();break;}
+                if(ResourceScript.animationCandidates(kind.list(),entry.getValue()).contains(path))registrations.add(entry.getKey());
             }
         }catch(IOException unreadable){scene.warn(kind.list()+"："+unreadable.getMessage());}
+        int id=registrations.stream().mapToInt(Integer::intValue).min().orElse(-1);
+        scene.partStages=kind==EntityScript.Kind.MONSTER && MonsterAppearance.supportsDispatch(chapterTwo,registrations);
+        if(scene.partStages)scene.appearance=appearance;
         scene.addEntity(new EntityScript.Spawn(kind,id,0,-SceneCoordinates.ORIGIN_Y,0,false,false,false,0),new Resolved(path,text),motion);
         scene.sortTracks();
         var body=scene.bodies.get(0);
         try{
             scene.actionInfo=ActorActionInfo.read(path,text,motion,scene.entities.get(0).animations(),
                     body==null?"":body.path(),lookup);
+            if(body!=null && motion.tag().equals("attack motion"))
+                scene.loadAttackProjectiles(path,text,motion.ordinal(),body);
         }catch(IOException failure){scene.warn("动作资料："+failure.getMessage());}
         scene.fitActor(kind);
         return scene;
+    }
+
+    private void loadAttackProjectiles(String path,String text,int ordinal,Track body) throws IOException {
+        for(var shot:EntityScript.projectiles(text,ordinal)){
+            try {
+                var frames=body.animation().frames();
+                if(shot.frame()>=frames.size())throw new IOException("释放帧超出身体 ANI：" + shot.frame());
+                long release=0;
+                for(int i=0;i<shot.frame();i++)release+=Math.max(0,frames.get(i).delay());
+                var trajectory=resolve(path,shot.trajectory());
+                var visual=loadEmitter(trajectory,0,false,new HashSet<>(),shot.object());
+                var spawn=entities.get(0).spawn();
+                var emitter=new Emitter(visual,spawn.x()+shot.x(),spawn.y()+shot.y(),spawn.z()+shot.z(),false,0,path.hashCode());
+                projectiles.add(new LaunchedObject(emitter,release,body.timeline().duration()));
+                var links=new ArrayList<ActorActionInfo.Link>();
+                links.add(new ActorActionInfo.Link("弹道 PTL",trajectory.path()));
+                var obj=definitionFor(new EntityScript.Spawn(EntityScript.Kind.PASSIVE,shot.object(),0,0,0,false,false,false,0));
+                links.add(new ActorActionInfo.Link("投射物 #"+shot.object(),obj.path()));
+                for(var segment:visual.visuals())for(var part:segment.parts())
+                    links.add(new ActorActionInfo.Link("投射物 ANI",part.path()));
+                actionInfo=actionInfo.withProjectile(links,"释放帧 "+shot.frame()+" · "+release+" ms · 投射物 #"+shot.object()+"\n");
+            } catch(IOException failure) {warn("投射物 #"+shot.object()+"："+failure.getMessage());}
+        }
     }
 
     public ActorActionInfo actionInfo(){return actionInfo;}
@@ -201,10 +244,28 @@ public final class ScenePreview {
             }
         }
         if(extent==null)return;
-        double envelope=kind==EntityScript.Kind.MONSTER?MonsterArmor.scale(0):1;
+        double envelope=kind==EntityScript.Kind.MONSTER?1.5:1;
         double left=Math.min(-8,extent.getMinX())*envelope-2,top=Math.min(-8,extent.getMinY())*envelope-2;
         double right=Math.max(8,extent.getMaxX())*envelope+2,bottom=Math.max(8,extent.getMaxY())*envelope+2;
         bounds=new Rectangle2D.Double(left,top,right-left,bottom-top);
+        // Keep the detached projectile in the same fixed camera as its caster.
+        for(var shot:projectiles){
+            var e=shot.emitter();
+            long span=e.visual().script().life();
+            if(span<=0)span=Math.max(1,shot.cycle());
+            for(int step=0;step<=8;step++){
+                long age=(long)((span-1)*(step/8.0));
+                var state=new ParticleRender(new ArrayList<>(),new HashMap<>(),new HashSet<>(),0,new ArrayList<>());
+                try{
+                    drawEmitter(e.visual(),age,e.x(),e.y(),e.z(),e.mirrored(),e.entity(),e.seed(),1,false,state);
+                    for(var draw:state.draws){
+                        var rect=ink.of(draw.prepared(),draw.mirrored());
+                        if(!rect.isEmpty())bounds=bounds.createUnion(new Rectangle2D.Double(draw.x()+rect.getX()-2,
+                                draw.y()+rect.getY()-2,rect.getWidth()+4,rect.getHeight()+4));
+                    }
+                }catch(IOException failure){warn(e.visual().path()+"："+failure.getMessage());}
+            }
+        }
     }
 
     /** DGN creates the four native path gates after loading the MAP (0x467190). */
@@ -372,12 +433,15 @@ public final class ScenePreview {
             for (var equipment : equipmentList) {
                 try {
                     Resolved gear = resolveEquipment(definitionPath, equipment.path());
-                    EntityScript.Part part = motion==null?EntityScript.equipment(gear.text()):EntityScript.equipment(gear.text(),motion.tag(),motion.ordinal());
+                    EntityScript.Part part = motion==null?EntityScript.equipment(gear.text()):EntityScript.equipment(gear.text(),motion.tag().equals("ready action")?"attack motion":motion.tag(),motion.ordinal());
                     // The native equip operation replaces the previous item in the same slot (e.g. bronze over steel).
                     worn.put(part.slot().isEmpty() ? gear.path() : part.slot(), new Gear(gear.path(), part,
                             equipment.variation().isEmpty() ? part.variation() : equipment.variation()));
                 } catch (IOException failure) { warn(spawn.label() + " 装备 " + equipment.path() + "：" + failure.getMessage()); problem = "部分装备未加载"; }
             }
+            partStages=partStages && body!=null && MonsterAppearance.hasRequiredParts(worn.keySet());
+            if(partStages)worn.keySet().removeIf(appearance::removed);
+            else appearance=MonsterAppearance.FULL;
             Set<Integer> hidden = new HashSet<>(); worn.values().forEach(gear -> hidden.addAll(gear.part().hidden()));
             parts.removeIf(part -> hidden.contains(part.layer()));
             for (Gear gear : worn.values()) {
@@ -385,6 +449,14 @@ public final class ScenePreview {
                     for (var gearMotion : gear.part().motions()) if (!gearMotion.path().isEmpty() && !hidden.contains(gearMotion.layer()))
                         addIdlePart(parts, gear.path(), gearMotion.path(), gearMotion.layer(), gear.variation().stream().mapToInt(Integer::intValue).toArray());
                 } catch (IOException failure) { warn(spawn.label() + " 装备待机 " + gear.path() + "：" + failure.getMessage()); problem = "部分装备未加载"; }
+            }
+            var attached=Collections.newSetFromMap(new IdentityHashMap<IdlePart,Boolean>());
+            attached.addAll(parts);
+            if(motion!=null && motion.tag().equals("ready action")){
+                for(var effect:EntityScript.preparationEffects(resolved.text()).getOrDefault(motion.ordinal(),List.of())) {
+                    try{addIdlePart(parts,definitionPath,effect.path(),effect.layer());}
+                    catch(IOException failure){warn("准备动作附效 "+effect.path()+"："+failure.getMessage());}
+                }
             }
             for (int i = 0; i < definition.effects().size(); i += 2) {
                 try { addIdlePart(parts, definitionPath, definition.effects().get(i), EntityScript.integer(definition.effects(), i + 1)); }
@@ -398,9 +470,16 @@ public final class ScenePreview {
             // to also cover an overview wider than the native camera, retaining the ANI phase and anchor.
             for (IdlePart part : parts) {
                 int previous=tracks.size();
-                addTrack(part.path(), part.animation(), spawn.x() + (spawn.mirrored() ? -part.x() : part.x()),
+                ResourceScript.Animation posed=part.animation();
+                if(appearance.verticalShift()!=0) posed=new ResourceScript.Animation(posed.loop(),
+                        posed.frames().stream().map(f->f.translated(0,appearance.verticalShift())).toList(),posed.warnings());
+                addTrack(part.path(), posed, spawn.x() + (spawn.mirrored() ? -part.x() : part.x()),
                     SceneCoordinates.screenY(spawn.y() + part.y(), spawn.z() + part.z()), stage, spawn.y(), scroll, false, spawn.mirrored(), index, period, spawn.source());
-                if(part==body && tracks.size()>previous)bodies.put(index,tracks.get(tracks.size()-1));
+                if(tracks.size()>previous){
+                    var added=tracks.get(tracks.size()-1);
+                    if(part==body)bodies.put(index,added);
+                    if(kind==EntityScript.Kind.MONSTER && attached.contains(part))armorParts.add(added);
+                }
             }
             if (parts.isEmpty() && !particle && problem.isEmpty()) problem = "待机动画为空";
         } catch (IOException failure) { problem = failure.getMessage(); }
@@ -441,9 +520,14 @@ public final class ScenePreview {
     }
 
     private EmitterVisual loadEmitter(Resolved ptl, long initial, boolean fillMap, Set<String> ancestors) throws IOException {
+        return loadEmitter(ptl,initial,fillMap,ancestors,-1);
+    }
+
+    private EmitterVisual loadEmitter(Resolved ptl, long initial, boolean fillMap, Set<String> ancestors, int thrownId) throws IOException {
         if (ancestors.size() >= 4 || !ancestors.add(ptl.path())) throw new IOException("粒子生成器循环引用或嵌套超过 4 层：" + ptl.path());
         if (++particleDefinitions > 512) throw new IOException("粒子生成器配置超过 512 个");
         ParticleScript script = ParticleScript.parse(ptl.text());
+        if(thrownId>=0) script=script.thrownObject(thrownId);
         if (fillMap) script = script.fillWidth(bounds.getWidth());
         script.warnings().forEach(message -> warn(ptl.path() + "：" + message));
         List<ParticleVisual> visuals = new ArrayList<>();
@@ -523,24 +607,42 @@ public final class ScenePreview {
 
     public Rendered render(long milliseconds,boolean forceLoop,boolean includeConditional,ArmorMode mode,long triggeredAt,
                            int motionPercent)throws IOException{
+        return render(milliseconds,forceLoop,includeConditional,mode,triggeredAt,motionPercent,-1);
+    }
+
+    private boolean eligible(int id,long time,boolean loop,ArmorMode mode,long trigger,int percent){
+        if(time<0||mode==ArmorMode.OFF||recoveringMotion)return false;
+        Track body=bodies.get(id);var state=armorStates.get(id);
+        if(body==null||state==null)return false;
+        if(mode==ArmorMode.FORCE)return time>=trigger;
+        long local=motionTime(time,percent);
+        var frame=body.timeline().sample(local,loop);
+        return frame!=null && (frame.combat().damageType()==CombatFrame.DamageType.SUPERARMOR || state.permanent()
+                || attackMotion && state.onAttack() && (loop||local<body.timeline().duration()));
+    }
+
+    public boolean canPreviewArmorHit(long time,boolean loop,ArmorMode mode,long trigger,int percent){
+        return actionInfo!=null && eligible(0,time,loop,mode,trigger,percent);
+    }
+
+    public Rendered render(long milliseconds,boolean forceLoop,boolean includeConditional,ArmorMode mode,long triggeredAt,
+                           int motionPercent,long hitAt)throws IOException{
         long poseTime=motionTime(milliseconds,motionPercent);
-        long contourPoseTime=motionTime(Math.max(0,milliseconds-MonsterArmor.POSE_DELAY_MS),motionPercent);
-        var armors=new HashMap<Integer,MonsterArmor>();
+        long hitAge=hitAt<0||milliseconds<hitAt||milliseconds-hitAt>=MonsterArmor.HIT_DURATION
+                ||!canPreviewArmorHit(hitAt,forceLoop,mode,triggeredAt,motionPercent)?-1:milliseconds-hitAt;
+        var styles=new HashMap<Integer,MonsterArmor.Style>();
         for(var entry:armorStates.entrySet()){
             int id=entry.getKey();Track body=bodies.get(id);
-            if(body==null || mode==ArmorMode.OFF)continue;
-            var timeline=body.timeline();
-            long elapsed=timeline.authoredArmorElapsed(poseTime,forceLoop);
+            if(body==null || mode==ArmorMode.OFF || recoveringMotion || mode==ArmorMode.FORCE && milliseconds<triggeredAt)continue;
+            long elapsed=body.timeline().authoredArmorElapsed(poseTime,forceLoop);
             if(elapsed>=0 && actionInfo!=null && motionPercent!=100)elapsed=Math.round(elapsed*100d/motionPercent);
-            boolean attacking=attackMotion && (forceLoop || poseTime<timeline.duration());
-            if(entry.getValue().permanent() || attacking && entry.getValue().onAttack())elapsed=milliseconds;
-            if(mode==ArmorMode.FORCE)elapsed=milliseconds-triggeredAt;
-            if(elapsed>=0){
-                var spawn=entities.get(id).spawn();
-                armors.put(id,new MonsterArmor(spawn.x(),SceneCoordinates.screenY(spawn.y(),spawn.z()),elapsed));
-            }
+            if(elapsed>=0 || eligible(id,milliseconds,forceLoop,mode,triggeredAt,motionPercent))
+                styles.put(id,MonsterArmor.Style.at(milliseconds,elapsed,id==0?hitAge:-1));
         }
+        var contourLayers=new LinkedHashMap<Track,Draw>();
+        var firstOrder=new HashMap<Integer,Integer>();
         List<Draw> draws = new ArrayList<>(); Map<String, Integer> active = new LinkedHashMap<>();
+        List<CombatDebug.Layer> combatLayers = new ArrayList<>();
         Map<Integer, Rectangle2D> entityBounds = new HashMap<>(); Map<Integer, String> entityErrors = new HashMap<>();
         Set<BufferedImage> images = Collections.newSetFromMap(new IdentityHashMap<>()); long imageBytes = 0;
         for (Track track : tracks) {
@@ -550,6 +652,7 @@ public final class ScenePreview {
             if (index < 0) continue;
             ResourceScript.Frame frame = track.timeline().sample(poseTime, forceLoop);
             active.put(track.order() + ":" + track.path(), index);
+            addCombatLayer(combatLayers, frame, track.entity(), track.path(), track.x(), track.y(), track.mirrored(), track.scroll());
             try {
                 if(frame.image().isEmpty())continue;
                 var draw=trackDraw(track,frame);
@@ -557,6 +660,9 @@ public final class ScenePreview {
                 if (images.add(prepared.image())) imageBytes += bytes(prepared);
                 if (imageBytes > FRAME_LIMIT) { warn("当前场景像素超过 96 MiB，部分图层未显示"); continue; }
                 draws.add(draw);
+                if(styles.containsKey(track.entity()) && armorParts.contains(track)){
+                    contourLayers.put(track,draw);firstOrder.merge(track.entity(),track.order(),Math::min);
+                }
                 if (track.entity() >= 0) {
                     Rectangle2D b = prepared.bounds(track.mirrored());
                     Rectangle2D world = new Rectangle2D.Double(track.x() + b.getX(),
@@ -568,30 +674,42 @@ public final class ScenePreview {
                 if (track.entity() >= 0) entityErrors.put(track.entity(), failure.getMessage());
             }
         }
-        // Load the earlier pose after the visible layers, so a missing outline frame cannot hide the body.
-        for(Track track:tracks){
-            var armor=armors.get(track.entity());
-            if(armor==null || entities.get(track.entity()).spawn().conditional() && !includeConditional)continue;
-            NpkResources.checkInterrupted();
-            var previous=track.timeline().sample(contourPoseTime,forceLoop);
-            if(previous==null || previous.image().isEmpty())continue;
-            try{
-                var prior=trackDraw(track,previous);
-                var pixels=prior.prepared();
-                if(images.add(pixels.image()))imageBytes+=bytes(pixels);
-                if(imageBytes<=FRAME_LIMIT)armor.add(prior,ink.of(pixels,prior.mirrored()));
-                else warn("当前场景像素超过 96 MiB，部分霸体轮廓未显示");
-            }catch(IOException failure){warn(track.path()+" 霸体轮廓："+failure.getMessage());}
-        }
-        // Stable draw order places every silhouette immediately behind its owner's first sprite.
+        // Reuse the exact visible layers and pose; 0x49A65A replays the current ANI tree before the body pass.
         var contours=new ArrayList<Draw>();
-        for(var armor:armors.values()){
-            long maskBytes=armor.bytes();
-            if(maskBytes>FRAME_LIMIT-imageBytes){warn("当前场景像素超过 96 MiB，部分霸体轮廓未显示");continue;}
-            try{armor.emit(contours,milliseconds);imageBytes+=maskBytes;}catch(IOException failure){warn(failure.getMessage());}
+        record Mask(NpkResources.Sprite sprite,int color,boolean hit){}
+        var masks=new HashMap<Mask,PreviewRenderer.Prepared>();
+        for(var item:contourLayers.entrySet()){
+            NpkResources.checkInterrupted();
+            var track=item.getKey();var layer=item.getValue();var style=styles.get(track.entity());
+            var frame=track.timeline().sample(poseTime,forceLoop);
+            var sprite=layer.prepared().source();
+            var key=new Mask(sprite,style.color(),style.hit());
+            boolean body=track==bodies.get(track.entity());
+            var mask=masks.get(key);
+            if(mask==null){
+                long size=(long)sprite.image().getWidth()*sprite.image().getHeight()*4;
+                if(size>FRAME_LIMIT-imageBytes){warn("当前场景像素超过 96 MiB，部分霸体轮廓未显示");continue;}
+                mask=style.mask(sprite,frame,body);masks.put(key,mask);imageBytes+=size;
+            }else mask=mask.positioned(body?frame.expanded(style.bodyExpansion()):frame);
+            style.add(contours,mask,layer,firstOrder.get(track.entity()),frame,body);
         }
         draws.addAll(0,contours);
-        ParticleRender particles = new ParticleRender(draws, entityBounds, images, imageBytes);
+        ParticleRender particles = new ParticleRender(draws, entityBounds, images, imageBytes, combatLayers);
+        if(hitAge>=0)drawArmorHit(hitAge,motionTime(hitAt,motionPercent),forceLoop,particles,active);
+        for (var shot:projectiles) {
+            long sinceRelease=poseTime-shot.release();
+            if(sinceRelease<0)continue;
+            var emitter=shot.emitter();
+            long cycle=forceLoop?shot.cycle():0;
+            long last=cycle>0?sinceRelease/cycle:0;
+            for(long cast=last;cast>=Math.max(0,last-31);cast--){
+                long scheduled=shot.release()+cast*cycle;
+                long age=Math.max(0,milliseconds-Math.round(scheduled*100.0/Math.max(1,motionPercent)));
+                long life=emitter.visual().script().life();
+                if(cast!=last && (life<=0 || age>=life))break;
+                drawEmitter(emitter.visual(),age,emitter.x(),emitter.y(),emitter.z(),false,emitter.entity(),emitter.seed()+cast,1,false,particles);
+            }
+        }
         for (Emitter emitter : emitters) {
             if (emitter.entity() >= 0 && entities.get(emitter.entity()).spawn().conditional() && !includeConditional) continue;
             drawEmitter(emitter.visual(), milliseconds, emitter.x(), emitter.y(), emitter.z(), emitter.mirrored(), emitter.entity(),
@@ -608,7 +726,15 @@ public final class ScenePreview {
         }
         return new Rendered(List.copyOf(draws), List.copyOf(collisions), movable, bounds, milliseconds,
                 Map.copyOf(active), List.copyOf(warnings), tileCount, tracks.size(), List.copyOf(views),
-                (int) entities.stream().filter(entity -> entity.spawn().conditional()).count(), List.copyOf(objectCollisions), emitters.size(), particles.count, cameraLimits, town);
+                (int) entities.stream().filter(entity -> entity.spawn().conditional()).count(), List.copyOf(objectCollisions), emitters.size()+(hitAge>=0 && hitParticles!=null?1:0), particles.count, cameraLimits, town, List.copyOf(combatLayers));
+    }
+
+    private void addCombatLayer(List<CombatDebug.Layer> layers, ResourceScript.Frame frame, int entity, String path,
+                                double x, double y, boolean mirrored, double scroll) {
+        if (frame.combat().attack().isEmpty() && frame.combat().hurt().isEmpty()) return;
+        var kind = entity >= 0 && entities.get(entity).spawn().kind() == EntityScript.Kind.MONSTER
+                ? CombatDebug.Kind.ENEMY_HURT : CombatDebug.Kind.PLAYER_HURT;
+        layers.add(new CombatDebug.Layer(frame.combat(),kind,path,x,y,mirrored,scroll));
     }
 
     private Draw trackDraw(Track track,ResourceScript.Frame frame)throws IOException {
@@ -616,10 +742,41 @@ public final class ScenePreview {
                 frame.scaleX(),frame.scaleY(),track.mirrored(),1,track.stage(),track.depth(),track.order(),track.repeatPeriod(),track.source());
     }
 
+    private void drawArmorHit(long age,long impactPoseTime,boolean loop,ParticleRender state,Map<String,Integer> active)throws IOException{
+        if(!hitLoaded){
+            try{var flash=resolve("",MonsterArmor.HIT_ANI);hitFlash=new AnimationTimeline(ResourceScript.animation(flash.text()));}
+            catch(IOException failure){NpkResources.checkInterrupted();warn("霸体受击闪光："+failure.getMessage());}
+            try{hitParticles=loadEmitter(resolve("",MonsterArmor.HIT_PTL),0,false,new HashSet<>());}
+            catch(IOException failure){NpkResources.checkInterrupted();warn("霸体受击粒子："+failure.getMessage());}
+            hitLoaded=true;
+        }
+        var body=bodies.get(0);var spawn=entities.get(0).spawn();
+        if(hitFlash!=null && age<hitFlash.duration()){
+            var frame=hitFlash.sample(age,false);
+            if(frame!=null && !frame.image().isEmpty()){
+                try{
+                    var p=prepare(frame);if(state.images.add(p.image()))state.bytes+=bytes(p);
+                    if(state.bytes<=FRAME_LIMIT){
+                        state.draws.add(new Draw(p,body.x(),body.y(),body.scroll(),false,frame.scaleX(),frame.scaleY(),
+                                body.mirrored(),1,body.stage(),body.depth(),state.order++));
+                        active.put("受击："+MonsterArmor.HIT_ANI,hitFlash.frameAt(age,false));
+                    }else warn("当前场景像素超过 96 MiB，受击闪光未显示");
+                }catch(IOException failure){warn("霸体受击闪光："+failure.getMessage());}
+            }
+        }
+        if(hitParticles!=null){
+            var pose=body.timeline().sample(impactPoseTime,loop);
+            double height=pose.combat().hurt().stream().mapToDouble(b->b.z()+b.height()).max().orElse(0);
+            drawEmitter(hitParticles,age,spawn.x(),spawn.y(),spawn.z()+height/2,spawn.mirrored(),0,1,1,false,state);
+        }
+    }
+
     private final class ParticleRender {
+        final List<CombatDebug.Layer> combatLayers;
         final List<Draw> draws; final Map<Integer, Rectangle2D> entityBounds; final Set<BufferedImage> images;
         long bytes; int count, order = tracks.size();
-        ParticleRender(List<Draw> draws, Map<Integer, Rectangle2D> entityBounds, Set<BufferedImage> images, long bytes) {
+        ParticleRender(List<Draw> draws, Map<Integer, Rectangle2D> entityBounds, Set<BufferedImage> images, long bytes, List<CombatDebug.Layer> combatLayers) {
+            this.combatLayers = combatLayers;
             this.draws = draws; this.entityBounds = entityBounds; this.images = images; this.bytes = bytes;
         }
     }
@@ -637,12 +794,13 @@ public final class ScenePreview {
             for (int i = 0; i < visual.parts().size(); i++) {
                 var part = visual.parts().get(i); int index = visual.timelines().get(i).frameAt(particle.age(), forceLoop);
                 if (index < 0) continue; var frame = visual.timelines().get(i).sample(particle.age(), forceLoop);
+                double partX = particle.x() + (mirrored ? -part.x() : part.x()), partY = screenY + part.y() - part.z();
+                addCombatLayer(state.combatLayers,frame,entity,part.path(),partX,partY,mirrored,visual.scroll());
                 if (frame.image().isEmpty() || alpha <= 0) continue;
                 try {
                     var prepared = prepare(frame);
                     if (state.images.add(prepared.image())) state.bytes += bytes(prepared);
                     if (state.bytes > FRAME_LIMIT) { warn("当前场景像素超过 96 MiB，部分粒子未显示"); continue; }
-                    double partX = particle.x() + (mirrored ? -part.x() : part.x()), partY = screenY + part.y() - part.z();
                     state.draws.add(new Draw(prepared, partX, partY, visual.scroll(), false, frame.scaleX(), frame.scaleY(),
                             mirrored, alpha, visual.stage(), particle.y(), state.order++, 0, entity>=0?entities.get(entity).spawn().source():null));
                     if (entity >= 0) {
@@ -682,7 +840,15 @@ public final class ScenePreview {
     public record Rendered(List<Draw> draws, List<Collision> collisions, List<Rectangle2D.Double> movable,
                            Rectangle2D bounds, long milliseconds, Map<String, Integer> activeFrames,
                            List<String> warnings, int tileCount, int trackCount, List<EntityView> entities, int conditionalCount,
-                           List<ObjectCollision> objectCollisions, int emitterCount, int particleCount, SceneCamera.Limits cameraLimits, boolean town) {
+                           List<ObjectCollision> objectCollisions, int emitterCount, int particleCount, SceneCamera.Limits cameraLimits, boolean town,
+                           List<CombatDebug.Layer> combatLayers) {
+        public Rendered(List<Draw> draws,List<Collision> collisions,List<Rectangle2D.Double> movable,Rectangle2D bounds,
+                        long milliseconds,Map<String,Integer> activeFrames,List<String> warnings,int tileCount,int trackCount,
+                        List<EntityView> entities,int conditionalCount,List<ObjectCollision> objectCollisions,int emitterCount,
+                        int particleCount,SceneCamera.Limits cameraLimits,boolean town) {
+            this(draws,collisions,movable,bounds,milliseconds,activeFrames,warnings,tileCount,trackCount,entities,
+                    conditionalCount,objectCollisions,emitterCount,particleCount,cameraLimits,town,List.of());
+        }
         /** Overview includes visible decoration outside the floor; client camera limits remain tile based. */
         public Rectangle2D overviewBounds() {
             Rectangle2D result = (Rectangle2D) bounds.clone();

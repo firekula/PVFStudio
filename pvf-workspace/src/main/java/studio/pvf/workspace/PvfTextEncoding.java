@@ -12,7 +12,7 @@ public final class PvfTextEncoding {
     private static final Charset GBK = Charset.forName("GBK"), KOREAN = Charset.forName("MS949");
     private static final Pattern LEGACY_TAG = Pattern.compile("\\[(?:타일|통과 속성|미로 정보|필드 애니메이션|대기 모션|기본 모션|그리드)\\]");
     private static final Pattern REGIONAL_RESOURCE = Pattern.compile("\\.(?:lst(?:\\.(?:chi|jap|jpn|kor))?|ui(?:\\.bk)?|cbt|twn|wdm)$", Pattern.CASE_INSENSITIVE);
-    private static final Pattern SCENE_RESOURCE = Pattern.compile("\\.(?:skl|qst|npc|mob|sd|cre|str|chr|txt|aic|map|dgn|obj|act|ani|til|equ|stk|shp|atk)$",Pattern.CASE_INSENSITIVE);
+    private static final Pattern SCENE_RESOURCE = Pattern.compile("\\.(?:skl|qst|npc|mob|sd|cre|str|chr|txt|aic|map|dgn|obj|act|ani|til|equ|stk|shp|atk|ptl)$",Pattern.CASE_INSENSITIVE);
     private static final Charset JAPANESE = Charset.forName("windows-31j");
     private static final Charset TAIWANESE = Charset.forName("MS950");
     // The early archives share original Korean authoring vocabulary, even when their container defaults differ.

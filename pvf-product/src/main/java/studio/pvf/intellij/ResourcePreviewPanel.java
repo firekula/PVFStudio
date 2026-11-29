@@ -2,7 +2,9 @@ package studio.pvf.intellij;
 
 import studio.pvf.preview.NpkResources;
 import studio.pvf.preview.CompositionChoice;
+import studio.pvf.preview.MonsterAppearance;
 import studio.pvf.preview.ActorActionInfo;
+import studio.pvf.preview.CombatDebug;
 import studio.pvf.preview.PreviewRenderer;
 import studio.pvf.preview.ResourceScript;
 import studio.pvf.preview.ScenePreview;
@@ -38,7 +40,10 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
     private final TaskProgress previewProgress = new TaskProgress("resource-load-progress");
     private final JComboBox<Object> references = new JComboBox<>();
     private String requestedTownMap="";
+    private final JPanel appearanceTools=new JPanel(new FlowLayout(FlowLayout.LEFT,4,0));
+    private final JComboBox<MonsterAppearance> appearance=new JComboBox<>(MonsterAppearance.values());
     private final JPanel armorTools=new JPanel(new FlowLayout(FlowLayout.LEFT,4,0));
+    private final JPanel motionTools=new JPanel(new FlowLayout(FlowLayout.LEFT,4,0));
     private final JComboBox<ScenePreview.ArmorMode> armorMode=new JComboBox<>(ScenePreview.ArmorMode.values());
     private final JPanel actorLinks=new JPanel(new BorderLayout(3,0));
     private final JComboBox<ActorActionInfo.Link> linkedFiles=new JComboBox<>();
@@ -46,7 +51,8 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
     private final JToggleButton stun=new JToggleButton("眩晕样片");
     private Consumer<String> openResource=p->{};
     private final JSpinner motionPercent=new JSpinner(new SpinnerNumberModel(100,1,400,1));
-    private long triggeredAt;
+    private long triggeredAt,hitAt=-1;
+    private final JButton armorHit=new JButton("模拟受击");
     private final JTextField variants = new JTextField("0,0", 5);
     private final JButton play = new JButton("播放");
     private final JButton previous = new JButton("◀");
@@ -55,6 +61,8 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
     private final JComboBox<String> speed = new JComboBox<>(new String[]{"0.25×", "0.5×", "1×", "2×", "4×"});
     private final JComboBox<String> zoom = new JComboBox<>(new String[]{"自适应", "25%", "50%", "100%", "200%", "400%"});
     private final JCheckBox collision = new JCheckBox("碰撞区域");
+    private final JCheckBox attackBoxes = new JCheckBox("攻击框");
+    private final JCheckBox hurtBoxes = new JCheckBox("受击框");
     private final JCheckBox clientViewport = new JCheckBox("客户端视口");
     private final JCheckBox entityMarkers = new JCheckBox("对象标记");
     private final JCheckBox conditionalEntities = new JCheckBox("条件怪物");
@@ -107,12 +115,23 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         references.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
         references.setToolTipText("选择当前配置中的图标、图片或 ANI 引用");
         header.add(Box.createVerticalStrut(6)); header.add(references);
+        appearance.setName("monster-appearance");
+        appearance.setToolTipText("按第二章驱逐者的体力阈值显示脱落部件。");
+        appearanceTools.add(new JLabel("部件状态"));appearanceTools.add(appearance);appearanceTools.setVisible(false);
+        header.add(appearanceTools);
+        appearance.addActionListener(e->{if(!changing && source!=null)loadSelection();});
         armorMode.setName("monster-armor-mode");
         armorTools.add(new JLabel("霸体"));armorTools.add(armorMode);armorTools.setVisible(false);header.add(armorTools);
-        armorMode.addActionListener(e->{if(!changing && scene!=null){triggeredAt=sceneClock.milliseconds();renderScene();}});
+        armorMode.addActionListener(e->{if(!changing && scene!=null){hitAt=-1;triggeredAt=sceneClock.milliseconds();renderScene();}});
+        armorHit.setName("actor-armor-hit");armorHit.setEnabled(false);
+        armorHit.setToolTipText("在当前位置播放霸体受击闪光、抖动和粒子；再次点击可重新开始。");
+        armorHit.addActionListener(e->{if(scene==null)return;hitAt=sceneClock.milliseconds();
+            playing=true;sceneClock.play();play.setText("暂停");renderScene();});
+        armorTools.add(armorHit);
         linkedFiles.setName("actor-source-files");openLink.setName("actor-open-file");stun.setName("actor-stun-sample");
         actorLinks.add(linkedFiles);actorLinks.add(openLink,BorderLayout.EAST);actorLinks.setVisible(false);header.add(actorLinks);
-        armorTools.add(new JLabel("动作速度 %"));armorTools.add(motionPercent);
+        motionTools.add(new JLabel("动作速度 %"));motionTools.add(motionPercent);
+        motionTools.setVisible(false);header.add(motionTools);
         motionPercent.setName("actor-motion-percent");
         motionPercent.setToolTipText("身体与装备的 ANI 速度。100% 使用原始时长，霸体颜色和收拢使用场景时间。");
         motionPercent.addChangeListener(e->{if(!changing && scene!=null)renderScene();});
@@ -148,6 +167,13 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         add(header, BorderLayout.NORTH); add(canvas);
         JPanel footer = new JPanel(); footer.setLayout(new BoxLayout(footer, BoxLayout.Y_AXIS));
         footer.add(previewProgress);
+        JPanel combat = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        attackBoxes.setName("resource-attack-boxes"); hurtBoxes.setName("resource-hurt-boxes");
+        attackBoxes.setToolTipText("显示当前帧的攻击判定范围（红色）");
+        hurtBoxes.setToolTipText("显示当前帧的受击范围（怪物为黄色，其余为蓝色）");
+        combat.add(attackBoxes); combat.add(hurtBoxes); footer.add(combat);
+        attackBoxes.addActionListener(e -> { canvas.attackBoxes = attackBoxes.isSelected(); canvas.repaint(); });
+        hurtBoxes.addActionListener(e -> { canvas.hurtBoxes = hurtBoxes.isSelected(); canvas.repaint(); });
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
         controls.add(previous); controls.add(play); controls.add(next); controls.add(speed);
         previous.setPreferredSize(new Dimension(32, 28)); next.setPreferredSize(new Dimension(32, 28));
@@ -281,12 +307,15 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         if(editorMap!=null)editorMap.captureView(canvas);
         if(editorDungeonPanel!=null)editorDungeonPanel.captureView(canvas);
         editorDungeon=null; editorDungeonPanel=null; editorResolved=null; editorMap=null; canvas.interaction=null; references.setVisible(true);
-        boolean sameSource=source!=null && value!=null && source.path().equals(value.path());
+        boolean sameSource=source!=null && value!=null && source.path().equals(value.path()) && source.chapterTwo()==value.chapterTwo();
         if (!sameSource) {
             editorFrame=0;requestedTownMap="";
+            changing=true;appearance.setSelectedItem(MonsterAppearance.FULL);changing=false;
             changing=true;armorMode.setSelectedItem(ScenePreview.ArmorMode.AUTO);motionPercent.setValue(100);changing=false;
         }
-        armorTools.setVisible(value!=null && value.path().endsWith(".mob"));
+        if(!sameSource)appearanceTools.setVisible(false);
+        boolean monster=value!=null && value.path().endsWith(".mob");
+        armorTools.setVisible(monster);motionTools.setVisible(monster);
         source = value;actorLinks.setVisible(false);stun.setVisible(false); invalidatePreview();
         dungeonPanel.setVisible(false); dungeonSelection = null;
         Object selected = references.getSelectedItem(); String selectedName = selected == null ? "" : selected.toString();
@@ -360,7 +389,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         dungeonPanel.setVisible(false); dungeonSelection = null;
         if (source == null) return;
         Source snapshot = source; Object selected = editorMap==null?references.getSelectedItem():new SceneOption(snapshot.path());
-        actorLinks.setVisible(false);stun.setVisible(false);stun.setSelected(false);triggeredAt=0;
+        actorLinks.setVisible(false);stun.setVisible(false);stun.setSelected(false);triggeredAt=0;hitAt=-1;armorHit.setEnabled(false);
         if (selected == null) return;
         if (selected instanceof DungeonOption) {
             frameLabel.setText("读取副本布局与房间候选…"); canvas.error = "加载副本…"; canvas.repaint();
@@ -371,6 +400,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
             });
             return;
         }
+        if(!(selected instanceof CompositionChoice) || !snapshot.chapterTwo())appearanceTools.setVisible(false);
         if (resources == null) { frameLabel.setText("请先选择资源目录（NPK 或 Sprite/IMG）"); return; }
         if (selected instanceof SceneOption || selected instanceof CompositionChoice || selected instanceof ResourceScript.Reference r && r.particle()) {
             frameLabel.setText("读取场景地块与动画…"); canvas.error = "加载场景…"; canvas.repaint();
@@ -378,6 +408,7 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
             try { values = variantValues(); } catch (IOException failure) { fail(failure); return; }
             NpkResources indexed = resources;
             boolean conditional = conditionalEntities.isSelected();
+            var selectedAppearance=(MonsterAppearance)appearance.getSelectedItem();
             var armor=(ScenePreview.ArmorMode)armorMode.getSelectedItem();
             submit("载入地图、地块与场景资源", () -> {
                 String path = snapshot.path(), text = snapshot.text();
@@ -394,11 +425,12 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
                     if(text==null)throw new IOException("区域地图未找到："+path);
                     loaded=ScenePreview.load(path,text,snapshot.lookup()::read,indexed,values);
                 }else if(selected instanceof CompositionChoice c){
-                    loaded=ScenePreview.actor(path,text,c,snapshot.lookup()::read,indexed,values);
+                    loaded=ScenePreview.actor(path,text,c,selectedAppearance,snapshot.chapterTwo(),snapshot.lookup()::read,indexed,values);
                 }else loaded=ScenePreview.load(path, text, snapshot.lookup()::read, indexed, values);
                 return new SceneLoaded(loaded, loaded.render(0, false, conditional,armor),path,text);
             }, loaded -> {
                 acceptLoadedScene(loaded, loaded.sourcePath());
+                appearanceTools.setVisible(loaded.scene().hasPartStages());
                 var actionInfo=loaded.scene().actionInfo();
                 if(actionInfo!=null){
                     linkedFiles.removeAllItems();for(var link:actionInfo.links())linkedFiles.addItem(link);
@@ -450,6 +482,9 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         playback.stop(); currentFrame = index; canvas.prepared = null; canvas.error = "读取帧…"; canvas.repaint();
         changing = true; timeline.setValue(index); changing = false;
         ResourceScript.Frame frame = animation.frames().get(index); NpkResources indexed = resources;
+        var kind = animationPath.toLowerCase(Locale.ROOT).startsWith("monster/")
+                ? CombatDebug.Kind.ENEMY_HURT : CombatDebug.Kind.PLAYER_HURT;
+        canvas.frameBoxes = new CombatDebug.Layer(frame.combat(),kind,animationPath,0,0,false,1);
         frameLabel.setText("帧 " + (index + 1) + " / " + animation.frames().size() + " · " + frame.delay() + " ms");
         int[] values;
         try {
@@ -504,12 +539,13 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         pause(); generation++; if (job != null) job.cancel(false);
         animation = null; scene = null; canvas.scene = null; canvas.camera = null;canvas.sceneSourcePath=null;canvas.sceneSourceText=null;
         loop.setText("循环"); loop.setToolTipText(null); legend.setVisible(false);
-        canvas.prepared = null; canvas.world = null; canvas.resetView(); canvas.error = ""; canvas.repaint(); updateControls();
+        canvas.prepared = null; canvas.frameBoxes = null; canvas.world = null; canvas.resetView(); canvas.error = ""; canvas.repaint(); updateControls();
     }
     private void updateControls() {
         boolean loaded = scene != null || animation != null && !animation.frames().isEmpty();
         previous.setEnabled(loaded); next.setEnabled(loaded); play.setEnabled(scene != null || loaded && animation.frames().size() > 1);
         timeline.setEnabled(loaded); loop.setEnabled(loaded); speed.setEnabled(loaded);
+        attackBoxes.setEnabled(loaded); hurtBoxes.setEnabled(loaded);
         collision.setEnabled(scene != null); clientViewport.setEnabled(canvas.scene != null && canvas.scene.cameraLimits() != null);
         boolean town = canvas.scene != null && canvas.scene.town();
         legend.setText(town ? "青框：城镇可移动区域（所有区域的并集）" : "红：禁行 · 橙：仅浮空");
@@ -527,9 +563,9 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         playback.stop(); ScenePreview snapshot = scene; long time = sceneClock.milliseconds(); boolean force = loop.isSelected();
         boolean conditional = conditionalEntities.isSelected();
         var armor=(ScenePreview.ArmorMode)armorMode.getSelectedItem();
-        long trigger=triggeredAt;
+        long trigger=triggeredAt,hit=hitAt;
         int percent=(int)motionPercent.getValue();
-        submit(() -> snapshot.render(time,force,conditional,armor,trigger,percent),this::acceptScene);
+        submit(() -> snapshot.render(time,force,conditional,armor,trigger,percent,hit),this::acceptScene);
     }
     private void loadDungeonRoom(DungeonPanel.Selection selection) {
         boolean keepView = dungeonSelection != null && dungeonSelection.room().position().equals(selection.room().position())
@@ -587,6 +623,8 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
         changing = true; timeline.setValue((int) (time - timelineStart)); changing = false;
         timeline.setToolTipText("当前时间窗口 " + timelineStart / 1000 + "–" + (timelineStart / 1000 + 60) + " 秒；拖动可定位，播放持续前进");
         frameLabel.setText(String.format(Locale.ROOT, "场景 %.3f s · %d 个轨道 · 独立计时", time / 1000.0, rendered.trackCount()));
+        armorHit.setEnabled(scene!=null && scene.canPreviewArmorHit(time,loop.isSelected(),
+                (ScenePreview.ArmorMode)armorMode.getSelectedItem(),triggeredAt,(int)motionPercent.getValue()));
         String actorFrame=scene==null?"":scene.actorFrameDetails(scene.motionTime(time,(int)motionPercent.getValue()),loop.isSelected());
         if(!actorFrame.isEmpty())frameLabel.setText(String.format(Locale.ROOT,"%.3f s · %s",time/1000d,actorFrame));
         detailWarnings = rendered.warnings().size() + (dungeonSelection == null ? 0 : dungeonSelection.layout().warnings().size()); updateDetailsLabel();
@@ -722,7 +760,9 @@ final class ResourcePreviewPanel extends JPanel implements AutoCloseable {
     int frameCount() { return animation == null ? 0 : animation.frames().size(); }
     ScenePreview.Rendered renderedScene() { return canvas.scene; }
     @FunctionalInterface interface TextLookup { String read(String path) throws IOException; }
-    record Source(String path, String text, TextLookup lookup) {}
+    record Source(String path,String text,TextLookup lookup,boolean chapterTwo) {
+        Source(String path,String text,TextLookup lookup){this(path,text,lookup,false);}
+    }
     private record Loaded(String path, ResourceScript.Animation animation) {}
     private record SceneLoaded(ScenePreview scene, ScenePreview.Rendered rendered,String sourcePath,String sourceText) {}
     private record SceneOption(String path) { @Override public String toString() { return (path.endsWith(".ui")||path.endsWith(".ui.bk")?"控件组合预览 · ":"完整场景 · ") + path; } }

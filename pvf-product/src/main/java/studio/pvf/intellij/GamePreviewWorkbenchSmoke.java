@@ -20,6 +20,9 @@ final class GamePreviewWorkbenchSmoke {
         try{
             await(()->button(frame,"打开最近的文件").isEnabled());edt(()->{frame.openArchive(archive);return null;});await(()->ready(frame));
             var workspace=(PvfWorkspace)field(frame,"workspace");var preview=(ResourcePreviewPanel)field(frame,"preview");var game=(GamePreviewPanel)field(frame,"gamePreview");
+            if(Boolean.getBoolean("pvf.smoke.chapterTwoCharacter")) {
+                ChapterTwoPlayerSmoke.run(frame,preview,game,output);return;
+            }
             if(Boolean.getBoolean("pvf.smoke.skillAniNavigation")) {
                 String skill="skill/fighter/aimvitalpoint.skl";
                 edt(()->{preview.scan(Path.of(System.getProperty("pvf.preview.npk")));frame.openEntry(skill);return null;});
@@ -101,11 +104,12 @@ final class GamePreviewWorkbenchSmoke {
             checkAutomaticSkill(frame,game,output,"fighter","kensin",710,"分身 · 维持");
             checkAutomaticSkill(frame,game,output,"fighter","aimvitalpoint",660,"弱点感知 · 范围");
             checkAutomaticSkill(frame,game,output,"fighter","closepunch",640,"寸拳 · 命中冲击波");
-            var hitBoxes=edt(()->named(game,"game-hit-boxes",JCheckBox.class));
+            var attackBoxes=edt(()->named(game,"game-attack-boxes",JCheckBox.class));
+            var hurtBoxes=edt(()->named(game,"game-hurt-boxes",JCheckBox.class));
             edt(()->{
-                check(!hitBoxes.isSelected()&&rendered(game).combatVolumes().isEmpty(),"Collision debug must start disabled");
+                check(!attackBoxes.isSelected()&&!hurtBoxes.isSelected()&&rendered(game).combatVolumes().isEmpty(),"Collision debug must start disabled");
                 named(game,"game-timeline",JSlider.class).setValue(100);
-                hitBoxes.doClick();
+                attackBoxes.doClick(); hurtBoxes.doClick();
                 return null;
             });
             await(()->renderedTime(game)==100&&rendered(game).combatVolumes().stream()
@@ -145,7 +149,7 @@ final class GamePreviewWorkbenchSmoke {
                 check(renderedTime(game)==100&&(int)field(canvas,"selectedVolume")>=0,"A pending render replaced the selected frame");
                 clickCanvas(canvas,2,2);
                 check((int)field(canvas,"selectedVolume")==-1,"Clicking empty space did not clear the selection");
-                hitBoxes.doClick();
+                attackBoxes.doClick(); hurtBoxes.doClick();
                 return null;
             });
             await(()->rendered(game).combatVolumes().isEmpty());
@@ -666,7 +670,7 @@ final class GamePreviewWorkbenchSmoke {
         }
     }
     private static void checkCombatBoxes(PvfStudioFrame frame,GamePreviewPanel game,Path output,String skill,int expected)throws Exception{
-        var boxes=edt(()->named(game,"game-hit-boxes",JCheckBox.class));
+        var boxes=edt(()->named(game,"game-attack-boxes",JCheckBox.class));
         edt(()->{boxes.doClick();return null;});
         await(()->rendered(game).combatVolumes().stream().filter(v->v.kind()==CombatDebug.Kind.ATTACK).count()==expected);
         edt(()->{
@@ -680,10 +684,10 @@ final class GamePreviewWorkbenchSmoke {
         canvas.dispatchEvent(new MouseEvent(canvas,MouseEvent.MOUSE_PRESSED,0,MouseEvent.BUTTON1_DOWN_MASK,x,y,1,false,MouseEvent.BUTTON1));
         canvas.dispatchEvent(new MouseEvent(canvas,MouseEvent.MOUSE_RELEASED,0,0,x,y,1,false,MouseEvent.BUTTON1));
     }
-    private static Object field(Object owner,String name){try{var f=owner.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(owner);}catch(Exception e){throw new IllegalStateException(e);}}
-    private static GamePreview current(GamePreviewPanel panel){return (GamePreview)field(panel,"model");}
+    static Object field(Object owner,String name){try{var f=owner.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(owner);}catch(Exception e){throw new IllegalStateException(e);}}
+    static GamePreview current(GamePreviewPanel panel){return (GamePreview)field(panel,"model");}
     private static boolean loaded(GamePreviewPanel panel,String name){var m=current(panel);return m!=null&&m.info().name().contains(name);}
-    private static GamePreview.Rendered rendered(GamePreviewPanel panel){var canvas=components(panel,JPanel.class).stream().filter(p->"game-canvas".equals(p.getName())).findFirst().orElseThrow();return (GamePreview.Rendered)field(canvas,"frame");}
+    static GamePreview.Rendered rendered(GamePreviewPanel panel){var canvas=components(panel,JPanel.class).stream().filter(p->"game-canvas".equals(p.getName())).findFirst().orElseThrow();return (GamePreview.Rendered)field(canvas,"frame");}
     private static long renderedTime(GamePreviewPanel panel){var frame=rendered(panel);return frame==null?-1:frame.milliseconds();}
     private static boolean ready(PvfStudioFrame frame){return frame.isEnabled()&&button(frame,"打开 PVF…").isEnabled();}
 }

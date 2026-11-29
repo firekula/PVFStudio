@@ -46,13 +46,13 @@ final class ComposedSceneSmoke {
             waitFor(()->hasFrame(panel,"armyanimation/attack1.ani"),"attack 1");
             capture(frame,panel,out,"tau-attack1",log);
             if(!panel.previewDetails().contains("[cut] [blood]"))throw new AssertionError("牛头兵攻击 1 命中配置");
-            if(panel.renderedScene().draws().size()!=idle+8)throw new AssertionError("怪物攻击配置应激活组合霸体");
+            if(panel.renderedScene().draws().size()!=idle*9)throw new AssertionError("怪物攻击配置应激活组合霸体");
             choose(panel,"ArmyAnimation/Attack2.ani");
             waitFor(()->hasFrame(panel,"armyanimation/attack2.ani"),"attack 2");
             edt(()->{for(var slider:components(panel,JSlider.class))if(slider.isShowing()){slider.setValue(150);break;}return null;});
             waitFor(()->panel.renderedScene()!=null&&panel.renderedScene().milliseconds()==150,"attack time");
             capture(frame,panel,out,"tau-attack2-superarmor",log);
-            if(panel.renderedScene().draws().stream().filter(d->d.prepared().source().img().equals("组合霸体轮廓")).count()!=8)
+            if(panel.renderedScene().draws().stream().filter(d->d.prepared().source().img().equals("组合霸体轮廓")).count()!=idle*8)
                 throw new AssertionError("第二次攻击的组合霸体轮廓不完整");
             if(!panel.previewDetails().contains("[blow] [no blood]")||!panel.previewDetails().contains("30%"))
                 throw new AssertionError("牛头兵攻击 2 命中配置和眩晕概率");
@@ -89,8 +89,8 @@ final class ComposedSceneSmoke {
             seek(panel,start);
             edt(()->{for(var box:components(panel,JComboBox.class))if("monster-armor-mode".equals(box.getName()))
                 box.setSelectedItem(ScenePreview.ArmorMode.FORCE);return null;});
-            waitFor(()->panel.renderedScene()!=null&&panel.renderedScene().draws().size()==10 &&
-                    panel.renderedScene().draws().getFirst().scaleX()==2,"保持色相时钟，重新触发霸体");
+            waitFor(()->panel.renderedScene()!=null&&panel.renderedScene().draws().size()==18 &&
+                    panel.renderedScene().draws().getFirst().scaleX()==1,"保持色相时钟，重新触发霸体");
             int[] elapsedTimes={0,150,400,500,700,733};
             int[] horseImages={12,13,10,11,8,8};
             for(int i=0;i<elapsedTimes.length;i++){
@@ -100,6 +100,18 @@ final class ComposedSceneSmoke {
                 if(actual!=horseImages[i])throw new AssertionError("移动动作 "+elapsed+"ms 的马身贴图为 "+actual);
                 capture(frame,panel,out,"headless-video-"+elapsed,log);
             }
+            seek(panel,40_000);
+            edt(()->{button(panel,"模拟受击").doClick();return null;});
+            seek(panel,40_080);
+            waitFor(()->hasFrame(panel,"superarmordamage.ani")&&panel.renderedScene().particleCount()>0,"原生霸体受击闪光和粒子");
+            capture(frame,panel,out,"headless-hit-80ms",log);
+            seek(panel,40_601);
+            waitFor(()->panel.renderedScene().particleCount()==0 && panel.renderedScene().draws().size()==18,"受击结束恢复当前帧描边");
+            capture(frame,panel,out,"headless-hit-ended",log);
+            edt(()->{button(panel,"模拟受击").doClick();return null;});
+            seek(panel,40_641);waitFor(()->hasFrame(panel,"superarmordamage.ani"),"再次模拟受击");
+            capture(frame,panel,out,"headless-hit-replayed",log);
+            verifyPriestArmor(frame,out,log);
             var control=new ResourceDesignSmoke.Case("ui","ui/test/testbutton.ui","@X",2,"0","21","");
             ResourceDesignSmoke.editCase(frame,control,false,true,new ArrayList<>(),false);
             waitFor(()->panel.renderedScene()!=null && panel.renderedScene().draws().stream().anyMatch(d->d.x()==21&&d.y()==0),"编辑后组合预览");
@@ -166,6 +178,33 @@ final class ComposedSceneSmoke {
         try{scene.paintClient(graphics,new java.awt.Rectangle(0,0,image.getWidth(),image.getHeight()),1,camera,false,false);}
         finally{graphics.dispose();}
         return image;
+    }
+    private static void verifyPriestArmor(PvfStudioFrame frame,Path out,List<String> log)throws Exception {
+        for(String ext:List.of("chr","skl")){
+            String path=ext.equals("chr")?"character/priest/priest.chr":"skill/priest/choppinghammer.skl";
+            open(frame,path);
+            waitFor(()->components(frame,GamePreviewPanel.class).stream().anyMatch(c->c.isShowing() &&
+                    GamePreviewWorkbenchSmoke.current(c)!=null),"圣职者游戏预览 "+path);
+            var game=edt(()->components(frame,GamePreviewPanel.class).stream().filter(GamePreviewPanel::isShowing).findFirst().orElseThrow());
+            if(ext.equals("chr"))edt(()->{
+                var motions=VisualDungeonWorkbenchSmoke.named(game,"game-action",JComboBox.class);
+                for(int i=0;i<motions.getItemCount();i++)if(motions.getItemAt(i).toString().toLowerCase(Locale.ROOT).contains("choppinghammer.ani")){
+                    motions.setSelectedIndex(i);return null;
+                }
+                throw new AssertionError("圣职者 CHR 中未找到 ChoppingHammer 动作");
+            });
+            waitFor(()->GamePreviewWorkbenchSmoke.current(game)!=null && GamePreviewWorkbenchSmoke.current(game).animationSources()
+                    .contains("character/priest/animation/choppinghammer.ani"),"实际圣职者 ChoppingHammer 身体动作");
+            for(int ms:new int[]{50,220}){
+                edt(()->{VisualDungeonWorkbenchSmoke.named(game,"game-timeline",JSlider.class).setValue(ms);return null;});
+                waitFor(()->GamePreviewWorkbenchSmoke.rendered(game)!=null && GamePreviewWorkbenchSmoke.rendered(game).milliseconds()==ms,"圣职者动作时钟 "+ms);
+                var layers=GamePreviewWorkbenchSmoke.rendered(game).draws().stream().filter(GamePreview.Draw::armorOutline).count();
+                if((ms==50)!=(layers>0))throw new AssertionError(path+" "+ms+"ms 霸体层数 "+layers);
+                String id="priest-"+ext+"-armor-"+ms;
+                edt(()->{screenshot(frame,out.resolve(id+".png"));return null;});
+                log.add(id+"\t"+layers+" 霸体层\t"+path);
+            }
+        }
     }
     private static void seek(ResourcePreviewPanel panel,int ms)throws Exception{
         edt(()->{for(var slider:components(panel,JSlider.class))if(slider.isShowing()){slider.setValue(ms);break;}return null;});

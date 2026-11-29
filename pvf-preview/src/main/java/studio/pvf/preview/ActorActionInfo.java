@@ -15,6 +15,11 @@ public final class ActorActionInfo {
         this.links=List.copyOf(links);this.details=details;this.stun=stun;this.shadow=shadow;
     }
     public List<Link> links(){return links;}
+    ActorActionInfo withProjectile(List<Link> more, String description) {
+        var combined=new LinkedHashSet<>(links);
+        combined.addAll(more);
+        return new ActorActionInfo(List.copyOf(combined), details + description, stun, shadow);
+    }
     public boolean hasStun(){return stun;}
     public String details(){return details;}
     public int shadow(){return shadow;}

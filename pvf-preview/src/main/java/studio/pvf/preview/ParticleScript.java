@@ -20,6 +20,12 @@ public record ParticleScript(Vec position, List<Axis> axes, double term, String 
     public record Axis(String type, double start, double end, double periodStart, double periodEnd) {}
     public record ObjectRef(String path, int index) {}
 
+    ParticleScript thrownObject(int id) {
+        return new ParticleScript(position, axes, term, changing, gravity, angles, life, landing, alphaStart, alphaEnd,
+                -1, 1, createTime, area, areaAngles, rangeType, horizontalRange, verticalRange, random, inOrder,
+                true, layer, List.of(new ObjectRef("", id)), warnings);
+    }
+
     ParticleScript previewEmission(long milliseconds,double rate) {
         long time=createTime==0||rate>0?milliseconds:Math.min(createTime,milliseconds);
         return new ParticleScript(position,axes,term,changing,gravity,angles,life,landing,alphaStart,alphaEnd,

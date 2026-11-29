@@ -18,6 +18,8 @@ class SceneCanvas extends JPanel {
     Runnable viewChanged=() -> {};
     private boolean spacePan,editingGesture;
     PreviewRenderer.Prepared prepared; ScenePreview.Rendered scene;
+    CombatDebug.Layer frameBoxes;
+    boolean attackBoxes, hurtBoxes;
     SceneCamera camera;
     Rectangle2D world; String error = ""; int zoom;
     boolean overlay, markers, clientViewport; double panX, panY, freeZoom; Point drag;
@@ -134,9 +136,22 @@ class SceneCanvas extends JPanel {
                 g.drawLine((int) (view.x() + panX), 0, (int) (view.x() + panX), getHeight());
                 if (prepared != null) prepared.paint(g, view.x() + panX, view.y() + panY, view.scale());
             }
+            if (attackBoxes || hurtBoxes) {
+                var boxes = (Graphics2D) g.create();
+                try {
+                    if (usingClient()) boxes.clip(clientBounds(view.scale()));
+                    if (scene != null) {
+                        for (var layer : scene.combatLayers()) paintBoxes(boxes,layer,view.scale());
+                    } else if (frameBoxes != null) paintBoxes(boxes,frameBoxes,view.scale());
+                } finally { boxes.dispose(); }
+            }
             if(interaction!=null)interaction.paint(g);
             if (!error.isEmpty()) { g.setColor(Color.LIGHT_GRAY); g.drawString(error, 16, 28); }
         } finally { g.dispose(); }
+    }
+    private void paintBoxes(Graphics2D g, CombatDebug.Layer layer, double scale) {
+        var origin = worldToView(0,0,layer.scroll());
+        CombatDebug.paintOverlay(g,layer.volumes(attackBoxes,hurtBoxes),origin.getX(),origin.getY(),scale);
     }
     private record View(double x, double y, double scale) {}
 }

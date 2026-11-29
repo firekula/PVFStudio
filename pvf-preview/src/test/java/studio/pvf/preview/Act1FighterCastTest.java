@@ -300,6 +300,28 @@ class Act1FighterCastTest {
         return f;
     }
 
+    @Test void hurtOnlyKeepsPoisonMistCameraOnTheSameVisuals() throws Exception {
+        var fixture=poisonMistFixture();
+        fixture.files.put(CHR+"fighter.chr","[waiting motion] `animation/stay.ani` [etc motion] "
+                +"`animation/stay.ani` ".repeat(23)+"`animation/airrolling.ani` [/etc motion]");
+        fixture.files.put(CHR+"animation/airrolling.ani","[FRAME000] [DELAY] 300 [IMAGE] `red.img` 0 "
+                +"[DAMAGE BOX] -5 -3 0 10 6 30");
+        var path="skill/fighter/poisonmist.skl";
+        fixture.files.put(path,POISON_MIST);
+        var model=GamePreview.load(path,POISON_MIST,fixture.files::get,fixture.files.keySet(),
+                new GamePreviewTest.Pixels(),GamePreview.Options.defaults());
+        for(boolean left:List.of(false,true)){
+            var base=model.render(0,left,false,false);
+            var hurt=model.render(0,left,false,false,true);
+            var attack=model.render(0,left,false,true,false);
+            assertEquals(base.bounds(),hurt.bounds());
+            assertFalse(hurt.combatVolumes().isEmpty());
+            assertTrue(hurt.combatVolumes().stream().noneMatch(v->v.kind()==CombatDebug.Kind.ATTACK));
+            assertTrue(attack.bounds().getWidth()>base.bounds().getWidth());
+            assertEquals(model.render(0,left,false,true).bounds(),attack.bounds());
+        }
+    }
+
     @Test void nenFlowerLoadsTheSpawnFromItsMonsterCatalogAtTheCastPoint() throws Exception {
         var f=castFixture();
         f.files.put("skill/fighterskill.lst","67 `Fighter/NenFlower.skl`");

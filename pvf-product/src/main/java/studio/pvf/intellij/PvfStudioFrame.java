@@ -1181,7 +1181,7 @@ final class PvfStudioFrame extends JFrame {
     }
 
     private static boolean isGameEntry(String path) { return path.endsWith(".equ") || path.endsWith(".skl") || path.endsWith(".stk"); }
-    private boolean isGamePreviewEntry(String path) { return workspace!=null && (path.endsWith(".skl") || isGameEntry(path) && workspace.archive().format()==studio.pvf.core.PvfFormat.ACT1); }
+    private boolean isGamePreviewEntry(String path) { return workspace!=null && (path.endsWith(".chr") || path.endsWith(".skl") || isGameEntry(path) && workspace.archive().format()==studio.pvf.core.PvfFormat.ACT1); }
     private static final java.util.regex.Pattern PREVIEW_ASSET=java.util.regex.Pattern.compile(
             "\\.(?:img|ani(?:_new)?|ptl|til|map)\\b",java.util.regex.Pattern.CASE_INSENSITIVE);
     private String visualKind(Session session) {
@@ -1829,7 +1829,7 @@ final class PvfStudioFrame extends JFrame {
     private ResourcePreviewPanel.Source sceneSource(Session selected) {
         if(workspace==null||selected.editor.isDisposed())return null;
         var lookup=previewLookup();
-        return new ResourcePreviewPanel.Source(selected.path,selected.editor.getDocument().getText(),lookup::read);
+        return new ResourcePreviewPanel.Source(selected.path,selected.editor.getDocument().getText(),lookup::read,workspace.archive().isChapterTwo());
     }
 
     private void updatePreview() {
@@ -1871,7 +1871,7 @@ final class PvfStudioFrame extends JFrame {
             if(visual) {
                 gamePreview.setResourceEditor(selected.resourcePanel);
                 if(gamePreview.getParent()!=selected.gameHost){if(gamePreview.getParent()!=null)gamePreview.getParent().remove(gamePreview);selected.gameHost.add(gamePreview);selected.gameHost.revalidate();}
-                preview.setSource(null);gamePreview.setSource(snapshot,workspace.paths(),workspace.archive().format()==studio.pvf.core.PvfFormat.ACT1);
+                preview.setSource(null);gamePreview.setSource(snapshot,workspace.paths(),workspace.archive().format()==studio.pvf.core.PvfFormat.ACT1,workspace.archive().isChapterTwo());
             }else {
                 gamePreview.deactivate();if(preview.getParent()!=previewDock){if(preview.getParent()!=null)preview.getParent().remove(preview);previewDock.add(preview);previewDock.revalidate();}
                 editorSplit.setDividerLocation(previewDivider);preview.setSource(snapshot);
@@ -1904,9 +1904,9 @@ final class PvfStudioFrame extends JFrame {
         previewSignature=signature;
         if(design) {
             if(selected.bridge.state().model() instanceof studio.pvf.sceneedit.DungeonDocument document)
-                preview.setDungeonEditorSource(new ResourcePreviewPanel.Source(selected.path,document.source().text(),source.lookup()),selected.dungeonPanel.preview(),selected.dungeonPanel::resolvedChoices,selected.dungeonPanel);
+                preview.setDungeonEditorSource(new ResourcePreviewPanel.Source(selected.path,document.source().text(),source.lookup(),source.chapterTwo()),selected.dungeonPanel.preview(),selected.dungeonPanel::resolvedChoices,selected.dungeonPanel);
             else if(selected.bridge.state().model() instanceof studio.pvf.sceneedit.MapDocument document)
-                preview.setMapEditorSource(new ResourcePreviewPanel.Source(selected.path,document.source().text(),source.lookup()),selected.mapPanel);
+                preview.setMapEditorSource(new ResourcePreviewPanel.Source(selected.path,document.source().text(),source.lookup(),source.chapterTwo()),selected.mapPanel);
             else preview.setSource(null);
         } else preview.setSource(source);
         previewOwner=selected;

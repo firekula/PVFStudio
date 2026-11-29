@@ -8,10 +8,18 @@ import java.util.*;
 /** Immutable actor tracks plus bounded worker-confined pixel preparation. Time is absolute. */
 public final class GamePreview {
     static final int WORLD_BEHIND_ACTOR = 450, WORLD_IN_FRONT_OF_ACTOR = 3600;
-    public record Options(String job,String action,Map<String,String> outfit,int level,boolean act1,String effect) {
-        public Options {outfit=Map.copyOf(outfit);level=Math.max(1,Math.min(1000,level));}
+    public record Options(String job,String action,Map<String,String> outfit,int level,boolean act1,String effect,boolean chapterTwo) {
+        public Options(String job,String action,Map<String,String> outfit,int level,boolean act1,String effect) {
+            this(job,action,outfit,level,act1,effect,false);
+        }
+        public Options {
+            var slots=new LinkedHashMap<String,String>();
+            outfit.forEach((slot,item)->slots.put(Objects.requireNonNull(slot),Objects.requireNonNull(item)));
+            outfit=Collections.unmodifiableMap(slots);
+            level=Math.max(1,Math.min(1000,level));
+        }
         public static Options defaults(){return new Options("gunner","waiting motion",Map.of(),1,true,"");}
-        public Options withEffect(String selected){return new Options(job,action,outfit,level,act1,selected);}
+        public Options withEffect(String selected){return new Options(job,action,outfit,level,act1,selected,chapterTwo);}
     }
     public record Draw(PreviewRenderer.Prepared prepared,double x,double y,boolean mirrored,String label,double opacity,double clipX,
                        boolean armorOutline) {
@@ -95,6 +103,8 @@ public final class GamePreview {
     private boolean armorPossible;
     private Act1SuperArmor.Span runtimeArmor;
     private String unavailableReason="";
+    private String boundSkill="";
+    public String boundSkill(){return boundSkill;}
     private static final long CACHE_LIMIT=32L*1024*1024;
     private GamePreview(ScenePreview.SpriteLookup sprites,CharacterAppearance.Model appearance,GameItemInfo info,
                         List<GameEffectRecipes.Effect> effects,boolean act1){
@@ -115,8 +125,17 @@ public final class GamePreview {
         boolean skill=path.endsWith(".skl");
         String job=CharacterAppearance.inferJob(path,text,requested.job(),paths);
         var weaponLookup=GameScript.boundedLookup(raw,512,12L*1024*1024);
-        var equipped=Act1PreviewWeapon.outfit(path,job,requested.effect(),requested.act1(),paths,weaponLookup,requested.outfit());
-        var options=new Options(job,requested.action(),equipped,requested.level(),requested.act1(),requested.effect());
+        var equipped=requested.chapterTwo()
+                ? ChapterTwoPlayer.outfit(job,lookup,paths,requested.outfit())
+                : Act1PreviewWeapon.outfit(path,job,requested.effect(),requested.act1(),paths,weaponLookup,requested.outfit());
+        if(requested.chapterTwo() && path.endsWith(".equ")){
+            String slot=CharacterAppearance.slot(text);
+            if(!slot.isEmpty() && !requested.outfit().containsKey(slot)){
+                equipped=new LinkedHashMap<>(equipped);
+                equipped.put(slot,path);
+            }
+        }
+        var options=new Options(job,requested.action(),equipped,requested.level(),requested.act1(),requested.effect(),requested.chapterTwo());
         String recipeChoice=Act1PreviewWeapon.recipeChoice(path,job,options.effect(),options.act1());
         boolean actorOnly=options.effect().equals("actor");
         boolean chargeSkill=options.act1()&&path.equals(GameEffectRecipes.LASER_CHARGE)
@@ -135,13 +154,15 @@ public final class GamePreview {
             case "" -> chargeSkill?chargedLaser:normalLaser;
             default -> normalLaser;
         };
-        String character=CharacterAppearance.characterFile(job,paths);
+        String character=path.endsWith(".chr")?path:CharacterAppearance.characterFile(job,paths);
         var available=CharacterAppearance.motions(Optional.ofNullable(lookup.read(character)).orElse(""));
         var cast=recipeChoice.isEmpty()?Act1GunnerCast.find(path,text,lookup,available,options.level(),options.act1(),sprites):null;
         var sequence=Act1SkillSequence.find(path,text,lookup,available,options.level(),recipeChoice,options.act1(),
                 buffJob->Act1BuffCast.standingHeight(CharacterAppearance.load(path,text,lookup,paths,buffJob,"waiting motion",options.outfit()),lookup,sprites),
                 options.outfit().get("weapon"),sprites);
-        var attached=sequence==null&&recipeChoice.isEmpty()?attachedCast(path,lookup,available,options.act1()):null;
+        var binding=options.chapterTwo() && !actorOnly && recipeChoice.isEmpty()
+                ? ChapterTwoPlayer.binding(character,path,job,options.action(),available,lookup,paths) : null;
+        var attached=binding!=null ? binding.cast() : sequence==null&&recipeChoice.isEmpty()?attachedCast(path,lookup,available,options.act1()):null;
         String matched="";
         if(skill&&!actorOnly){
             String stem=path.substring(path.lastIndexOf('/')+1,path.length()-4);
@@ -154,7 +175,7 @@ public final class GamePreview {
         else if(attached!=null)action=attached.action();
         else if(sequence!=null)action=sequence.poses().get(0).action();
         else if(!matched.isEmpty())action=matched;
-        var appearance=CharacterAppearance.load(path,text,lookup,paths,job,action,options.outfit());
+        var appearance=CharacterAppearance.load(path,text,lookup,paths,job,action,options.outfit(),!options.chapterTwo());
         var choices=new ArrayList<>(GameEffectRecipes.skillClips(path,text,lookup,paths,options.act1()));
         var grabMiss=Act1SkillSequence.grabMissChoice(path,lookup,options.act1());
         if(grabMiss!=null)choices.add(grabMiss);
@@ -208,6 +229,7 @@ public final class GamePreview {
                 choices.add(new GameEffectRecipes.Effect("laser:charged","激光炮 · 满蓄力（被动 Lv."+chargeLevel+"）","",path,"蓄力参数来自同包被动技能"));
         }
         var model=new GamePreview(sprites,appearance,GameItemInfo.read(path,text,lookup,options.level()),List.copyOf(choices),options.act1());
+        if(binding!=null)model.boundSkill=binding.path();
         if(options.act1()&&sequence!=null&&path.equals("skill/gunner/mechadrop.skl"))
             model.particleTrackLimit=160; // At most 32 scripted drops, each with five time-limited sources.
         if(options.act1()&&sequence!=null)
@@ -229,8 +251,9 @@ public final class GamePreview {
             model.warn(sequence.note());
         }
         if(attached!=null){
+            var copiedDelays=binding==null?List.<Integer>of():binding.copiedDelays();
             for(var clip:attached.clips())model.add(clip.path(),lookup,List.of(),clip.renderLayer(),clip.label(),
-                    clip.start(),clip.end(),clip.x(),clip.y(),false);
+                    clip.start(),clip.end(),clip.x(),clip.y(),false,0,copiedDelays,null);
             model.warn(attached.note());
         }
         if(appearance.parts().stream().noneMatch(p->p.owner().equals(path))&&path.endsWith(".equ"))model.warn(options.outfit().containsKey(CharacterAppearance.slot(text))?"当前部位已隐藏或由搭配替换":"配置未定义独立穿戴外观；当前显示参考角色");
@@ -253,7 +276,7 @@ public final class GamePreview {
         }
         model.tracks.sort(Comparator.comparingInt(Track::layer));
         model.sortByGroundDepth=model.tracks.stream().anyMatch(GamePreview::usesGroundDepth);
-        model.armorPossible=model.act1&&(model.runtimeArmor!=null||model.tracks.stream().anyMatch(
+        model.armorPossible=(model.act1||options.chapterTwo())&&(model.runtimeArmor!=null||model.tracks.stream().anyMatch(
                 track->track.combat().body()&&track.timeline().hasAuthoredArmor()));
         model.duration=Math.max(1,model.duration);
         if(model.bounds==null)model.bounds=new Rectangle2D.Double(-36,-160,72,176);
@@ -789,10 +812,15 @@ public final class GamePreview {
     }
 
     public Rendered render(long milliseconds,boolean mirrored,boolean repeatSequence,boolean debug) throws IOException {
+        return render(milliseconds,mirrored,repeatSequence,debug,debug);
+    }
+
+    public Rendered render(long milliseconds,boolean mirrored,boolean repeatSequence,boolean attacks,boolean hurts) throws IOException {
+        boolean debug=attacks||hurts;
         long time=Math.max(0,milliseconds);var draws=new ArrayList<Draw>();
         var volumes=debug?new ArrayList<CombatDebug.Volume>():null;
         long sequenceTime=repeatSequence&&wholeSequence?time%duration:time;
-        if(volumes!=null)for(var area:attackAreas)if(area.activeAt(sequenceTime)&&volumes.size()<256){
+        if(attacks)for(var area:attackAreas)if(area.activeAt(sequenceTime)&&volumes.size()<256){
             var range=area.rangeAt(sequenceTime);
             volumes.add(new CombatDebug.Volume(CombatDebug.Kind.ATTACK,range.envelope(),
                     mirrored?-area.x():area.x(),area.y(),mirrored,area.label(),range,area.pulseAt(sequenceTime)));
@@ -824,7 +852,7 @@ public final class GamePreview {
                 double drawY=track.y()+(movement==null?0:movement.offsetYAt(sequenceTime));
                 var style=track.visualStyle().sample(local);
                 boolean left=faceLeft!=track.visualStyle().reverseFacing();
-                if(volumes!=null)collectBoxes(volumes,track,frame,frameTime,loopTrack,drawX,drawY,left,style.scale());
+                if(debug)collectBoxes(volumes,track,frame,frameTime,loopTrack,drawX,drawY,left,style.scale(),attacks,hurts);
                 if(frame.image().isEmpty())continue;
                 double opacity=style.opacity();
                 if(actorPose!=null&&!actorPose.keyframes().isEmpty()){
@@ -871,16 +899,16 @@ public final class GamePreview {
             if(sample.limited())warn(track.path()+"：活动粒子超出预览上限");
             for(var particle:sample.particles()){
                 if(draws.size()>=512){warn("当前帧的粒子绘制超过 512 层");break;}
-                if(particle.alpha()<=0&&volumes==null)continue;
+                if(particle.alpha()<=0&&!attacks)continue;
                 var frame=track.animations().get(particle.object()).sample(particle.age(),false);
                 boolean spriteVisible=particle.alpha()>0&&visibleParticle(frame);
-                if(!spriteVisible&&(volumes==null||frame==null||frame.combat().attack().isEmpty()))continue;
+                if(!spriteVisible&&(!attacks||frame==null||frame.combat().attack().isEmpty()))continue;
                 try {
                     var source=track.sourceMotion();
                     long birth=track.start()+local-particle.age();
                     double x=particle.x()+(source==null?0:(mirrored?-1:1)*source.offsetAt(birth));
                     double y=particle.y()-particle.z()+(source==null?0:source.offsetYAt(birth));
-                    if(volumes!=null)for(var box:frame.combat().attack())
+                    if(attacks)for(var box:frame.combat().attack())
                         addVolume(volumes,CombatDebug.Kind.ATTACK,box,x,y,faceLeft,track.label());
                     if(!spriteVisible)continue;
                     draws.add(new Draw(prepare(frame),x,y,faceLeft,track.label(),particle.alpha(),
@@ -893,7 +921,7 @@ public final class GamePreview {
             groups.sort(Comparator.comparingInt(OutlineGroup::drawIndex).reversed());
             for(var group:groups)draws.addAll(group.drawIndex(),group.outlines());
         }
-        Rectangle2D viewport=debug&&attackAreaBounds!=null?bounds.createUnion(attackAreaBounds):bounds;
+        Rectangle2D viewport=attacks&&attackAreaBounds!=null?bounds.createUnion(attackAreaBounds):bounds;
         Rectangle2D view=mirrored?new Rectangle2D.Double(-viewport.getMaxX(),viewport.getY(),viewport.getWidth(),viewport.getHeight()):viewport;
         return new Rendered(List.copyOf(draws),(Rectangle2D)view.clone(),time,warnings(),
                 volumes==null?List.of():List.copyOf(volumes));
@@ -910,16 +938,17 @@ public final class GamePreview {
     }
 
     private static void collectBoxes(List<CombatDebug.Volume> volumes, Track track, ResourceScript.Frame frame,
-                                     long local, boolean loop, double x, double y, boolean left, double keyframeScale) {
+                                     long local, boolean loop, double x, double y, boolean left, double keyframeScale,
+                                     boolean attacks, boolean hurts) {
         var source=track.combat();
         if(source.actor()!=null&&source.actor().secondary)return;
         boolean enemy=source.actor()==null&&!source.alliedAttack()&&track.path().startsWith("monster/");
         double scale=track.combatScale()*keyframeScale;
-        if(source.body()||enemy){
+        if(hurts&&(source.body()||enemy)){
             var kind=enemy?CombatDebug.Kind.ENEMY_HURT:CombatDebug.Kind.PLAYER_HURT;
             for(var box:frame.combat().hurt())addVolume(volumes,kind,box.scaled(scale),x,y,left,track.label());
         }
-        if(enemy||!source.attack())return;
+        if(!attacks||enemy||!source.attack())return;
         var boxes=frame.combat().attack();
         for(int i=0;i<boxes.size();i++){
             var box=boxes.get(i);

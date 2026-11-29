@@ -21,13 +21,22 @@ public record CompositionChoice(String tag, int ordinal, String reference, Strin
         EntityScript.Kind kind=actorKind(path);
         if(kind==null)return List.of();
         for(var s:ResourceScript.sections(text)){
-            if(s.tag().startsWith("/") || !(s.tag().contains("motion")||s.tag().contains("action")||s.tag().contains("animation")))continue;
+            if(s.tag().equals("ready action") || s.tag().startsWith("/") || !(s.tag().contains("motion")||s.tag().contains("action")||s.tag().contains("animation")))continue;
             int ordinal=0;
             for(String p:s.values()){
                 String lower=p.toLowerCase(Locale.ROOT);
                 if(!lower.endsWith(".ani")&&!lower.endsWith(".act"))continue;
                 choices.add(new CompositionChoice(s.tag(),ordinal++,p,"组合动作 · ["+s.tag()+"] "+p));
             }
+        }
+        if(kind==EntityScript.Kind.MONSTER) {
+            try {
+                for(int attack:EntityScript.preparationEffects(text).keySet()){
+                    var matching=choices.stream().filter(c->c.tag().equals("attack motion") && c.ordinal()==attack).findFirst();
+                    matching.ifPresent(c->choices.add(new CompositionChoice("ready action",attack,c.reference(),
+                            "攻击准备 · "+c.reference()+" · 附加动画")));
+                }
+            } catch(java.io.IOException invalid) { /* Keep the individually editable resource references available. */ }
         }
         choices.sort(Comparator.comparingInt(c -> c.tag().equals(kind.motion())?0:c.tag().equals(kind.action())?1:2));
         return List.copyOf(choices);

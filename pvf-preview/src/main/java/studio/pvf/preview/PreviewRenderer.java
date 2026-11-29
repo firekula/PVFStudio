@@ -13,6 +13,10 @@ public final class PreviewRenderer {
 
     private PreviewRenderer() {}
     public static Prepared prepare(ResourceScript.Frame frame, NpkResources.Sprite sprite) {
+        if ("MONOCHROME".equals(frame.effect())){
+            int color=frame.a()<<24 | frame.r()<<16 | frame.g()<<8 | frame.b();
+            return colorMask(frame,sprite,color,"NONE");
+        }
         if (WHITE_MASK.equals(frame.effect())) return colorMask(frame, sprite, 0xffffffff, "NONE");
         BufferedImage image = sprite.image();
         if (frame.r() != 255 || frame.g() != 255 || frame.b() != 255 || frame.a() != 255) {
@@ -25,7 +29,7 @@ public final class PreviewRenderer {
         return colorMask(frame, sprite, color, "LINEARDODGE");
     }
 
-    private static Prepared colorMask(ResourceScript.Frame frame, NpkResources.Sprite sprite, int color, String effect) {
+    static Prepared colorMask(ResourceScript.Frame frame, NpkResources.Sprite sprite, int color, String effect) {
         var image = sprite.image();
         int width = image.getWidth(), height = image.getHeight();
         int alpha = color >>> 24, rgb = color & 0x00ffffff;

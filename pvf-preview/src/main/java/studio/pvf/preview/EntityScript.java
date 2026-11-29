@@ -168,6 +168,59 @@ public final class EntityScript {
         return new Definition(idle, layer, List.copyOf(equipment), List.copyOf(effects), width, depth, pass, action);
     }
 
+    record Projectile(String trajectory, int object, int frame, int x, int y, int z) {}
+
+    static List<Projectile> projectiles(String text, int ordinal) throws IOException {
+        List<Projectile> projectiles = new ArrayList<>();
+        for (var section : ResourceScript.sections(text)) {
+            if (!section.tag().equals("throw attack")) continue;
+            var fields = subfields(section);
+            if (throwValue(fields, "attack index", -1) != ordinal || throwValue(fields, "object type", -1) != 1) continue;
+            var files = fields.getOrDefault("passive object filename", List.of());
+            if (files.size() != 1 || throwValue(fields, "passive object number", 0) != 1
+                    || throwValue(fields, "attack number", 0) != 1) continue;
+            int object = throwValue(fields, "passive object index", -1), frame = throwValue(fields, "throw frame", -1);
+            if (object < 0 || frame < 0 || !files.get(0).toLowerCase(Locale.ROOT).endsWith(".ptl")) continue;
+            projectiles.add(new Projectile(files.get(0), object, frame,
+                    throwValue(fields,"passive object start x cood",0), throwValue(fields,"passive object start y cood",0),
+                    throwValue(fields,"passive object start z cood",0)));
+        }
+        return List.copyOf(projectiles);
+    }
+
+    private static Map<String,List<String>> subfields(ResourceScript.Section section) {
+        var fields = new LinkedHashMap<String,List<String>>();
+        List<String> current = null;
+        for (String token : section.values()) {
+            if (token.startsWith("[") && token.endsWith("]")) {
+                current = new ArrayList<>();
+                fields.put(SceneScript.flag(token), current);
+            } else if (current != null) current.add(token);
+        }
+        return fields;
+    }
+
+    static Map<Integer,List<Motion>> preparationEffects(String text) throws IOException {
+        Map<Integer,List<Motion>> result=new LinkedHashMap<>();
+        for(var section:ResourceScript.sections(text)){
+            if(!section.tag().equals("ready action")) continue;
+            var fields=subfields(section);
+            int attack=throwValue(fields,"motion index",-1);
+            var values=fields.getOrDefault("effect ani file & layer index",List.of());
+            if(attack<0 || values.isEmpty())continue;
+            int count=integer(values,0);
+            if(count<0 || count>128 || values.size()!=1+count*2)throw new IOException("准备动作附效数量与列表不符");
+            var effects=result.computeIfAbsent(attack,k->new ArrayList<>());
+            for(int i=0;i<count;i++)effects.add(new Motion(values.get(1+2*i),integer(values,2+2*i)));
+        }
+        return result;
+    }
+
+    private static int throwValue(Map<String,List<String>> fields, String name, int fallback) throws IOException {
+        List<String> values=fields.get(name);
+        return values==null || values.isEmpty()?fallback:integer(values,0);
+    }
+
     public static Part equipment(String text) throws IOException {
         return equipment(text,"waiting motion",0);
     }

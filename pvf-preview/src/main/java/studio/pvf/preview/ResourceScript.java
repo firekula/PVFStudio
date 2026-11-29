@@ -128,7 +128,9 @@ public final class ResourceScript {
                         case "graphic effect" -> {
                             frame.effect = value(section, 0).toUpperCase(Locale.ROOT);
                             if (frame.effect.equals("NORMAL")) frame.effect = "NONE";
-                            if (!frame.effect.equals("NONE") && !frame.effect.equals("LINEARDODGE"))
+                            if(frame.effect.equals("MONOCHROME")){
+                                frame.monoR=color(section,1);frame.monoG=color(section,2);frame.monoB=color(section,3);
+                            } else if (!frame.effect.equals("NONE") && !frame.effect.equals("LINEARDODGE"))
                                 warnings.add("第 " + section.line() + " 行：暂未模拟 GRAPHIC EFFECT " + value(section, 0));
                         }
                         default -> { /* Gameplay, sound and collision tags do not change the sprite. */ }
@@ -251,6 +253,7 @@ public final class ResourceScript {
     private static final class Builder {
         String image = ""; int index, r = 255, g = 255, b = 255, a = 255, delay = 100;
         String effect = "NONE"; boolean interpolation, flipX, flipY;
+        int monoR,monoG,monoB;
         CombatFrame.DamageType damageType = CombatFrame.DamageType.NORMAL;
         List<CombatFrame.Box> hurt, attack;
         double x, y, scaleX = 1, scaleY = 1, rotation; final int line;
@@ -268,7 +271,8 @@ public final class ResourceScript {
             var combat = hurt == null && attack == null && damageType == CombatFrame.DamageType.NORMAL ? CombatFrame.NORMAL
                     : new CombatFrame(damageType, hurt == null ? List.of() : hurt, attack == null ? List.of() : attack);
             return new Frame(image, index, x, y, flipX ? -scaleX : scaleX, flipY ? -scaleY : scaleY,
-                    rotation, r, g, b, a, delay, line, effect, interpolation, combat);
+                    rotation, effect.equals("MONOCHROME")?monoR:r, effect.equals("MONOCHROME")?monoG:g,
+                    effect.equals("MONOCHROME")?monoB:b, a, delay, line, effect, interpolation, combat);
         }
     }
 }
