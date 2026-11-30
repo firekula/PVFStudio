@@ -201,6 +201,7 @@ $cli = '.\pvf-cli\build\install\pvf-studio\bin\pvf-studio.bat'
 | --- | --- |
 | [更新日志](CHANGELOG.md) | 版本功能、修复和发布记录 |
 | [资源预览](docs/resource-preview.md) | NPK / IMG、ANI、PTL 与未保存配置联动 |
+| [组合预览与霸体受击](docs/handbook/composed-resource-preview.md) | 怪物装备、动作、霸体受击和逐帧操作 |
 | [地图场景](docs/map-scene-preview.md) | MAP / TIL、实体、图层、视差、相机与通行范围 |
 | [ACT 实体预览](docs/action-preview.md) | 二进制 MAP 实体记录、ACT 初始 MOTION 及视觉验证 |
 | [副本预览](docs/dungeon-preview.md) | DGN 布局、房间候选、门对象和预览状态 |
