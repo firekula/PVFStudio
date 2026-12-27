@@ -8,11 +8,13 @@ public final class PvfStudioMain {
     private PvfStudioMain() {}
     public static void main(String[] arguments) throws Throwable {
         Path home = Path.of(System.getProperty("pvf.studio.home")).toAbsolutePath().normalize();
-        Path user = Path.of(System.getProperty("user.home"), ".pvf-studio", "platform", "product");
+        Path user = Path.of(System.getProperty("user.home"), ".pvf-studio", "platform", "editor-v2.9");
         System.setProperty("idea.home.path", home.toString());
         System.setProperty("idea.platform.prefix", "PvfStudio");
+        // The standalone editor has no vendor data-collection program or associated consent UI.
+        setDefault("idea.disable.collect.statistics","true");
         System.setProperty("idea.vendor.name", "PVF Studio");
-        System.setProperty("idea.paths.selector", "PVFStudio2025.2");
+        System.setProperty("idea.paths.selector", "PVFStudioEditorV2.10-2025.2");
         System.setProperty("intellij.platform.load.app.info.from.resources", "true");
         setDefault("idea.config.path", user.resolve("config").toString());
         setDefault("idea.system.path", user.resolve("system").toString());

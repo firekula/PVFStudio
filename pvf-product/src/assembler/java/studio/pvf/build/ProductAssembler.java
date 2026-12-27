@@ -86,6 +86,8 @@ public final class ProductAssembler {
         copy(jar, app.resolve("lib/pvf-studio.jar"));
         copy(Path.of(args[6]), output.resolve("PVFStudio.exe"));
         copy(Path.of(args[7]), app.resolve("LICENSE"));
+        copy(Path.of(args[8]), output.resolve("PVFStudioCLI.exe"));
+        copy(Path.of(args[9]), output.resolve("CLI.md"));
         copy(sdk.resolve("LICENSE.txt"), app.resolve("licenses/INTELLIJ-LICENSE.txt"));
         copy(sdk.resolve("NOTICE.txt"), app.resolve("licenses/INTELLIJ-NOTICE.txt"));
         copyTree(sdk.resolve("license"), app.resolve("licenses/platform"));
@@ -104,7 +106,7 @@ public final class ProductAssembler {
         String metadata = Files.readString(sdk.resolve("product-info.json"));
         var options = new LinkedHashSet<String>();
         options.addAll(List.of("-Xms128m", "-Xmx2048m", "-XX:ReservedCodeCacheSize=512m",
-            "-Didea.platform.prefix=PvfStudio", "-Didea.vendor.name=PVFStudio", "-Didea.paths.selector=PVFStudio2025.2",
+            "-Didea.platform.prefix=PvfStudio", "-Didea.vendor.name=PVFStudio", "-Didea.paths.selector=PVFStudioEditorV2.10-2025.2",
             "-Didea.force.use.core.classloader=true", "-Dintellij.platform.root.module=studio.pvf.product",
             "-Dintellij.platform.load.app.info.from.resources=true",
             "-Dintellij.platform.product.mode=monolith",
@@ -119,6 +121,19 @@ public final class ProductAssembler {
         Files.writeString(app.resolve("product-info.json"), "{\n  \"name\": \"PVF Studio\",\n  \"version\": \"" + version
             + "\",\n  \"productCode\": \"PVS\",\n  \"buildNumber\": \"252.28539.97\",\n"
             + "  \"mainModule\": \"studio.pvf.product\",\n  \"mainClass\": \"studio.pvf.product.PvfStudioMain\",\n"
+            + """
+                "launch": [{
+                  "os": "Windows",
+                  "arch": "amd64",
+                  "launcherPath": "../PVFStudio.exe",
+                  "javaExecutablePath": "jbr/bin/java.exe",
+                  "vmOptionsFilePath": "bin/pvf-studio.vmoptions",
+                  "bootClassPathJarNames": ["platform-loader.jar", "pvf-studio.jar"],
+                  "additionalJvmArguments": [],
+                  "mainClass": "studio.pvf.product.PvfStudioMain",
+                  "customCommands": []
+                }],
+              """
             + "  \"platformModules\": " + (selected.size() - 1) + ",\n  \"bundledPlugins\": []\n}\n");
         Path report = jar.getParent().getParent().resolve("reports/platform-composition.txt");
         Files.createDirectories(report.getParent());

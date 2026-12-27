@@ -61,7 +61,11 @@ final class CompatibilityWorkbenchSmoke {
             if (uuid) {
                 String binary = workspace.archive().entries().stream().filter(e -> e.path().endsWith(".ani")).findFirst().orElseThrow().path();
                 edt(() -> { frame.openEntry(binary); return null; }); await(() -> ready(frame) && tabs(frame).getTabCount() == 2);
-                edt(() -> { check(editor(tabs(frame).getSelectedComponent()).isViewer(), "Binary resource must remain read-only");
+                edt(() -> {
+                    var tab = (java.awt.Container) tabs(frame).getSelectedComponent();
+                    check(components(tab, JPanel.class).stream().anyMatch(p -> p.isShowing() &&
+                            ("resource-design-animation".equals(p.getName()) || "resource-design-native-bytes".equals(p.getName()))),
+                            "Animation must open a native frame or byte editor");
                     screenshot(frame, output.resolve("compatibility-binary.png")); return null; });
             }
             Files.writeString(output.resolve("compatibility-report.json"), "{\"status\":\"PASS\",\"format\":\"" + format

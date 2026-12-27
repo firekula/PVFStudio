@@ -11,6 +11,35 @@ import static org.junit.jupiter.api.Assertions.*;
 import static studio.pvf.preview.DungeonScript.*;
 
 class DungeonPreviewTest {
+    @Test void privateExplicitMapDoesNotBecomeAnAutomaticChoiceInOtherRooms() throws Exception {
+        var files = java.util.Map.of("dungeon/dungeon.lst", "7 `port.dgn`",
+                "map/map.lst", "8 `common.map` 9 `private.map`",
+                "map/common.map", "[dungeon] 7 [/dungeon] [type] `[normal]`",
+                "map/private.map", "[type] `[normal]`");
+        var dungeon = DungeonPreview.load("dungeon/port.dgn",
+                "[maze info] [size] 2 1 [greed] `BBEE` [map specification] 0 0 9 [/map specification]", files::get);
+        assertEquals(List.of(9), dungeon.candidates(0,new Position(0,0),false).stream().map(DungeonPreview.MapChoice::id).toList());
+        assertEquals(List.of(8), dungeon.candidates(0,new Position(1,0),false).stream().map(DungeonPreview.MapChoice::id).toList());
+    }
+
+    @Test void hellRoomUsesSeparateMapWhileKeepingNormalBossAndMazeTopology() throws Exception {
+        var files = java.util.Map.of("dungeon/dungeon.lst", "1 `a.dgn`", "map/map.lst", "1 `a.map` 2 `boss.map` 60067 `hell.map`",
+                "map/a.map", "[dungeon] 1 [/dungeon] [type] `[normal]` [greed] `BBBB`",
+                "map/boss.map", "[dungeon] 1 [/dungeon] [type] `[boss]` [greed] `EEEE`",
+                "map/hell.map", "[type] `[normal]` [greed] `BBBB`");
+        String text = "[hell dungeon] 1 [maze info] [size] 2 1 [greed] `BBEE` [start map] 0 0 [/start map] [boss map] 1 0 [/boss map] [seal door map index] 60067 [seal door pos] 0 0";
+        var dungeon = DungeonPreview.load("dungeon/a.dgn", text, files::get);
+        var normal = dungeon.arrange(0,new DungeonScript.Position(0,0),new DungeonScript.Position(1,0),0);
+        var hell = dungeon.arrange(0,new DungeonScript.Position(0,0),new DungeonScript.Position(1,0),0,true);
+        assertEquals(1,normal.room(new DungeonScript.Position(0,0)).map().id());
+        assertEquals(60067,hell.room(new DungeonScript.Position(0,0)).map().id());
+        assertTrue(hell.room(new DungeonScript.Position(0,0)).hell());
+        assertEquals(2,hell.room(new DungeonScript.Position(1,0)).map().id());
+        assertTrue(hell.maze().connected(new DungeonScript.Position(0,0),DungeonScript.Direction.RIGHT));
+        var excluded = DungeonPreview.load("dungeon/a.dgn",text + " [escape hell] 1",files::get)
+                .arrange(0,new DungeonScript.Position(0,0),new DungeonScript.Position(1,0),0,true);
+        assertEquals(1,excluded.room(new DungeonScript.Position(0,0)).map().id());
+    }
     private static final String DGN = "[pathgate object] 10 11 12 13 14 15 16 17 18 19 [maze info] [size] 2 2 "
             + "[greed] `JJMM\nDDGG` [start map] 0 0 [/start map] [boss map] 1 1 [/boss map]";
     private static final Position START = new Position(0, 0), BOSS = new Position(1, 1);
@@ -25,6 +54,14 @@ class DungeonPreviewTest {
         var absent = DungeonPreview.load("dungeon/a.dgn",DGN + " [map specification] 0 0 999 [/map specification]",files::get).arrange(0,START,BOSS,0);
         assertNull(absent.room(START).map());
         assertTrue(absent.warnings().stream().anyMatch(w -> w.contains("未注册") && w.contains("999")));
+    }
+    @Test void explicitRolePoolsKeepMapsWhoseOwnTypeDiffersWhileAutomaticPoolsStayStrict()throws Exception{
+        var source=DGN+" [boss map specification] 1 1 1 [/boss map specification] [map specification] 0 0 3 [/map specification]";var dungeon=DungeonPreview.load("dungeon/a.dgn",source,files()::get);var layout=dungeon.arrange(0,START,BOSS,0);
+        assertEquals(1,layout.room(BOSS).map().id());assertTrue(layout.room(BOSS).boss());assertEquals("normal",layout.room(BOSS).map().info().type());
+        assertEquals(3,layout.room(START).map().id());assertFalse(layout.room(START).boss());assertEquals("boss",layout.room(START).map().info().type());
+        assertTrue(layout.warnings().stream().anyMatch(w -> w.contains("type")&&w.contains("保留关联")));assertEquals(DungeonScript.parse(source),dungeon.definition());
+        var auto=DungeonPreview.load("dungeon/a.dgn",DGN,files()::get).arrange(0,START,BOSS,0);assertEquals("normal",auto.room(START).map().info().type());assertEquals("boss",auto.room(BOSS).map().info().type());
+        var missing=DungeonPreview.load("dungeon/a.dgn",DGN+" [boss map specification] 1 1 999 [/boss map specification]",files()::get).arrange(0,START,BOSS,0);assertNull(missing.room(BOSS).map(),"A missing explicit Boss ID must not silently fall back to another MAP");
     }
     @Test void binaryScriptEscapedGreedSeparatorsMatchPlainTextAndKeepDirectionBits() throws Exception {
         String projected = DGN.replace("JJMM\nDDGG", "JJMM\\r\\nDDGG");

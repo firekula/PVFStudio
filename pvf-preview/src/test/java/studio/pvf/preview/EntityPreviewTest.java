@@ -62,8 +62,15 @@ class EntityPreviewTest {
     }
     @Test void npcFacingMirrorsAroundFeetAndUsesMapHeight() throws Exception {
         Map<String, String> data = base(); data.put("npc/npc.lst", "4 `a.npc`");
-        data.put("npc/a.npc", "[field animation] `ani/a.ani`"); data.put("npc/ani/a.ani", ani("pattern.img", 0, -4, 1));
+        data.put("npc/a.npc", "[field animation] `ani/a.ani`"); data.put("npc/ani/a.ani", ani("pattern.img", 0, -4, 1)
+                + " [DAMAGE BOX] -3 -2 1 9 4 16 [ATTACK BOX] 6 -2 5 10 4 7");
         var frame = scene(data, "[NPC]\n4 `[left]` 20 30 5\n4 `[right]` 40 30 0\n[/NPC]").render(0, false);
+        var leftBox = frame.combatLayers().get(0).volumes(true,false).get(0);
+        var rightBox = frame.combatLayers().get(1).volumes(true,false).get(0);
+        assertEquals(-16,leftBox.orientedBox().x());
+        assertEquals(6,rightBox.orientedBox().x());
+        assertEquals(20,leftBox.x()); assertEquals(40,rightBox.x());
+        assertEquals(SceneCoordinates.screenY(30,5),leftBox.y());
         BufferedImage image = paint(frame);
         assertEquals(Color.RED.getRGB(), image.getRGB(19, 142)); assertEquals(Color.GREEN.getRGB(), image.getRGB(16, 142));
         assertEquals(Color.RED.getRGB(), image.getRGB(40, 147)); assertEquals(0, image.getRGB(20, 142));

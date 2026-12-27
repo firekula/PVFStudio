@@ -1,0 +1,8023 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>PVF Studio · 专用面板预览</title>
+<style>
+*{box-sizing:border-box} :root{color-scheme:dark;--bg:#121619;--pane:#1a2024;--panel:#20272c;--line:#354047;--muted:#a8b3b8;--text:#ecf1f2;--orange:#ffb677;--accent:#86d8cb;--mono:ui-monospace,Consolas,"Courier New",monospace;font-family:Inter,"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;color:var(--text);background:var(--bg);font-size:14px}
+body{margin:0}button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}button:disabled{cursor:default;opacity:.4}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button{border:1px solid var(--line);background:#272f34;border-radius:5px;padding:7px 11px}button:hover:not(:disabled){border-color:#72858c;background:#303a40}button.hot{background:var(--orange);border-color:var(--orange);color:#2a1d13;font-weight:650}button.hot:hover:not(:disabled){background:#ffcc9f;color:#20160d}
+.top{height:54px;display:flex;align-items:center;gap:12px;padding:0 18px;border-bottom:1px solid var(--line);background:#1b2125}.brand{display:flex;align-items:center;gap:9px;white-space:nowrap}.brand b{font-size:19px;letter-spacing:-.65px;font-family:Inter,"Segoe UI",sans-serif}.logo{width:29px;height:29px;background:var(--orange);display:grid;place-items:center;border-radius:7px;transform:rotate(-2deg)}.logo i{width:15px;height:16px;border:3px solid #2a2521;border-radius:2px;transform:skewY(-13deg);box-shadow:inset 3px -3px 0 var(--orange),inset 6px -6px 0 #2a2521}.rule{width:1px;height:18px;background:var(--line)}.prototype{font-size:12px;color:var(--muted)}.topActions{margin-left:auto;display:flex;gap:7px}.topActions button{font-size:12px}
+.shell{display:grid;grid-template-columns:226px minmax(0,1fr);height:calc(100dvh - 83px)}.library{min-width:0;display:flex;flex-direction:column;background:#171c20;border-right:1px solid var(--line)}.libraryHead{padding:21px 15px 11px}.libTitle,.sectionHead,.foot,.spacehead,.modes,.smallRow,.hero,.tabs,.stageTools{display:flex;align-items:center}.libTitle{justify-content:space-between;margin-bottom:15px}.libTitle strong{font-size:16px}.iconBtn{padding:4px 8px;background:transparent;color:var(--muted);font-size:11px}.search{display:flex;align-items:center;border:1px solid #3c484e;border-radius:5px;background:#101518;padding:0 8px;gap:6px;color:var(--muted)}.search input{width:100%;height:32px;border:0;outline:none;background:transparent;font-size:12px}.kbd{font:10px var(--mono);border:1px solid var(--line);padding:1px 4px;border-radius:3px;color:#aebdc2}.nav{overflow:auto;padding:0 9px 18px;scrollbar-width:thin;scrollbar-color:#4c575d transparent}.navgroup{margin-top:5px}.ghead,.navlink{width:100%;border:0;text-align:left;background:transparent;display:flex;align-items:center;gap:8px}.ghead{font-size:12px;color:#c4ced1;font-weight:600;padding:9px 6px}.ghead small{font:10px var(--mono);margin-left:auto;color:#99a9b0}.chev{color:#89989d;width:12px}.navlink{padding:7px 8px 7px 21px;font-size:12px;line-height:1.5;border-radius:4px;color:#c1ced1}.navlink em{margin-left:auto;font:10px var(--mono);color:#91a3a9}.navlink.active{background:#44362c;color:#ffca99;box-shadow:inset 2px 0 var(--orange)}.dot{width:7px;height:7px;transform:rotate(45deg);border:1px solid currentColor;opacity:.72}.libBottom{margin-top:auto;padding:10px;border-top:1px solid var(--line)}.libBottom button{width:100%;text-align:left;color:var(--muted);font-size:12px}.workspace{min-width:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#4a575e transparent}.hero{padding:20px 26px 16px;justify-content:space-between;gap:15px;border-bottom:1px solid var(--line)}.crumb,.path,.eyebrow,.hint,.reference{color:var(--muted);font-size:12px}.crumb{display:flex;align-items:center;gap:8px}.crumb b{font:600 10px var(--mono);letter-spacing:.3px;border:1px solid #4b595f;border-radius:3px;padding:2px 5px;color:#a9c3c6}.hero h1{font-size:clamp(22px,2.2vw,34px);letter-spacing:-1.1px;margin:7px 0;font-weight:650;line-height:1.18}.path{font:11px var(--mono);overflow-wrap:anywhere;color:#aab6bd}.titleWrap{min-width:0}.tabs{gap:2px;padding:3px;background:#101417;border:1px solid var(--line);border-radius:6px;flex-shrink:0}.tabs button{border:0;background:transparent;color:var(--muted);font-size:12px;padding:5px 10px}.tabs button.active{background:#344047;color:white}.editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(216px,25%);align-items:start;gap:18px;padding:20px 24px 24px}.mainBlocks,.inspector{min-width:0;display:grid;gap:14px}.box{min-width:0;background:var(--pane);border:1px solid var(--line);border-radius:8px;overflow:hidden}.sectionHead{padding:11px 14px;border-bottom:1px solid var(--line);justify-content:space-between;gap:8px;min-height:39px}.sectionHead h2,.sectionHead h3{font-size:13px;margin:0;font-weight:650;letter-spacing:.15px}.sectionHead small,.tag{font:10px var(--mono);color:#b2c0c4}.tag{color:#f0bf95}.subBody{padding:12px 14px}.form{display:grid;gap:11px}.field{display:flex;flex-direction:column;gap:5px;color:#b8c4c9;font-size:11px}.field input,.field textarea,.cellEdit,.docText{width:100%;padding:7px 8px;border:1px solid #3c494f;border-radius:4px;background:#13191d;color:#e5ebed;font:12px/1.45 var(--mono),"Microsoft YaHei UI",sans-serif}.field textarea{resize:vertical;min-height:58px}.reference{display:block;width:100%;text-align:left;background:none;border:0;border-radius:0;padding:9px 13px}.reference b{float:right;color:var(--accent)}.empty{padding:14px;color:var(--muted);font-size:12px}.tableWrap{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}th,td{padding:8px 12px;white-space:nowrap;border-bottom:1px solid #2b3439}th{color:#adbcc1;background:#20282c;font-weight:500;font-size:11px}tr:last-child td{border-bottom:0}td input{background:transparent;width:100%;min-width:35px;border:1px solid transparent;padding:3px 2px;border-radius:3px;color:inherit;font-size:12px}td input:focus,td input:hover{background:#12181b;border-color:#435159}tbody tr:nth-child(odd){background:#1b2226}
+.stage{background:radial-gradient(ellipse at 52% 48%,#263a3c 0%,#182629 46%,#111b1e 100%);position:relative;isolation:isolate;min-height:230px;height:clamp(240px,31vh,356px);overflow:hidden}.stage:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#718a8814 1px,transparent 1px),linear-gradient(90deg,#718a8814 1px,transparent 1px);background-size:22px 22px}.stage canvas{width:100%;height:100%;position:absolute;inset:0}.stageMarker{position:absolute;font:10px var(--mono);color:#8ca6a7;left:11px;top:10px;pointer-events:none}.stageTools{justify-content:space-between;gap:5px;padding:6px 10px;background:#192226}.stageTools small{font:10px var(--mono);color:#aebfc2}.zoom button{font:12px var(--mono);padding:2px 8px}.pin{position:absolute;background:#152324dc;color:#ccdedc;border:1px solid #5d817f;border-radius:3px;padding:3px 6px;font-size:10px;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transform:translate(-50%,-50%);touch-action:none}.pin.active{border-color:var(--orange);color:var(--orange)}.stage-gear .pin{background:#1c2224ed}
+.sequence{padding:13px;display:flex;gap:8px;overflow:auto;align-items:stretch}.itemSelect{min-width:0;text-align:left;color:#dce8eb;background:#252e33;padding:9px 10px;border:1px solid #3b474d;border-radius:5px}.itemSelect b,.itemSelect small{display:block}.itemSelect b{font-size:12px;font-weight:600}.itemSelect small{font-size:11px;color:#aabac0;margin-top:4px;line-height:1.5}.itemSelect.selected{border-color:var(--orange);background:#3b322b}.sequence .itemSelect{flex:1 0 89px}.flow .itemSelect:not(:last-child):after{content:"→";float:right;color:var(--accent)}.timeline{background-image:repeating-linear-gradient(90deg,#65817d 0 1px,transparent 1px 12px);background-size:100% 4px;background-repeat:no-repeat;padding-top:16px}.timeline .itemSelect{border-top:3px solid #70b5a9}.tilegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;padding:12px}.tilegrid .itemSelect{background:linear-gradient(130deg,#343c3e,#20292d)}.keys .itemSelect{box-shadow:0 3px 0 #0d1215;padding:12px}.stack{display:grid;gap:5px;padding:11px}.stack .itemSelect{display:flex;justify-content:space-between;gap:8px;align-items:center}.stack small{margin:0}.chart{display:flex;padding:18px 14px 12px;gap:8px;align-items:end;min-height:155px;overflow:auto}.barEntry{display:flex;flex:1;min-width:45px;align-items:center;flex-direction:column;gap:6px;font:10px var(--mono);color:#b8c8cb}.barEntry i{display:block;width:min(60%,38px);background:linear-gradient(#a2dfd2,#457c78);border-radius:3px 3px 0 0}.barEntry input{font:inherit;width:100%;min-width:36px;text-align:center;background:#171e21;border:1px solid #3a484d;padding:3px;color:var(--accent)}.fieldPair{display:grid;gap:8px}.docText{min-height:160px;resize:vertical}.foot{height:29px;border-top:1px solid var(--line);padding:0 15px;background:#1a2226;gap:10px;font-size:11px;color:#b8c7cb}.foot .lamp{width:6px;height:6px;border-radius:50%;background:var(--accent)}.foot .right{margin-left:auto}.foot .changed{color:var(--orange)}.dataView{margin:0;padding:18px;font:12px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:#b8dbd6}.toast{position:fixed;right:22px;bottom:45px;padding:10px 14px;background:#364c48;color:#d5f2e9;border:1px solid #72978e;border-radius:6px;z-index:8}
+dialog{width:min(900px,92vw);height:min(670px,83dvh);background:#1b2227;color:var(--text);border:1px solid #526269;border-radius:10px;padding:0;box-shadow:0 20px 100px #0009}dialog::backdrop{background:#080d10bd}.dialogInner{height:100%;display:flex;flex-direction:column}.dialogInner .sectionHead{padding:13px 18px}.dialogInner .search{margin:12px 16px}.dialogBody{overflow:auto;padding:0 16px 18px}.catalogGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:6px}.catalogGrid button{text-align:left;font-size:12px}.catalogGrid b{display:block}.catalogGrid small{color:var(--muted);font:10px var(--mono)}.dialogTools{display:flex;gap:5px}.dialogTools button{font-size:11px}.dialogBody h3{font-size:13px;color:var(--accent)}.suffixRow{display:flex;align-items:center;gap:9px;padding:6px;border-bottom:1px solid var(--line);flex-wrap:wrap}.suffixRow code{min-width:112px;font-size:12px}.suffixRow small{color:var(--muted);min-width:60px;font:11px var(--mono)}.suffixRow button{font-size:11px;padding:3px 8px}.suffixRow span{color:var(--muted);font-size:11px}.mobileLibrary{display:none}.hide,[hidden]{display:none!important}.srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(min-width:1550px){.shell{grid-template-columns:258px minmax(0,1fr)}.editor{grid-template-columns:minmax(0,1fr) minmax(280px,24%)}}@media(max-width:1050px){.shell{grid-template-columns:188px minmax(0,1fr)}.editor{padding:14px;gap:12px;grid-template-columns:minmax(0,1fr) 206px}.hero{padding:16px}.libraryHead{padding:15px 10px 10px}}@media(max-width:800px){.shell{grid-template-columns:1fr}.library{display:none}.mobileLibrary{display:inline-flex}.top{gap:7px;padding:0 10px}.hero{padding:14px}.editor{grid-template-columns:minmax(0,1fr) minmax(180px,30%)}}@media(max-width:620px){.top{height:auto;min-height:50px;flex-wrap:wrap;padding:7px}.topActions{gap:3px}.topActions button,.mobileLibrary{font-size:11px;padding:5px}.prototype,.top>.rule{display:none}.brand b{font-size:15px}.logo{width:23px;height:23px}.shell{height:auto;min-height:calc(100dvh - 80px)}.workspace{overflow:visible}.editor{grid-template-columns:1fr}.inspector{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.hero{gap:6px}.stage{min-height:205px;height:230px}.foot{position:sticky;bottom:0;z-index:2}.foot .right{font-size:9px}.tabs button{padding:5px 6px}.hero h1{font-size:24px}.path{font-size:10px}.stage .pin{font-size:9px}} @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style></head><body>
+<header class="top"><div class="brand"><span class="logo" aria-hidden="true"><i></i></span><b>PVF Studio</b></div><span class="rule"></span><span class="prototype">专用面板 · 交互原型</span><button class="mobileLibrary" data-act="catalog">面板目录</button><div class="topActions"><button id="undo" data-act="undo" disabled>↶ 撤销</button><button data-act="import" title="导入先前导出的 JSON 示例">重开示例</button><button class="hot" data-act="export">导出示例 ↓</button></div></header>
+<div class="shell"><aside class="library"><div class="libraryHead"><div class="libTitle"><strong>面板库</strong><button class="iconBtn" data-act="catalog">总览 ↗</button></div><label class="search"><span>⌕</span><input id="filter" placeholder="搜索面板、路径或后缀" aria-label="搜索面板"><span class="kbd">/</span></label></div><nav class="nav" id="nav" aria-label="面板目录"></nav><div class="libBottom"><button data-act="suffix">格式索引 <span style="float:right">↗</span></button></div></aside>
+<main class="workspace"><div class="hero"><div class="titleWrap"><div class="crumb" id="crumb"></div><h1 id="title"></h1><div class="path" id="path"></div></div><div class="tabs" aria-label="视图"><button data-act="design" class="active">设计</button><button data-act="data">示例数据</button></div></div><div class="editor"><div class="mainBlocks" id="blocks"></div><aside class="inspector" id="inspector"></aside></div></main></div>
+<footer class="foot"><i class="lamp"></i><span id="status" aria-live="polite"></span><span class="right">示例数据 · JSON 往返</span></footer><input type="file" accept=".json,application/json" id="load" hidden><dialog id="dialog" aria-labelledby="dialogTitle"><div class="dialogInner"><div class="sectionHead"><h2 id="dialogTitle"></h2><div class="dialogTools"><button data-act="catalog">面板总览</button><button data-act="suffix">格式索引</button><button data-act="close" aria-label="关闭">关闭 ×</button></div></div><label class="search"><span>⌕</span><input id="dialogSearch" placeholder="搜索" aria-label="筛选目录或格式"></label><div class="dialogBody" id="dialogBody"></div></div></dialog><div id="toast" class="toast" role="status" hidden></div>
+<script id="panel-data" type="application/json">[
+  {
+    "id": "equip",
+    "group": "物品与职业",
+    "name": "装备",
+    "ext": ".equ",
+    "path": "equipment/character/swordman/weapon/ironblade.equ",
+    "focus": "武器属性与外观",
+    "fields": [
+      [
+        "名称",
+        "精制铁剑"
+      ],
+      [
+        "武器类别",
+        "短剑"
+      ],
+      [
+        "需求等级",
+        "15"
+      ],
+      [
+        "职业",
+        "鬼剑士"
+      ],
+      [
+        "重量（kg）",
+        "2.4"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "title": "武器外观",
+        "variant": "gear",
+        "items": [
+          [
+            "剑尖",
+            "68,24"
+          ],
+          [
+            "剑格",
+            "42,61"
+          ],
+          [
+            "握柄",
+            "33,75"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "基础属性",
+        "cols": [
+          "属性",
+          "下限",
+          "上限"
+        ],
+        "rows": [
+          [
+            "物理攻击",
+            "96",
+            "108"
+          ],
+          [
+            "魔法攻击",
+            "112",
+            "126"
+          ],
+          [
+            "智力",
+            "4",
+            "6"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "character",
+      "layers",
+      "recipe"
+    ]
+  },
+  {
+    "id": "avatar",
+    "group": "物品与职业",
+    "name": "装扮",
+    "ext": ".equ",
+    "path": "equipment/character/gunner/avatar/coat/patrolcoat.equ",
+    "focus": "装扮试穿与部位",
+    "fields": [
+      [
+        "名称",
+        "巡游风衣"
+      ],
+      [
+        "穿戴部位",
+        "上衣"
+      ],
+      [
+        "职业",
+        "神枪手"
+      ],
+      [
+        "基础色",
+        "藏青"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "layers",
+        "title": "穿戴叠层",
+        "items": [
+          [
+            "发梢",
+            "角色外层"
+          ],
+          [
+            "风衣前片",
+            "覆盖躯干"
+          ],
+          [
+            "身体",
+            "角色基准"
+          ],
+          [
+            "风衣后摆",
+            "位于身体后方"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "动作素材",
+        "cols": [
+          "姿态",
+          "部件",
+          "资源目录"
+        ],
+        "rows": [
+          [
+            "待机",
+            "前片",
+            "Coat/Front"
+          ],
+          [
+            "移动",
+            "衣摆",
+            "Coat/Back"
+          ],
+          [
+            "跳跃",
+            "前片",
+            "Coat/Front"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "character",
+      "layers",
+      "animation"
+    ]
+  },
+  {
+    "id": "consumable",
+    "group": "物品与职业",
+    "name": "消耗品",
+    "ext": ".stk",
+    "path": "stackable/potion/foresttonic.stk",
+    "focus": "使用条件与恢复效果",
+    "fields": [
+      [
+        "名称",
+        "森林药剂"
+      ],
+      [
+        "物品类别",
+        "恢复药剂"
+      ],
+      [
+        "需求等级",
+        "5"
+      ],
+      [
+        "叠放上限",
+        "100"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "flow",
+        "title": "使用过程",
+        "items": [
+          [
+            "可用条件",
+            "角色 HP 未满"
+          ],
+          [
+            "消耗物品",
+            "扣除 1 瓶"
+          ],
+          [
+            "恢复 HP",
+            "立即恢复 120 点"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "使用效果",
+        "cols": [
+          "作用对象",
+          "属性",
+          "数值"
+        ],
+        "rows": [
+          [
+            "使用者",
+            "HP",
+            "120"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "shop",
+      "quest"
+    ]
+  },
+  {
+    "id": "recipe",
+    "group": "物品与职业",
+    "name": "制作配方",
+    "ext": ".stk",
+    "path": "stackable/recipe/ironblade.stk",
+    "focus": "材料清单与成品",
+    "fields": [
+      [
+        "配方名",
+        "精制铁剑图样"
+      ],
+      [
+        "成品",
+        "精制铁剑"
+      ],
+      [
+        "产出数量",
+        "1"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "shelf",
+        "title": "材料格",
+        "items": [
+          [
+            "铁片",
+            "8 个"
+          ],
+          [
+            "木柄",
+            "1 个"
+          ],
+          [
+            "碎布片",
+            "2 个"
+          ]
+        ]
+      },
+      {
+        "type": "flow",
+        "title": "制作过程",
+        "items": [
+          [
+            "消耗图样",
+            "1 张"
+          ],
+          [
+            "核对材料",
+            "三种材料齐备"
+          ],
+          [
+            "获得成品",
+            "精制铁剑 ×1"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "材料用量",
+        "cols": [
+          "材料",
+          "数量"
+        ],
+        "rows": [
+          [
+            "铁片",
+            "8"
+          ],
+          [
+            "木柄",
+            "1"
+          ],
+          [
+            "碎布片",
+            "2"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "equip",
+      "consumable",
+      "shop"
+    ]
+  },
+  {
+    "id": "skill",
+    "group": "物品与职业",
+    "name": "技能",
+    "ext": ".skl",
+    "path": "skill/gunner/laserrifle.skl",
+    "focus": "技能等级与施放参数",
+    "fields": [
+      [
+        "技能名",
+        "激光炮"
+      ],
+      [
+        "职业",
+        "神枪手"
+      ],
+      [
+        "学习等级",
+        "20"
+      ],
+      [
+        "冷却（秒）",
+        "7"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "chart",
+        "title": "各级 MP 消耗",
+        "unit": "MP",
+        "source": {
+          "table": 1,
+          "labelColumn": 0,
+          "valueColumn": 1,
+          "prefix": "Lv."
+        }
+      },
+      {
+        "type": "table",
+        "title": "等级参数",
+        "cols": [
+          "等级",
+          "MP",
+          "攻击倍率"
+        ],
+        "rows": [
+          [
+            "1",
+            "30",
+            "180%"
+          ],
+          [
+            "2",
+            "33",
+            "192%"
+          ],
+          [
+            "3",
+            "36",
+            "204%"
+          ],
+          [
+            "4",
+            "39",
+            "216%"
+          ],
+          [
+            "5",
+            "42",
+            "228%"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "growth",
+      "key-input",
+      "action"
+    ]
+  },
+  {
+    "id": "growth",
+    "group": "物品与职业",
+    "name": "职业成长",
+    "ext": ".chr",
+    "path": "character/gunner/gunner.chr",
+    "focus": "转职分支与属性成长",
+    "fields": [
+      [
+        "职业",
+        "神枪手"
+      ],
+      [
+        "转职分支",
+        "枪炮师"
+      ],
+      [
+        "觉醒名",
+        "狂暴者"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "flow",
+        "title": "职业路线",
+        "items": [
+          [
+            "基础职业",
+            "神枪手"
+          ],
+          [
+            "转职",
+            "枪炮师"
+          ],
+          [
+            "觉醒",
+            "狂暴者"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "分支成长系数",
+        "cols": [
+          "属性",
+          "基础职业",
+          "枪炮师"
+        ],
+        "rows": [
+          [
+            "力量",
+            "2.0",
+            "2.6"
+          ],
+          [
+            "智力",
+            "2.0",
+            "2.1"
+          ],
+          [
+            "体力",
+            "1.8",
+            "2.2"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "character",
+      "skill"
+    ]
+  },
+  {
+    "id": "key-input",
+    "group": "物品与职业",
+    "name": "按键序列",
+    "ext": ".key",
+    "path": "aicharacter/cuwaki/key/draw.key",
+    "focus": "按键顺序与等待时间",
+    "fields": [
+      [
+        "序列名称",
+        "拔刀准备"
+      ],
+      [
+        "输入条数",
+        "3"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "keys",
+        "title": "输入序列",
+        "items": [
+          [
+            "→",
+            "方向输入"
+          ],
+          [
+            "等待",
+            "100 ms"
+          ],
+          [
+            "A",
+            "动作键"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "输入记录",
+        "cols": [
+          "序号",
+          "指令",
+          "持续值"
+        ],
+        "rows": [
+          [
+            "1",
+            "right",
+            "30"
+          ],
+          [
+            "2",
+            "time",
+            "100"
+          ],
+          [
+            "3",
+            "a",
+            "30"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "ai-character",
+      "action",
+      "skill"
+    ]
+  },
+  {
+    "id": "character",
+    "group": "角色与剧情",
+    "name": "玩家角色",
+    "ext": ".chr",
+    "path": "character/gunner/gunner.chr",
+    "focus": "角色基准与动作绑定",
+    "fields": [
+      [
+        "职业",
+        "神枪手"
+      ],
+      [
+        "初始 HP",
+        "160"
+      ],
+      [
+        "初始 MP",
+        "160"
+      ],
+      [
+        "宽度 X",
+        "40"
+      ],
+      [
+        "宽度 Y",
+        "10"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "title": "角色姿态",
+        "variant": "actor",
+        "items": [
+          [
+            "身体原点",
+            "48,77"
+          ],
+          [
+            "武器部位",
+            "65,47"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "基础动作",
+        "cols": [
+          "动作",
+          "动画"
+        ],
+        "rows": [
+          [
+            "待机",
+            "Stay.ani"
+          ],
+          [
+            "行走",
+            "Move.ani"
+          ],
+          [
+            "跳跃",
+            "Jump.ani"
+          ],
+          [
+            "倒地",
+            "Down.ani"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "layers",
+      "animation",
+      "growth"
+    ]
+  },
+  {
+    "id": "layers",
+    "group": "角色与剧情",
+    "name": "穿戴图层",
+    "ext": ".lay",
+    "path": "equipment/character/priest.lay",
+    "focus": "图层与动作映射",
+    "fields": [
+      [
+        "职业",
+        "圣职者"
+      ],
+      [
+        "当前层号",
+        "0"
+      ],
+      [
+        "预览动作",
+        "待机"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "layers",
+        "title": "穿戴顺序",
+        "items": [
+          [
+            "外层",
+            "披风前片"
+          ],
+          [
+            "中层",
+            "上衣"
+          ],
+          [
+            "基础层",
+            "身体"
+          ],
+          [
+            "后层",
+            "披风后片"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "动画模板",
+        "cols": [
+          "动作",
+          "相对路径模板"
+        ],
+        "rows": [
+          [
+            "待机",
+            "%s/Stay.ani"
+          ],
+          [
+            "移动",
+            "%s/Move.ani"
+          ],
+          [
+            "受击一",
+            "%s/Damage1.ani"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "avatar",
+      "character",
+      "animation"
+    ]
+  },
+  {
+    "id": "monster",
+    "group": "角色与剧情",
+    "name": "怪物",
+    "ext": ".mob",
+    "path": "monster/goblin/forestguard.mob",
+    "focus": "怪物属性与攻击动作",
+    "fields": [
+      [
+        "名称",
+        "森林守卫"
+      ],
+      [
+        "等级",
+        "12"
+      ],
+      [
+        "种族",
+        "精灵"
+      ],
+      [
+        "HP",
+        "860"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "title": "动作预览",
+        "variant": "actor",
+        "items": [
+          [
+            "站立基点",
+            "47,77"
+          ],
+          [
+            "投掷起点",
+            "59,45"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "动作绑定",
+        "cols": [
+          "状态",
+          "动作资源"
+        ],
+        "rows": [
+          [
+            "待机",
+            "Stay.act"
+          ],
+          [
+            "巡逻",
+            "Walk.act"
+          ],
+          [
+            "投掷",
+            "Throw.act"
+          ],
+          [
+            "受击",
+            "Damage.act"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "action",
+      "object",
+      "animation"
+    ]
+  },
+  {
+    "id": "npc",
+    "group": "角色与剧情",
+    "name": "城镇 NPC",
+    "ext": ".npc",
+    "path": "npc/seria.npc",
+    "focus": "角色职能与交互",
+    "fields": [
+      [
+        "名称",
+        "赛丽亚"
+      ],
+      [
+        "显示名",
+        "赛丽亚·克鲁敏"
+      ],
+      [
+        "当前职能",
+        "任务对话"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "shelf",
+        "title": "交互入口",
+        "items": [
+          [
+            "交谈",
+            "打开日常对白"
+          ],
+          [
+            "任务",
+            "查看委托与交付"
+          ],
+          [
+            "商店",
+            "查看货架"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "表现资源",
+        "cols": [
+          "用途",
+          "资源"
+        ],
+        "rows": [
+          [
+            "立绘",
+            "SeriaBig.img"
+          ],
+          [
+            "场景待机",
+            "SeriaStay.ani"
+          ],
+          [
+            "交谈音效",
+            "SERIA_TALK"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "quest",
+      "shop",
+      "strings"
+    ]
+  },
+  {
+    "id": "creature",
+    "group": "角色与剧情",
+    "name": "宠物成长",
+    "ext": ".cre",
+    "path": "creature/bronzepig/bronzepig.cre",
+    "focus": "宠物等级、技能与进化",
+    "fields": [
+      [
+        "名称",
+        "铜色小猪"
+      ],
+      [
+        "初始等级",
+        "1"
+      ],
+      [
+        "等级上限",
+        "50"
+      ],
+      [
+        "技能恢复（ms）",
+        "6000"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "flow",
+        "title": "成长条件",
+        "items": [
+          [
+            "初始形态",
+            "Lv1 可携带"
+          ],
+          [
+            "进阶技能",
+            "Lv20 开放"
+          ],
+          [
+            "进化",
+            "核对任务与目标编号"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "技能槽位",
+        "cols": [
+          "技能",
+          "MP",
+          "动作"
+        ],
+        "rows": [
+          [
+            "普通技能",
+            "5",
+            "Skill.ani"
+          ],
+          [
+            "进阶技能",
+            "12",
+            "OverSkill.ani"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "word",
+      "quest",
+      "animation"
+    ]
+  },
+  {
+    "id": "pet",
+    "group": "角色与剧情",
+    "name": "宠物动作",
+    "ext": ".pet",
+    "path": "sample/petsample.pet",
+    "focus": "随行动作与移动参数",
+    "fields": [
+      [
+        "名称",
+        "巡游幼犬"
+      ],
+      [
+        "移动速度",
+        "140"
+      ],
+      [
+        "悬浮高度",
+        "0"
+      ],
+      [
+        "绘制层",
+        "bottom"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "title": "随行姿态",
+        "variant": "actor",
+        "items": [
+          [
+            "身体宽度",
+            "44,62"
+          ],
+          [
+            "地面原点",
+            "52,78"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "动作资源",
+        "cols": [
+          "槽位",
+          "资源"
+        ],
+        "rows": [
+          [
+            "基础动作",
+            "Stay.ani"
+          ],
+          [
+            "附加动作 0",
+            "Follow.ani"
+          ],
+          [
+            "攻击定义 0",
+            "Pounce.atk"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "animation",
+      "action",
+      "creature"
+    ]
+  },
+  {
+    "id": "object",
+    "group": "角色与剧情",
+    "name": "被动对象",
+    "ext": ".obj",
+    "path": "passiveobject/forest/thornseed.obj",
+    "focus": "对象外观与动作",
+    "fields": [
+      [
+        "名称",
+        "荆棘种子"
+      ],
+      [
+        "初始动作",
+        "SeedStay.act"
+      ],
+      [
+        "绘制层",
+        "normal"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "timeline",
+        "title": "动作序列",
+        "items": [
+          [
+            "生成",
+            "播放破土动画"
+          ],
+          [
+            "待机",
+            "种子闪烁"
+          ],
+          [
+            "触发",
+            "播放荆棘展开动作"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "绑定资源",
+        "cols": [
+          "用途",
+          "资源"
+        ],
+        "rows": [
+          [
+            "待机动作",
+            "SeedStay.act"
+          ],
+          [
+            "攻击动作",
+            "ThornBurst.act"
+          ],
+          [
+            "攻击定义",
+            "ThornHit.atk"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "action",
+      "animation",
+      "monster"
+    ]
+  },
+  {
+    "id": "ai-character",
+    "group": "角色与剧情",
+    "name": "电脑角色",
+    "ext": ".aic",
+    "path": "aicharacter/cuwaki/cuwaki.aic",
+    "focus": "电脑角色配装与输入",
+    "fields": [
+      [
+        "名称",
+        "训练教官"
+      ],
+      [
+        "职业",
+        "鬼剑士"
+      ],
+      [
+        "等级",
+        "55"
+      ],
+      [
+        "思考间隔",
+        "150"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "shelf",
+        "title": "技能快捷栏",
+        "items": [
+          [
+            "A",
+            "上挑"
+          ],
+          [
+            "S",
+            "格挡"
+          ],
+          [
+            "D",
+            "拔刀斩"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "行为配置",
+        "cols": [
+          "参数",
+          "配置值"
+        ],
+        "rows": [
+          [
+            "与目标保持距离",
+            "80"
+          ],
+          [
+            "视野",
+            "360"
+          ],
+          [
+            "输入序列",
+            "key/draw.key"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "key-input",
+      "equip",
+      "skill"
+    ]
+  },
+  {
+    "id": "quest",
+    "group": "角色与剧情",
+    "name": "任务",
+    "ext": ".qst",
+    "path": "quest/forest/guardrequest.qst",
+    "focus": "任务目标与交付奖励",
+    "fields": [
+      [
+        "任务名",
+        "林道的委托"
+      ],
+      [
+        "开始 NPC",
+        "赛丽亚"
+      ],
+      [
+        "完成 NPC",
+        "赛丽亚"
+      ],
+      [
+        "需求等级",
+        "10"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "flow",
+        "title": "任务流程",
+        "items": [
+          [
+            "接取",
+            "与赛丽亚交谈"
+          ],
+          [
+            "收集",
+            "取得 3 份林地样本"
+          ],
+          [
+            "交付",
+            "返回城镇报告"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "完成奖励",
+        "cols": [
+          "类型",
+          "奖励",
+          "数量"
+        ],
+        "rows": [
+          [
+            "固定",
+            "金币",
+            "1200"
+          ],
+          [
+            "固定",
+            "森林药剂",
+            "2"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "npc",
+      "consumable",
+      "worldmap"
+    ]
+  },
+  {
+    "id": "talk",
+    "group": "角色与剧情",
+    "name": "剧情对话",
+    "ext": ".tlk",
+    "path": "dungeon/chaos/chaos_battletalk.tlk",
+    "focus": "战斗对白命令编排",
+    "fields": [
+      [
+        "对话名",
+        "阶段切换"
+      ],
+      [
+        "序列名",
+        "john phase change"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "timeline",
+        "title": "演出顺序",
+        "items": [
+          [
+            "背景出现",
+            "载入战斗背景"
+          ],
+          [
+            "左侧立绘",
+            "显示说话角色"
+          ],
+          [
+            "等待",
+            "200 ms"
+          ],
+          [
+            "显示消息",
+            "展示对话内容"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "演出命令",
+        "cols": [
+          "编号",
+          "命令",
+          "参数"
+        ],
+        "rows": [
+          [
+            "10",
+            "bg appear",
+            "背景 1"
+          ],
+          [
+            "20",
+            "left face appear",
+            "立绘 1"
+          ],
+          [
+            "30",
+            "wait",
+            "200"
+          ],
+          [
+            "40",
+            "message show",
+            "消息 12"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "strings",
+      "npc"
+    ]
+  },
+  {
+    "id": "word",
+    "group": "角色与剧情",
+    "name": "情境台词",
+    "ext": ".wrd",
+    "path": "creature/script/belz.wrd",
+    "focus": "触发条件与台词池",
+    "fields": [
+      [
+        "角色",
+        "贝雷斯"
+      ],
+      [
+        "台词分组",
+        "环境"
+      ],
+      [
+        "当前地区",
+        "艾尔文防线"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "pages",
+        "title": "触发分组",
+        "items": [
+          [
+            "环境",
+            "房间与城镇"
+          ],
+          [
+            "战斗",
+            "命中与敌人存活"
+          ],
+          [
+            "宠物事件",
+            "升级、进化与喂食"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "地区台词",
+        "cols": [
+          "条件",
+          "文本引用",
+          "台词"
+        ],
+        "rows": [
+          [
+            "进入艾尔文防线",
+            "belz_0010",
+            "这里有森林的气息。"
+          ],
+          [
+            "进入阿法利亚",
+            "belz_0011",
+            "前面有陌生的脚步。"
+          ],
+          [
+            "进入斯顿雪域",
+            "belz_0012",
+            "今天的风真冷。"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "creature",
+      "strings"
+    ]
+  },
+  {
+    "id": "animation",
+    "group": "动作与特效",
+    "name": "帧动画",
+    "ext": ".ani .ani_new",
+    "path": "passiveobject/monster/ghoul/animation/skullbombsub.ani",
+    "focus": "帧画布与播放轨道",
+    "fields": [
+      [
+        "图像帧",
+        "0"
+      ],
+      [
+        "持续时间 (ms)",
+        "80"
+      ],
+      [
+        "水平偏移",
+        "-93"
+      ],
+      [
+        "垂直偏移",
+        "-86"
+      ],
+      [
+        "循环播放",
+        "关"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "title": "当前帧与坐标原点",
+        "variant": "actor",
+        "items": [
+          [
+            "图像原点",
+            "46,71"
+          ],
+          [
+            "受击框",
+            "49,49"
+          ],
+          [
+            "攻击框",
+            "66,57"
+          ]
+        ]
+      },
+      {
+        "type": "timeline",
+        "title": "动画帧",
+        "items": [
+          [
+            "01 · 蓄势",
+            "80 ms"
+          ],
+          [
+            "02 · 前移",
+            "60 ms"
+          ],
+          [
+            "03 · 命中",
+            "80 ms"
+          ],
+          [
+            "04 · 收束",
+            "100 ms"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "当前帧的判定框",
+        "cols": [
+          "类型",
+          "X / Y / Z",
+          "宽 / 深 / 高"
+        ],
+        "rows": [
+          [
+            "攻击",
+            "-127 / -19 / -28",
+            "252 / 38 / 56"
+          ],
+          [
+            "攻击",
+            "-111 / -27 / -40",
+            "219 / 54 / 83"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "image",
+      "attack",
+      "action"
+    ]
+  },
+  {
+    "id": "action",
+    "group": "动作与特效",
+    "name": "动作编排",
+    "ext": ".act",
+    "path": "monster/newmonsters/aradwoman/proto_aradwoman/action/attack2.act",
+    "focus": "动作、触发器与行为",
+    "fields": [
+      [
+        "基础动画",
+        "../animation/attack2.ani"
+      ],
+      [
+        "叠加动画",
+        "../animation/weapon/attack2_wp.ani"
+      ],
+      [
+        "触发起始帧",
+        "3"
+      ],
+      [
+        "触发结束帧",
+        "3"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "timeline",
+        "title": "触发帧",
+        "items": [
+          [
+            "帧 0",
+            "播放基础动画"
+          ],
+          [
+            "帧 3",
+            "触发行为 0"
+          ],
+          [
+            "帧 6",
+            "触发行为 1"
+          ]
+        ]
+      },
+      {
+        "type": "flow",
+        "title": "选中触发器",
+        "items": [
+          [
+            "帧区间",
+            "3 至 3"
+          ],
+          [
+            "目标",
+            "自身"
+          ],
+          [
+            "调用行为",
+            "行为 0"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "动作叠加",
+        "cols": [
+          "轨道",
+          "资源",
+          "偏移"
+        ],
+        "rows": [
+          [
+            "身体",
+            "attack2.ani",
+            "0, 0"
+          ],
+          [
+            "武器",
+            "attack2_wp.ani",
+            "0, 0"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "animation",
+      "attack",
+      "ai"
+    ]
+  },
+  {
+    "id": "attack",
+    "group": "动作与特效",
+    "name": "攻击定义",
+    "ext": ".atk",
+    "path": "monster/dendroid/attackinfo/rodattack1.atk",
+    "focus": "伤害、元素与命中反应",
+    "fields": [
+      [
+        "伤害修正",
+        "20"
+      ],
+      [
+        "攻击方式",
+        "物理"
+      ],
+      [
+        "元素",
+        "无属性"
+      ],
+      [
+        "应用武器伤害",
+        "是"
+      ],
+      [
+        "攻击敌方",
+        "是"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "flow",
+        "title": "命中处理",
+        "items": [
+          [
+            "攻击方",
+            "物理伤害"
+          ],
+          [
+            "目标筛选",
+            "敌对目标"
+          ],
+          [
+            "受击反应",
+            "普通受击"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "字段与作用",
+        "cols": [
+          "参数",
+          "当前值",
+          "作用对象"
+        ],
+        "rows": [
+          [
+            "伤害修正",
+            "20",
+            "本次攻击"
+          ],
+          [
+            "元素",
+            "无属性",
+            "伤害结算"
+          ],
+          [
+            "命中音效",
+            "ROD_HIT",
+            "效果引用"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "action",
+      "animation"
+    ]
+  },
+  {
+    "id": "ai",
+    "group": "动作与特效",
+    "name": "行为决策",
+    "ext": ".ai",
+    "path": "aicharacter/swordman/sajin/ai/movemethod.ai",
+    "focus": "条件分支与返回值",
+    "fields": [
+      [
+        "条件",
+        "目标距离"
+      ],
+      [
+        "比较符",
+        ">="
+      ],
+      [
+        "比较值",
+        "600"
+      ],
+      [
+        "满足时返回",
+        "0"
+      ],
+      [
+        "否则返回",
+        "1"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "decision",
+        "title": "移动方式决策",
+        "conditionField": 0,
+        "operatorField": 1,
+        "thresholdField": 2,
+        "trueField": 3,
+        "falseField": 4
+      },
+      {
+        "type": "table",
+        "title": "试算目标距离",
+        "cols": [
+          "示例距离"
+        ],
+        "rows": [
+          [
+            "599"
+          ],
+          [
+            "600"
+          ],
+          [
+            "720"
+          ]
+        ],
+        "decisionTest": 0
+      }
+    ],
+    "refs": [
+      "action"
+    ]
+  },
+  {
+    "id": "particle",
+    "group": "动作与特效",
+    "name": "粒子轨迹",
+    "ext": ".ptl",
+    "path": "monster/magma/particle/ghoulthrowerskull.ptl",
+    "focus": "粒子运动与生命周期",
+    "fields": [
+      [
+        "X 轴运动",
+        "直线"
+      ],
+      [
+        "X 初值",
+        "300"
+      ],
+      [
+        "X 末值",
+        "300"
+      ],
+      [
+        "存活时间 (ms)",
+        "1000"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "title": "发射位置与轨迹采样",
+        "variant": "particle",
+        "items": [
+          [
+            "发射位置",
+            "18,70"
+          ],
+          [
+            "样点 1",
+            "35,44"
+          ],
+          [
+            "样点 2",
+            "54,35"
+          ],
+          [
+            "样点 3",
+            "71,46"
+          ],
+          [
+            "落点",
+            "84,70"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "轴向运动",
+        "cols": [
+          "轴",
+          "运动",
+          "参数 1",
+          "参数 2"
+        ],
+        "rows": [
+          [
+            "X",
+            "直线",
+            "300",
+            "300"
+          ],
+          [
+            "Y",
+            "静止",
+            "0",
+            "0"
+          ],
+          [
+            "Z",
+            "直线",
+            "180",
+            "-150"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "animation",
+      "action"
+    ]
+  },
+  {
+    "id": "animation-layers",
+    "group": "动作与特效",
+    "name": "动画叠加",
+    "ext": ".als .ani.als",
+    "path": "character/thief/effect/animation/blameofdead/bonehandhitrnormal.ani.als",
+    "focus": "子动画引用与叠加指令",
+    "fields": [
+      [
+        "子动画别名",
+        "ld"
+      ],
+      [
+        "动画文件",
+        "BoneHandHitRDodge.ani"
+      ],
+      [
+        "添加参数 1",
+        "0"
+      ],
+      [
+        "添加参数 2",
+        "-10"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "layers",
+        "title": "子动画资源",
+        "items": [
+          [
+            "ld",
+            "BoneHandHitRDodge.ani"
+          ],
+          [
+            "主动画上下文",
+            "bonehandhitrnormal.ani"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "添加指令",
+        "cols": [
+          "顺序",
+          "别名",
+          "参数 1",
+          "参数 2"
+        ],
+        "rows": [
+          [
+            "1",
+            "ld",
+            "0",
+            "-10"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "animation",
+      "image"
+    ]
+  },
+  {
+    "id": "skill-data",
+    "group": "动作与特效",
+    "name": "技能常量",
+    "ext": ".sd",
+    "path": "data/skill/fighter.sd",
+    "focus": "命名常量与类型分组",
+    "fields": [
+      [
+        "变量名",
+        "nf create distance"
+      ],
+      [
+        "整数值",
+        "120"
+      ],
+      [
+        "数据组",
+        "int"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "格斗家技能常量",
+        "cols": [
+          "变量",
+          "类型",
+          "值"
+        ],
+        "rows": [
+          [
+            "nf create distance",
+            "int",
+            "120"
+          ],
+          [
+            "nf create height",
+            "int",
+            "60"
+          ],
+          [
+            "nf land distance",
+            "int",
+            "150"
+          ],
+          [
+            "nf blast term",
+            "int",
+            "500"
+          ]
+        ]
+      },
+      {
+        "type": "keys",
+        "title": "类型分组",
+        "items": [
+          [
+            "int",
+            "整数"
+          ],
+          [
+            "float",
+            "浮点数"
+          ],
+          [
+            "string",
+            "字符串"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "action",
+      "particle"
+    ]
+  },
+  {
+    "id": "ui-data",
+    "group": "场景与界面",
+    "name": "界面常量",
+    "ext": ".sd",
+    "path": "data/ui/mouseregister.sd",
+    "focus": "界面控件资源常量",
+    "fields": [
+      [
+        "变量名",
+        "okb1"
+      ],
+      [
+        "数据类型",
+        "int"
+      ],
+      [
+        "值",
+        "36"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "鼠标设置界面",
+        "cols": [
+          "分组",
+          "变量",
+          "值"
+        ],
+        "rows": [
+          [
+            "int",
+            "okb1",
+            "36"
+          ],
+          [
+            "int",
+            "okb2",
+            "37"
+          ],
+          [
+            "int",
+            "modeBtn1",
+            "8"
+          ],
+          [
+            "float",
+            "tf1",
+            "100.0"
+          ]
+        ]
+      },
+      {
+        "type": "keys",
+        "title": "变量索引",
+        "items": [
+          [
+            "okb",
+            "确认键图像索引"
+          ],
+          [
+            "modeBtn",
+            "模式按钮常量"
+          ],
+          [
+            "tf1",
+            "浮点常量"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "ui",
+      "image"
+    ]
+  },
+  {
+    "id": "map",
+    "group": "场景与界面",
+    "name": "地图场景",
+    "ext": ".map",
+    "path": "map/stormpass/stormpass.map",
+    "focus": "地图画布与摆放物件",
+    "fields": [
+      [
+        "物件编号",
+        "120"
+      ],
+      [
+        "位置 X",
+        "448"
+      ],
+      [
+        "位置 Y",
+        "208"
+      ],
+      [
+        "位置 Z",
+        "0"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "title": "场景摆放",
+        "variant": "map",
+        "items": [
+          [
+            "起点",
+            "13,67"
+          ],
+          [
+            "NPC",
+            "37,64"
+          ],
+          [
+            "装饰",
+            "54,43"
+          ],
+          [
+            "入口",
+            "83,55"
+          ]
+        ]
+      },
+      {
+        "type": "layers",
+        "title": "原生图层",
+        "items": [
+          [
+            "前景",
+            "近景装饰"
+          ],
+          [
+            "角色层",
+            "NPC 和怪物"
+          ],
+          [
+            "地面",
+            "基础地块序列"
+          ],
+          [
+            "远景",
+            "背景动画"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "已放置对象",
+        "cols": [
+          "对象",
+          "类型",
+          "X",
+          "Y"
+        ],
+        "rows": [
+          [
+            "NPC 120",
+            "NPC",
+            "448",
+            "208"
+          ],
+          [
+            "路灯",
+            "动画",
+            "594",
+            "172"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "tile",
+      "town",
+      "dungeon"
+    ]
+  },
+  {
+    "id": "tile",
+    "group": "场景与界面",
+    "name": "地块与通行",
+    "ext": ".til",
+    "path": "map/floatingcastle/tile/skycastledcpoll.til",
+    "focus": "地块纹理与通行格",
+    "fields": [
+      [
+        "图像资源",
+        "Map/Act2/Sepa/200tile1.img"
+      ],
+      [
+        "图像帧",
+        "2"
+      ],
+      [
+        "格列",
+        "3"
+      ],
+      [
+        "格行",
+        "5"
+      ],
+      [
+        "通行原值",
+        "2"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "title": "通行格画笔",
+        "variant": "tile",
+        "items": [
+          [
+            "格 (3,5)",
+            "27,51"
+          ],
+          [
+            "地面边缘",
+            "56,39"
+          ],
+          [
+            "格 (11,9)",
+            "79,68"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "选区原始格值",
+        "cols": [
+          "行 / 列",
+          "3",
+          "4",
+          "5",
+          "6"
+        ],
+        "rows": [
+          [
+            "5",
+            "2",
+            "2",
+            "2",
+            "2"
+          ],
+          [
+            "6",
+            "2",
+            "2",
+            "0",
+            "0"
+          ],
+          [
+            "7",
+            "2",
+            "0",
+            "0",
+            "0"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "map",
+      "image"
+    ]
+  },
+  {
+    "id": "dungeon",
+    "group": "场景与界面",
+    "name": "地下城布局",
+    "ext": ".dgn",
+    "path": "dungeon/act1/lorien.dgn",
+    "focus": "房间连接与候选地图",
+    "fields": [
+      [
+        "房间列",
+        "1"
+      ],
+      [
+        "房间行",
+        "0"
+      ],
+      [
+        "房间类型",
+        "普通"
+      ],
+      [
+        "地图候选",
+        "样例地图 02"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "title": "当前布局房间",
+        "variant": "minimap",
+        "items": [
+          [
+            "起点",
+            "12,48"
+          ],
+          [
+            "普通房",
+            "37,48"
+          ],
+          [
+            "分岔",
+            "60,48"
+          ],
+          [
+            "支路",
+            "60,20"
+          ],
+          [
+            "领主房",
+            "82,48"
+          ]
+        ]
+      },
+      {
+        "type": "flow",
+        "title": "选中房间的通路",
+        "items": [
+          [
+            "西侧",
+            "返回起点"
+          ],
+          [
+            "当前房间",
+            "(1,0)"
+          ],
+          [
+            "东侧",
+            "通往分岔"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "房间候选",
+        "cols": [
+          "用途",
+          "地图",
+          "来源"
+        ],
+        "rows": [
+          [
+            "普通",
+            "样例地图 02",
+            "显式候选"
+          ],
+          [
+            "领主",
+            "样例领主房",
+            "房间绑定"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "map",
+      "worldmap"
+    ]
+  },
+  {
+    "id": "town",
+    "group": "场景与界面",
+    "name": "城镇区域",
+    "ext": ".twn",
+    "path": "town/stormpass.twn",
+    "focus": "区域、传送门与入口",
+    "fields": [
+      [
+        "区域编号",
+        "1"
+      ],
+      [
+        "地图",
+        "StormPass/Gate_Storm.map"
+      ],
+      [
+        "区域类型",
+        "gate"
+      ],
+      [
+        "门坐标 X",
+        "474"
+      ],
+      [
+        "门坐标 Y",
+        "234"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "title": "城镇区域布局",
+        "variant": "map",
+        "items": [
+          [
+            "雪山营地",
+            "51,53"
+          ],
+          [
+            "城镇出口",
+            "62,25"
+          ],
+          [
+            "地下城入口",
+            "27,41"
+          ],
+          [
+            "第二入口",
+            "29,69"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "区域登记",
+        "cols": [
+          "区域",
+          "地图",
+          "类别"
+        ],
+        "rows": [
+          [
+            "0",
+            "StormPass.map",
+            "normal"
+          ],
+          [
+            "1",
+            "Gate_Storm.map",
+            "gate"
+          ],
+          [
+            "2",
+            "D_StormPass.map",
+            "dungeon gate"
+          ]
+        ]
+      },
+      {
+        "type": "shelf",
+        "title": "进城资源",
+        "items": [
+          [
+            "入场标题",
+            "Title/StormPass.ani"
+          ],
+          [
+            "过场图",
+            "Map/CutScene/StormPass.img"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "map",
+      "minimap",
+      "worldmap"
+    ]
+  },
+  {
+    "id": "worldmap",
+    "group": "场景与界面",
+    "name": "世界选图",
+    "ext": ".wdm",
+    "path": "worldmap/behemoth.wdm",
+    "focus": "区域底图与副本入口",
+    "fields": [
+      [
+        "底图",
+        "WorldMap/Behemoth.img"
+      ],
+      [
+        "底图帧",
+        "0"
+      ],
+      [
+        "定位点 X",
+        "560"
+      ],
+      [
+        "定位点 Y",
+        "62"
+      ],
+      [
+        "深渊任务",
+        "2602"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "title": "选图底图与标记",
+        "variant": "minimap",
+        "items": [
+          [
+            "地图定位点",
+            "76,28"
+          ],
+          [
+            "区域底图",
+            "43,58"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "地下城与前置",
+        "cols": [
+          "地下城 ID",
+          "前置值"
+        ],
+        "rows": [
+          [
+            "21",
+            "-1"
+          ],
+          [
+            "22",
+            "-1"
+          ],
+          [
+            "27",
+            "452"
+          ]
+        ]
+      },
+      {
+        "type": "keys",
+        "title": "进入条件",
+        "items": [
+          [
+            "深渊任务",
+            "2602"
+          ],
+          [
+            "条件物品",
+            "4151 × 1"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "dungeon",
+      "minimap",
+      "image"
+    ]
+  },
+  {
+    "id": "minimap",
+    "group": "场景与界面",
+    "name": "城镇小地图",
+    "ext": ".mm",
+    "path": "etc/minimap.mm",
+    "focus": "实景区域与投影映射",
+    "fields": [
+      [
+        "城镇编号",
+        "1"
+      ],
+      [
+        "区域编号",
+        "0"
+      ],
+      [
+        "实景矩形",
+        "9,157,1557,355"
+      ],
+      [
+        "投影矩形",
+        "372,242,438,268"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "title": "投影矩形与 NPC 标记",
+        "variant": "minimap",
+        "items": [
+          [
+            "区域 0",
+            "32,57"
+          ],
+          [
+            "NPC 8",
+            "72,42"
+          ],
+          [
+            "NPC 1",
+            "43,66"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "NPC 实景坐标",
+        "cols": [
+          "编号",
+          "X",
+          "Y"
+        ],
+        "rows": [
+          [
+            "8",
+            "1335",
+            "173"
+          ],
+          [
+            "1",
+            "445",
+            "186"
+          ]
+        ]
+      },
+      {
+        "type": "flow",
+        "title": "坐标映射",
+        "items": [
+          [
+            "实景位置",
+            "选择城镇区域"
+          ],
+          [
+            "区域裁切",
+            "实景矩形"
+          ],
+          [
+            "地图投影",
+            "投影矩形"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "town",
+      "map",
+      "worldmap"
+    ]
+  },
+  {
+    "id": "ui",
+    "group": "场景与界面",
+    "name": "界面布局",
+    "ext": ".ui",
+    "path": "ui/expertjob/enchanttoolforenchanter.ui",
+    "focus": "控件画布与资源绑定",
+    "fields": [
+      [
+        "控件名",
+        "close button"
+      ],
+      [
+        "控件类型",
+        "button"
+      ],
+      [
+        "X",
+        "210"
+      ],
+      [
+        "Y",
+        "22"
+      ],
+      [
+        "图集",
+        "interface/commonBtn01.img"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "title": "窗口控件",
+        "variant": "ui",
+        "items": [
+          [
+            "标题栏",
+            "42,19"
+          ],
+          [
+            "关闭按钮",
+            "83,20"
+          ],
+          [
+            "材料栏",
+            "33,55"
+          ],
+          [
+            "确定按钮",
+            "64,78"
+          ]
+        ]
+      },
+      {
+        "type": "layers",
+        "title": "控件层次",
+        "items": [
+          [
+            "窗口",
+            "附魔面板"
+          ],
+          [
+            "关闭按钮",
+            "close button"
+          ],
+          [
+            "材料槽",
+            "item slot"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "按钮图帧",
+        "cols": [
+          "序号",
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "rows": [
+          [
+            "帧索引",
+            "65",
+            "66",
+            "67",
+            "67"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "button-skin",
+      "image",
+      "strings"
+    ]
+  },
+  {
+    "id": "button-skin",
+    "group": "场景与界面",
+    "name": "按钮状态图",
+    "ext": ".cbt",
+    "path": "ui/expertjob/skillrequest.cbt",
+    "focus": "按钮图集与状态帧",
+    "fields": [
+      [
+        "图集路径",
+        "Interface/popup02.img"
+      ],
+      [
+        "状态 1",
+        "86"
+      ],
+      [
+        "状态 2",
+        "87"
+      ],
+      [
+        "状态 3",
+        "88"
+      ],
+      [
+        "状态 4",
+        "86"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "shelf",
+        "title": "四个状态图帧",
+        "items": [
+          [
+            "状态 1",
+            "图帧 86"
+          ],
+          [
+            "状态 2",
+            "图帧 87"
+          ],
+          [
+            "状态 3",
+            "图帧 88"
+          ],
+          [
+            "状态 4",
+            "图帧 86"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "可切换按钮",
+        "cols": [
+          "配置段",
+          "图集",
+          "帧序列"
+        ],
+        "rows": [
+          [
+            "CHANGEABLE BUTTON",
+            "popup02.img",
+            "86 / 87 / 88 / 86"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "image",
+      "ui"
+    ]
+  },
+  {
+    "id": "image",
+    "group": "场景与界面",
+    "name": "包内图像帧",
+    "ext": ".img",
+    "path": "passiveobject/actionobject/trap/animation/flower_attack.img",
+    "focus": "图像帧、画布与偏移",
+    "fields": [
+      [
+        "选中帧",
+        "0"
+      ],
+      [
+        "水平偏移",
+        "15"
+      ],
+      [
+        "垂直偏移",
+        "41"
+      ],
+      [
+        "画布宽",
+        "128"
+      ],
+      [
+        "画布高",
+        "128"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "title": "帧内容与画布原点",
+        "variant": "image",
+        "items": [
+          [
+            "画布原点",
+            "18,22"
+          ],
+          [
+            "帧图像",
+            "49,53"
+          ],
+          [
+            "图像边缘",
+            "67,72"
+          ]
+        ]
+      },
+      {
+        "type": "shelf",
+        "title": "图像帧",
+        "items": [
+          [
+            "00",
+            "起始帧"
+          ],
+          [
+            "01",
+            "展开"
+          ],
+          [
+            "02",
+            "收拢"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "图像帧属性",
+        "cols": [
+          "项目",
+          "数值"
+        ],
+        "rows": [
+          [
+            "图像宽",
+            "11"
+          ],
+          [
+            "图像高",
+            "88"
+          ],
+          [
+            "原点偏移",
+            "15, 41"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "animation",
+      "ui"
+    ]
+  },
+  {
+    "id": "camera",
+    "group": "动作与特效",
+    "name": "镜头编排",
+    "ext": ".cam",
+    "path": "character/fighter/effect/animation/atmortalfist/atmortalfistcamera.cam",
+    "focus": "移动与缩放双轨",
+    "fields": [
+      [
+        "移动参数 1",
+        "-60"
+      ],
+      [
+        "移动参数 2",
+        "40"
+      ],
+      [
+        "移动参数 3",
+        "180"
+      ],
+      [
+        "首次停顿",
+        "3390"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "timeline",
+        "title": "镜头移动轨",
+        "items": [
+          [
+            "移动",
+            "-60, 40, 180"
+          ],
+          [
+            "停顿",
+            "3390"
+          ],
+          [
+            "移动",
+            "260, 0, 260"
+          ],
+          [
+            "停顿",
+            "600"
+          ],
+          [
+            "恢复",
+            "60"
+          ]
+        ]
+      },
+      {
+        "type": "timeline",
+        "title": "缩放轨",
+        "items": [
+          [
+            "停顿",
+            "2370"
+          ],
+          [
+            "缩放",
+            "150, 540"
+          ],
+          [
+            "停顿",
+            "60"
+          ],
+          [
+            "缩放",
+            "200, 60"
+          ],
+          [
+            "恢复",
+            "60"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "当前指令参数",
+        "cols": [
+          "轨道",
+          "指令",
+          "数值"
+        ],
+        "rows": [
+          [
+            "移动",
+            "move",
+            "-60, 40, 180"
+          ],
+          [
+            "缩放",
+            "zoom",
+            "150, 540"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "action",
+      "animation"
+    ]
+  },
+  {
+    "id": "shop",
+    "group": "商城与规则",
+    "name": "NPC 商店",
+    "ext": ".shp",
+    "path": "itemshop/equipmentshop10.shp",
+    "focus": "武器商店货架",
+    "fields": [
+      [
+        "NPC 编号",
+        "25"
+      ],
+      [
+        "商店类型",
+        "weapon shop"
+      ],
+      [
+        "选中货位",
+        "1"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "shelf",
+        "title": "出售物品",
+        "items": [
+          [
+            "27664",
+            "武器 01"
+          ],
+          [
+            "27669",
+            "武器 02"
+          ],
+          [
+            "27065",
+            "武器 03"
+          ],
+          [
+            "空位",
+            "原始值 −1"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "货位映射",
+        "cols": [
+          "货位",
+          "物品编号",
+          "来源区段"
+        ],
+        "rows": [
+          [
+            "01",
+            "27664",
+            "sell item"
+          ],
+          [
+            "02",
+            "27669",
+            "sell item"
+          ],
+          [
+            "03",
+            "27065",
+            "sell item"
+          ],
+          [
+            "04",
+            "-1",
+            "sell item"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "equip",
+      "cashshop"
+    ]
+  },
+  {
+    "id": "cashshop",
+    "group": "商城与规则",
+    "name": "商城货架",
+    "ext": ".etc .shp .chi .jap .kor",
+    "path": "etc/newcashshop.etc",
+    "focus": "分区与商品有效行",
+    "fields": [
+      [
+        "赠送次数上限",
+        "3"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "shelf",
+        "title": "商品分区",
+        "items": [
+          [
+            "装扮",
+            "avatar"
+          ],
+          [
+            "消耗品",
+            "item"
+          ],
+          [
+            "复活币",
+            "coin"
+          ],
+          [
+            "会员",
+            "premium"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "商品行次",
+        "cols": [
+          "区段",
+          "商品号",
+          "物品引用",
+          "数量"
+        ],
+        "rows": [
+          [
+            "item",
+            "70000",
+            "3171",
+            "1"
+          ],
+          [
+            "item",
+            "70001",
+            "3172",
+            "1"
+          ],
+          [
+            "item",
+            "70001",
+            "3180",
+            "2"
+          ],
+          [
+            "avatar",
+            "70100",
+            "22001",
+            "1"
+          ]
+        ],
+        "commodityColumn": 1
+      },
+      {
+        "type": "table",
+        "title": "禁止赠送的商品",
+        "cols": [
+          "商品号"
+        ],
+        "rows": [
+          [
+            "70001"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "shop",
+      "equip"
+    ]
+  },
+  {
+    "id": "upgrade",
+    "group": "商城与规则",
+    "name": "装备强化",
+    "ext": ".etc",
+    "path": "etc/upgrade.etc",
+    "focus": "强化阶段及稀有度系数",
+    "fields": [
+      [
+        "强化阶段",
+        "3"
+      ],
+      [
+        "失败惩罚值",
+        "1"
+      ],
+      [
+        "材料编号",
+        "3171"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "逐阶段参数",
+        "cols": [
+          "阶段",
+          "失败值（原值）",
+          "惩罚值",
+          "材料编号",
+          "数量"
+        ],
+        "rows": [
+          [
+            "+1",
+            "0",
+            "1",
+            "3171",
+            "1"
+          ],
+          [
+            "+2",
+            "0",
+            "1",
+            "3171",
+            "2"
+          ],
+          [
+            "+3",
+            "1200",
+            "1",
+            "3171",
+            "3"
+          ]
+        ]
+      },
+      {
+        "type": "chart",
+        "title": "稀有度费用权重",
+        "labels": [
+          "普通",
+          "高级",
+          "稀有",
+          "神器"
+        ],
+        "values": [
+          100,
+          120,
+          160,
+          210
+        ],
+        "unit": "原值"
+      }
+    ],
+    "refs": [
+      "equip",
+      "dismantle"
+    ]
+  },
+  {
+    "id": "drop",
+    "group": "商城与规则",
+    "name": "掉落规则",
+    "ext": ".etc",
+    "path": "etc/itemdropinfo_monster_hell.etc",
+    "focus": "难度与掉落引用",
+    "fields": [
+      [
+        "规则来源",
+        "深渊怪物"
+      ],
+      [
+        "概率计数",
+        "4"
+      ],
+      [
+        "难度位置",
+        "2"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "地下城难度原始值",
+        "cols": [
+          "序位",
+          "难度槽",
+          "掉落值"
+        ],
+        "rows": [
+          [
+            "1",
+            "普通",
+            "180"
+          ],
+          [
+            "2",
+            "冒险",
+            "250"
+          ],
+          [
+            "3",
+            "勇士",
+            "320"
+          ],
+          [
+            "4",
+            "王者",
+            "410"
+          ]
+        ]
+      },
+      {
+        "type": "flow",
+        "title": "读取区段",
+        "items": [
+          [
+            "数量",
+            "drop prob count"
+          ],
+          [
+            "难度",
+            "dungeon difficulty drop prob"
+          ],
+          [
+            "稀有度",
+            "basis of rarity dicision"
+          ],
+          [
+            "物品引用",
+            "item drop ref table"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "world-drop",
+      "hell-group"
+    ]
+  },
+  {
+    "id": "gold-cap",
+    "group": "商城与规则",
+    "name": "等级金币上限",
+    "ext": ".etc",
+    "path": "etc/goldlimitbylevel.etc",
+    "focus": "角色等级与携带上限",
+    "fields": [],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "等级边界",
+        "cols": [
+          "等级",
+          "携带上限"
+        ],
+        "rows": [
+          [
+            "0",
+            "0"
+          ],
+          [
+            "1",
+            "100000"
+          ],
+          [
+            "2",
+            "200000"
+          ],
+          [
+            "3",
+            "300000"
+          ],
+          [
+            "4",
+            "500000"
+          ],
+          [
+            "5",
+            "700000"
+          ]
+        ]
+      },
+      {
+        "type": "chart",
+        "title": "等级上限曲线",
+        "unit": "万金币",
+        "source": {
+          "table": 0,
+          "labelColumn": 0,
+          "valueColumn": 1,
+          "prefix": "Lv.",
+          "divisor": 10000
+        }
+      }
+    ],
+    "refs": [
+      "shop",
+      "upgrade"
+    ]
+  },
+  {
+    "id": "skill-points",
+    "group": "商城与规则",
+    "name": "SP 发放规则",
+    "ext": ".etc",
+    "path": "etc/sptable.etc",
+    "focus": "技能点数表",
+    "fields": [],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "SP 原生序列",
+        "cols": [
+          "位置",
+          "原始点数"
+        ],
+        "rows": [
+          [
+            "01",
+            "10"
+          ],
+          [
+            "02",
+            "20"
+          ],
+          [
+            "03",
+            "30"
+          ],
+          [
+            "04",
+            "40"
+          ]
+        ]
+      },
+      {
+        "type": "chart",
+        "title": "选中区段的 SP 数值",
+        "unit": "SP",
+        "source": {
+          "table": 0,
+          "labelColumn": 0,
+          "valueColumn": 1
+        }
+      }
+    ],
+    "refs": [
+      "exp-rules"
+    ]
+  },
+  {
+    "id": "hell-group",
+    "group": "商城与规则",
+    "name": "深渊怪物组",
+    "ext": ".etc",
+    "path": "etc/hellparty.etc",
+    "focus": "深渊参数与怪物组",
+    "fields": [
+      [
+        "组索引",
+        "12"
+      ],
+      [
+        "基础值",
+        "100"
+      ],
+      [
+        "最小基础值",
+        "20"
+      ],
+      [
+        "最大基础值",
+        "200"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "flow",
+        "title": "深渊规则区段",
+        "items": [
+          [
+            "基础值",
+            "hellparty basic values"
+          ],
+          [
+            "难度",
+            "difficulty"
+          ],
+          [
+            "怪物组",
+            "hellparty monster group"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "分组与成员",
+        "cols": [
+          "组索引",
+          "组内顺序",
+          "成员原始编号"
+        ],
+        "rows": [
+          [
+            "12",
+            "1",
+            "1701"
+          ],
+          [
+            "12",
+            "2",
+            "1702"
+          ],
+          [
+            "18",
+            "1",
+            "1740"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "drop",
+      "world-drop"
+    ]
+  },
+  {
+    "id": "gun-defaults",
+    "group": "商城与规则",
+    "name": "枪械默认参数",
+    "ext": ".etc",
+    "path": "etc/gunnerdefaultguninfo.etc",
+    "focus": "枪械子类型参数",
+    "fields": [
+      [
+        "子类型",
+        "0"
+      ],
+      [
+        "字段块",
+        "integer"
+      ],
+      [
+        "选中位置",
+        "1"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "整数列",
+        "cols": [
+          "子类型",
+          "位置",
+          "原始值"
+        ],
+        "rows": [
+          [
+            "0",
+            "0",
+            "100"
+          ],
+          [
+            "0",
+            "1",
+            "12"
+          ],
+          [
+            "0",
+            "2",
+            "3"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "字符串列",
+        "cols": [
+          "子类型",
+          "位置",
+          "值"
+        ],
+        "rows": [
+          [
+            "0",
+            "0",
+            "shot_a"
+          ],
+          [
+            "0",
+            "1",
+            "shot_b"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "equip",
+      "animation"
+    ]
+  },
+  {
+    "id": "clear-reward",
+    "group": "商城与规则",
+    "name": "通关翻牌",
+    "ext": ".etc",
+    "path": "etc/itemdropinfo_clearreward.etc",
+    "focus": "通关奖励与组队加成",
+    "fields": [
+      [
+        "掉落概率数量",
+        "4"
+      ],
+      [
+        "奖励种类位置",
+        "2"
+      ],
+      [
+        "难度位置",
+        "1"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "奖励种类原始值",
+        "cols": [
+          "位置",
+          "掉落种类值",
+          "物品类型值"
+        ],
+        "rows": [
+          [
+            "1",
+            "60",
+            "45"
+          ],
+          [
+            "2",
+            "30",
+            "35"
+          ],
+          [
+            "3",
+            "10",
+            "20"
+          ]
+        ]
+      },
+      {
+        "type": "chart",
+        "title": "队伍人数掉落加成",
+        "labels": [
+          "1 人",
+          "2 人",
+          "3 人",
+          "4 人"
+        ],
+        "values": [
+          100,
+          110,
+          118,
+          125
+        ],
+        "unit": "原值"
+      },
+      {
+        "type": "flow",
+        "title": "区段顺序",
+        "items": [
+          [
+            "掉落",
+            "drop prob"
+          ],
+          [
+            "种类",
+            "drop kind prob"
+          ],
+          [
+            "难度",
+            "dungeon difficulty drop bonusrate"
+          ],
+          [
+            "队伍",
+            "party member drop bonusrate"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "drop",
+      "world-drop"
+    ]
+  },
+  {
+    "id": "world-drop",
+    "group": "商城与规则",
+    "name": "世界掉落",
+    "ext": ".etc",
+    "path": "etc/worlddrop.etc",
+    "focus": "按等级编辑世界掉落池",
+    "fields": [
+      [
+        "图表等级",
+        "20"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "等级行与物品配对",
+        "cols": [
+          "等级",
+          "掉落率",
+          "物品 1",
+          "权重 1",
+          "物品 2",
+          "权重 2"
+        ],
+        "rows": [
+          [
+            "10",
+            "50",
+            "3171",
+            "30",
+            "3172",
+            "10"
+          ],
+          [
+            "20",
+            "80",
+            "3171",
+            "40",
+            "3172",
+            "18"
+          ],
+          [
+            "30",
+            "100",
+            "3172",
+            "50",
+            "3173",
+            "22"
+          ]
+        ]
+      },
+      {
+        "type": "chart",
+        "title": "选中等级的物品权重",
+        "unit": "原值",
+        "source": {
+          "table": 0,
+          "matchField": 0,
+          "matchColumn": 0,
+          "pairs": [
+            [
+              2,
+              3
+            ],
+            [
+              4,
+              5
+            ]
+          ]
+        }
+      }
+    ],
+    "refs": [
+      "drop",
+      "equip"
+    ]
+  },
+  {
+    "id": "death-tower",
+    "group": "商城与规则",
+    "name": "死亡之塔奖励",
+    "ext": ".etc",
+    "path": "etc/deathtower.etc",
+    "focus": "通塔奖励权重",
+    "fields": [
+      [
+        "奖励卡数量",
+        "3"
+      ],
+      [
+        "金币权重",
+        "100"
+      ],
+      [
+        "经验权重",
+        "120"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "flow",
+        "title": "奖励区段",
+        "items": [
+          [
+            "物品",
+            "reward item prob"
+          ],
+          [
+            "金币",
+            "reward gold weight"
+          ],
+          [
+            "经验",
+            "reward exp weight"
+          ],
+          [
+            "卡牌",
+            "reward card num"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "经验权重序列",
+        "cols": [
+          "序位",
+          "普通奖励",
+          "幻影奖励"
+        ],
+        "rows": [
+          [
+            "1",
+            "100",
+            "80"
+          ],
+          [
+            "2",
+            "120",
+            "90"
+          ],
+          [
+            "3",
+            "150",
+            "105"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "clear-reward",
+      "exp-rules"
+    ]
+  },
+  {
+    "id": "exp-rules",
+    "group": "商城与规则",
+    "name": "经验系数",
+    "ext": ".etc",
+    "path": "etc/serverparameter.etc",
+    "focus": "怪物、通关与组队经验",
+    "fields": [
+      [
+        "选中区段",
+        "party user number exp bonusrate"
+      ],
+      [
+        "队伍人数",
+        "2"
+      ],
+      [
+        "经验系数原值",
+        "110"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "经验区段",
+        "cols": [
+          "适用来源",
+          "原生参数"
+        ],
+        "rows": [
+          [
+            "怪物",
+            "monster exp bonusrate"
+          ],
+          [
+            "通关",
+            "clear exp bonusrate"
+          ],
+          [
+            "组队",
+            "party user number exp bonusrate"
+          ],
+          [
+            "难度",
+            "dungeon difficulty exp bonusrate"
+          ]
+        ]
+      },
+      {
+        "type": "chart",
+        "title": "组队经验序列",
+        "labels": [
+          "1 人",
+          "2 人",
+          "3 人",
+          "4 人"
+        ],
+        "values": [
+          100,
+          110,
+          120,
+          130
+        ],
+        "unit": "原值"
+      }
+    ],
+    "refs": [
+      "clear-reward",
+      "skill-points"
+    ]
+  },
+  {
+    "id": "avatar-compose",
+    "group": "商城与规则",
+    "name": "装扮合成",
+    "ext": ".etc",
+    "path": "etc/compoundavatar_swordman.etc",
+    "focus": "职业与部位合成规则",
+    "fields": [
+      [
+        "职业",
+        "swordman"
+      ],
+      [
+        "部位",
+        "hat avatar"
+      ],
+      [
+        "品级区段",
+        "grade"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "layers",
+        "title": "部位参数",
+        "items": [
+          [
+            "帽子",
+            "hat avatar"
+          ],
+          [
+            "头发",
+            "hair avatar"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "品级与稀有概率",
+        "cols": [
+          "区段",
+          "权重位置",
+          "原始值"
+        ],
+        "rows": [
+          [
+            "rare rate",
+            "1",
+            "80"
+          ],
+          [
+            "rare rate",
+            "2",
+            "20"
+          ],
+          [
+            "upper rare rate",
+            "1",
+            "65"
+          ],
+          [
+            "upper rare rate",
+            "2",
+            "35"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "equip",
+      "cashshop"
+    ]
+  },
+  {
+    "id": "dismantle",
+    "group": "商城与规则",
+    "name": "装备分解",
+    "ext": ".etc",
+    "path": "etc/disjoint.etc",
+    "focus": "材料生成与元素引用",
+    "fields": [
+      [
+        "原生区段",
+        "cube index"
+      ],
+      [
+        "元素分组",
+        "fire element"
+      ],
+      [
+        "材料编号",
+        "3171"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "shelf",
+        "title": "晶块分组",
+        "items": [
+          [
+            "无属性",
+            "no element"
+          ],
+          [
+            "火属性",
+            "fire element"
+          ],
+          [
+            "水属性",
+            "water element"
+          ],
+          [
+            "光属性",
+            "light element"
+          ],
+          [
+            "暗属性",
+            "dark element"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "产物引用",
+        "cols": [
+          "元素",
+          "原值位置",
+          "物品编号"
+        ],
+        "rows": [
+          [
+            "无属性",
+            "1",
+            "3170"
+          ],
+          [
+            "火属性",
+            "1",
+            "3171"
+          ],
+          [
+            "水属性",
+            "1",
+            "3172"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "equip",
+      "upgrade"
+    ]
+  },
+  {
+    "id": "name-constraints",
+    "group": "商城与规则",
+    "name": "角色命名规则",
+    "ext": ".etc",
+    "path": "etc/invalidname.etc",
+    "focus": "字节范围与单值规则",
+    "fields": [
+      [
+        "规则范围",
+        "one byte range"
+      ],
+      [
+        "起始字节",
+        "0x00"
+      ],
+      [
+        "结束字节",
+        "0x1F"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "禁止区间",
+        "cols": [
+          "原生分组",
+          "起点",
+          "终点"
+        ],
+        "rows": [
+          [
+            "one byte range",
+            "0x00",
+            "0x1F"
+          ],
+          [
+            "two byte range",
+            "0x8140",
+            "0x8141"
+          ]
+        ]
+      },
+      {
+        "type": "keys",
+        "title": "独立字节项",
+        "items": [
+          [
+            "one byte",
+            "单字节列表"
+          ],
+          [
+            "two byte",
+            "双字节列表"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "word-filter",
+      "strings"
+    ]
+  },
+  {
+    "id": "word-filter",
+    "group": "商城与规则",
+    "name": "词语过滤",
+    "ext": ".etc",
+    "path": "etc/slangname.etc",
+    "focus": "名称过滤词与跳过字符",
+    "fields": [
+      [
+        "词语区段",
+        "SLANG"
+      ],
+      [
+        "选中词条",
+        "示例词甲"
+      ],
+      [
+        "跳过字符组",
+        "one byte skip char"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "过滤词条",
+        "cols": [
+          "原始顺序",
+          "匹配内容"
+        ],
+        "rows": [
+          [
+            "01",
+            "示例词甲"
+          ],
+          [
+            "02",
+            "示例词乙"
+          ],
+          [
+            "03",
+            "示例词丙"
+          ]
+        ]
+      },
+      {
+        "type": "keys",
+        "title": "跳过字符清单",
+        "items": [
+          [
+            "单字节",
+            "one byte skip char"
+          ],
+          [
+            "双字节",
+            "two byte skip char"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "name-constraints",
+      "strings"
+    ]
+  },
+  {
+    "id": "pvp-channels",
+    "group": "商城与规则",
+    "name": "决斗场频道",
+    "ext": ".etc",
+    "path": "etc/pvpchannellist.etc",
+    "focus": "服务器与段位范围",
+    "fields": [
+      [
+        "服务器编号",
+        "0"
+      ],
+      [
+        "最低段位",
+        "0"
+      ],
+      [
+        "最高段位",
+        "9"
+      ],
+      [
+        "频道分类原值",
+        "0"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "频道列表",
+        "cols": [
+          "服务器",
+          "频道名称",
+          "最低段位",
+          "最高段位",
+          "分类值"
+        ],
+        "rows": [
+          [
+            "0",
+            "初级练习",
+            "0",
+            "9",
+            "0"
+          ],
+          [
+            "0",
+            "中级对抗",
+            "10",
+            "19",
+            "1"
+          ],
+          [
+            "1",
+            "自由频道",
+            "0",
+            "29",
+            "4"
+          ]
+        ]
+      },
+      {
+        "type": "flow",
+        "title": "选中频道",
+        "items": [
+          [
+            "服务器",
+            "编号 0"
+          ],
+          [
+            "频道",
+            "初级练习"
+          ],
+          [
+            "准入区间",
+            "段位 0–9"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "practice-replay"
+    ]
+  },
+  {
+    "id": "practice-replay",
+    "group": "教学与活动",
+    "name": "练习回放",
+    "ext": ".rep",
+    "path": "etc/pvppracticecombo/replay/atfighter/combo728.rep",
+    "focus": "出生位置与快捷技能",
+    "fields": [
+      [
+        "角色横坐标",
+        "32"
+      ],
+      [
+        "对手横坐标",
+        "73"
+      ],
+      [
+        "选中技能槽",
+        "2"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "title": "练习场初始站位",
+        "variant": "map",
+        "items": [
+          [
+            "玩家",
+            "32,66"
+          ],
+          [
+            "练习对手",
+            "73,64"
+          ]
+        ]
+      },
+      {
+        "type": "keys",
+        "title": "快捷栏",
+        "items": [
+          [
+            "槽 1",
+            "quick skill · 101"
+          ],
+          [
+            "槽 2",
+            "quick skill · 102"
+          ],
+          [
+            "扩展槽 1",
+            "quick skill expend · 108"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "pvp-channels",
+      "tutorial-page"
+    ]
+  },
+  {
+    "id": "tutorial-page",
+    "group": "教学与活动",
+    "name": "教程图文页",
+    "ext": ".gdata .gdata_",
+    "path": "etc/guide/30.gdata",
+    "focus": "教程分页与图文顺序",
+    "fields": [
+      [
+        "教程索引",
+        "30"
+      ],
+      [
+        "选中页",
+        "2"
+      ],
+      [
+        "图像引用",
+        "guide/controller.img"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "pages",
+        "title": "分页导航",
+        "items": [
+          [
+            "第 1 页",
+            "操作简介"
+          ],
+          [
+            "第 2 页",
+            "方向与移动"
+          ],
+          [
+            "第 3 页",
+            "练习要点"
+          ]
+        ]
+      },
+      {
+        "type": "layers",
+        "title": "当前页内容块",
+        "items": [
+          [
+            "图片",
+            "image · guide/controller.img"
+          ],
+          [
+            "正文",
+            "text · 使用方向键移动"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "strings",
+      "practice-replay"
+    ]
+  },
+  {
+    "id": "random-affix",
+    "group": "商城与规则",
+    "name": "随机装备词条",
+    "ext": ".etc",
+    "path": "etc/randomoption/options/randomoptions_86_aura_magicalattack.etc",
+    "focus": "副本内生效的等级词条",
+    "fields": [
+      [
+        "生效区段",
+        "dungeon"
+      ],
+      [
+        "选中等级",
+        "2"
+      ],
+      [
+        "选中参数组",
+        "item aura"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "flow",
+        "title": "词条结构",
+        "items": [
+          [
+            "适用场景",
+            "dungeon"
+          ],
+          [
+            "词条配置",
+            "option"
+          ],
+          [
+            "分级数据",
+            "level"
+          ],
+          [
+            "光环参数",
+            "item aura"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "光环参数",
+        "cols": [
+          "等级段",
+          "参数序号",
+          "原始值"
+        ],
+        "rows": [
+          [
+            "1",
+            "1",
+            "80"
+          ],
+          [
+            "2",
+            "1",
+            "96"
+          ],
+          [
+            "3",
+            "1",
+            "112"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "equip",
+      "drop"
+    ]
+  },
+  {
+    "id": "npc-materials",
+    "group": "商城与规则",
+    "name": "NPC 材料索引",
+    "ext": ".tbl",
+    "path": "etc/materialitemwithnpc.tbl",
+    "focus": "NPC 与普通、重复材料索引",
+    "fields": [
+      [
+        "NPC 编号",
+        "25"
+      ],
+      [
+        "索引区段",
+        "normal index"
+      ],
+      [
+        "选中位置",
+        "1"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "普通材料",
+        "cols": [
+          "NPC",
+          "字段",
+          "材料索引"
+        ],
+        "rows": [
+          [
+            "25",
+            "normal index",
+            "3171"
+          ],
+          [
+            "25",
+            "normal index",
+            "3172"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "重复材料",
+        "cols": [
+          "NPC",
+          "字段",
+          "材料索引"
+        ],
+        "rows": [
+          [
+            "25",
+            "repeat index",
+            "3180"
+          ],
+          [
+            "25",
+            "repeat index",
+            "3181"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "shop",
+      "dismantle"
+    ]
+  },
+  {
+    "id": "tower-floors",
+    "group": "商城与规则",
+    "name": "绝望之塔楼层",
+    "ext": ".etc",
+    "path": "etc/towerofdespair.etc",
+    "focus": "楼层绑定与入场条件",
+    "fields": [
+      [
+        "最低等级",
+        "70"
+      ],
+      [
+        "可进入次数",
+        "1"
+      ],
+      [
+        "顶层",
+        "100"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "楼层绑定",
+        "cols": [
+          "楼层",
+          "地下城编号",
+          "原生区段"
+        ],
+        "rows": [
+          [
+            "1",
+            "5101",
+            "each layer matching dungeon"
+          ],
+          [
+            "2",
+            "5102",
+            "each layer matching dungeon"
+          ],
+          [
+            "3",
+            "5103",
+            "each layer matching dungeon"
+          ]
+        ]
+      },
+      {
+        "type": "timeline",
+        "title": "楼层索引",
+        "items": [
+          [
+            "一层",
+            "地下城 5101"
+          ],
+          [
+            "二层",
+            "地下城 5102"
+          ],
+          [
+            "三层",
+            "地下城 5103"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "death-tower",
+      "exp-rules"
+    ]
+  },
+  {
+    "id": "premium-rules",
+    "group": "商城与规则",
+    "name": "会员与特权",
+    "ext": ".etc",
+    "path": "etc/premiumlist.etc",
+    "focus": "期限及物品奖励",
+    "fields": [
+      [
+        "会员类型",
+        "1"
+      ],
+      [
+        "期限原值",
+        "7"
+      ],
+      [
+        "加成区段",
+        "bonus"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "权益参数",
+        "cols": [
+          "用途",
+          "区段",
+          "原始值"
+        ],
+        "rows": [
+          [
+            "疲劳",
+            "fatigue",
+            "10"
+          ],
+          [
+            "经验",
+            "exp",
+            "20"
+          ],
+          [
+            "期限",
+            "term",
+            "7"
+          ]
+        ]
+      },
+      {
+        "type": "shelf",
+        "title": "赠送物品",
+        "items": [
+          [
+            "物品 3171",
+            "items · 第 1 项"
+          ],
+          [
+            "物品 3172",
+            "items · 第 2 项"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "cashshop",
+      "exp-rules"
+    ]
+  },
+  {
+    "id": "index",
+    "group": "索引与文本",
+    "name": "资源编号索引",
+    "ext": ".lst",
+    "path": "map/map.lst",
+    "focus": "原生编号与相对路径",
+    "fields": [
+      [
+        "资源类别",
+        "地图"
+      ],
+      [
+        "选中编号",
+        "1201"
+      ],
+      [
+        "目标相对路径",
+        "hendonmyre/example.map"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "登记顺序",
+        "cols": [
+          "行次",
+          "编号",
+          "相对路径"
+        ],
+        "rows": [
+          [
+            "01",
+            "1200",
+            "hendonmyre/entrance.map"
+          ],
+          [
+            "02",
+            "1201",
+            "hendonmyre/example.map"
+          ],
+          [
+            "03",
+            "1201",
+            "hendonmyre/alternate.map"
+          ]
+        ]
+      },
+      {
+        "type": "flow",
+        "title": "双向引用",
+        "items": [
+          [
+            "列表",
+            "map/map.lst"
+          ],
+          [
+            "记录",
+            "编号 1201"
+          ],
+          [
+            "目标",
+            "map/hendonmyre/example.map"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "strings",
+      "inspect"
+    ]
+  },
+  {
+    "id": "strings",
+    "group": "索引与文本",
+    "name": "本地化字符串",
+    "ext": ".str",
+    "path": "monster/monster.kor.str",
+    "focus": "语言键与多行译文",
+    "fields": [
+      [
+        "语言",
+        "韩文"
+      ],
+      [
+        "文本键",
+        "sample_monster_name"
+      ],
+      [
+        "当前译文",
+        "巡逻哥布林"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "词条与译文",
+        "cols": [
+          "文本键",
+          "示例译文"
+        ],
+        "rows": [
+          [
+            "sample_monster_name",
+            "巡逻哥布林"
+          ],
+          [
+            "sample_monster_desc",
+            "在森林边缘巡逻。"
+          ]
+        ]
+      },
+      {
+        "type": "document",
+        "title": "选中词条预览",
+        "text": "巡逻哥布林\n在森林边缘巡逻。"
+      }
+    ],
+    "refs": [
+      "string-table",
+      "locale-index"
+    ]
+  },
+  {
+    "id": "string-table",
+    "group": "索引与文本",
+    "name": "共享字符串表",
+    "ext": ".bin",
+    "path": "stringtable.bin",
+    "focus": "索引与复用字符串",
+    "fields": [
+      [
+        "选中索引",
+        "1024"
+      ],
+      [
+        "字符串",
+        "[duration]"
+      ],
+      [
+        "原表位置",
+        "1024"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "字符串槽位",
+        "cols": [
+          "索引",
+          "内容",
+          "示例引用"
+        ],
+        "rows": [
+          [
+            "1023",
+            "[type]",
+            "类型标签"
+          ],
+          [
+            "1024",
+            "[duration]",
+            "持续时间标签"
+          ],
+          [
+            "1025",
+            "[name]",
+            "名称标签"
+          ]
+        ]
+      },
+      {
+        "type": "flow",
+        "title": "脚本解码",
+        "items": [
+          [
+            "B0 D0 脚本",
+            "标签 token"
+          ],
+          [
+            "字符串索引",
+            "1024"
+          ],
+          [
+            "解析文字",
+            "[duration]"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "index",
+      "strings"
+    ]
+  },
+  {
+    "id": "parameter-table",
+    "group": "索引与文本",
+    "name": "怪物基础参数表",
+    "ext": ".tbl",
+    "path": "monster/chaosmonsterbaseparameter.tbl",
+    "focus": "参数区段及原始列",
+    "fields": [
+      [
+        "表用途",
+        "怪物基础参数"
+      ],
+      [
+        "所选记录",
+        "2"
+      ],
+      [
+        "原始值",
+        "120"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "选中区段",
+        "cols": [
+          "序位",
+          "原始列 1",
+          "原始列 2",
+          "原始列 3"
+        ],
+        "rows": [
+          [
+            "01",
+            "1",
+            "100",
+            "16"
+          ],
+          [
+            "02",
+            "2",
+            "120",
+            "18"
+          ],
+          [
+            "03",
+            "3",
+            "140",
+            "22"
+          ]
+        ]
+      },
+      {
+        "type": "layers",
+        "title": "结构核对",
+        "items": [
+          [
+            "原始区段",
+            "保留标签与记录顺序"
+          ],
+          [
+            "列映射",
+            "核对版本后赋予字段名"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "inspect"
+    ]
+  },
+  {
+    "id": "locale-index",
+    "group": "索引与文本",
+    "name": "地区文件映射",
+    "ext": ".chi .jap .jpn .kor",
+    "path": "itemshop/itemshop.lst.jpn",
+    "focus": "基础资源与地区变体",
+    "fields": [
+      [
+        "地区后缀",
+        "jpn"
+      ],
+      [
+        "基础资源",
+        "itemshop/itemshop.lst"
+      ],
+      [
+        "内容类型",
+        "资源编号索引"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "变体路由示例",
+        "cols": [
+          "基础用途",
+          "地区文件",
+          "目标面板"
+        ],
+        "rows": [
+          [
+            "商店索引",
+            "itemshop.lst.jpn",
+            "资源编号索引"
+          ],
+          [
+            "商城清单",
+            "newcashshop.etc.chi",
+            "商城货架"
+          ],
+          [
+            "装备索引",
+            "equipment.lst.kor",
+            "资源编号索引"
+          ]
+        ]
+      },
+      {
+        "type": "flow",
+        "title": "定位字段",
+        "items": [
+          [
+            "拆分名称",
+            "识别地区后缀"
+          ],
+          [
+            "读取内容",
+            "核对基础格式"
+          ],
+          [
+            "载入面板",
+            "展示地区文件记录"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "index",
+      "cashshop"
+    ]
+  },
+  {
+    "id": "key-index",
+    "group": "索引与文本",
+    "name": "按键索引",
+    "ext": ".dat",
+    "path": "skill/rdarkeyindex.dat",
+    "focus": "动作名称与原始编号",
+    "fields": [
+      [
+        "键位编号",
+        "0"
+      ],
+      [
+        "动作名称",
+        "UP"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "keys",
+        "title": "按键",
+        "items": [
+          [
+            "0",
+            "UP"
+          ],
+          [
+            "1",
+            "DOWN"
+          ],
+          [
+            "2",
+            "LEFT"
+          ],
+          [
+            "3",
+            "RIGHT"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "文件行",
+        "cols": [
+          "编号",
+          "名称"
+        ],
+        "rows": [
+          [
+            "0",
+            "UP"
+          ],
+          [
+            "1",
+            "DOWN"
+          ],
+          [
+            "2",
+            "LEFT"
+          ],
+          [
+            "3",
+            "RIGHT"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "index"
+    ]
+  },
+  {
+    "id": "tool-config",
+    "group": "脚本与附件",
+    "name": "附带工具配置",
+    "ext": ".dat",
+    "path": "monster/newmonsters/goblin/throwgoblin/animation/config.dat",
+    "focus": "工具配置中的路径片段",
+    "fields": [
+      [
+        "片段类型",
+        "路径字节"
+      ],
+      [
+        "选中偏移",
+        "0"
+      ],
+      [
+        "结构状态",
+        "待核对尾部布局"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "document",
+        "title": "已观察到的前缀",
+        "text": "43 3A 5C 41 49 5C 53 63 72 69\n可打印片段：C:\\AI\\Scri"
+      },
+      {
+        "type": "table",
+        "title": "原生载荷区域",
+        "cols": [
+          "范围",
+          "证据",
+          "编辑状态"
+        ],
+        "rows": [
+          [
+            "文件起始",
+            "可打印的路径字节",
+            "拟议路径编辑"
+          ],
+          [
+            "后续区段",
+            "包含零字节",
+            "待确认结构"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "inspect"
+    ]
+  },
+  {
+    "id": "plain-text",
+    "group": "索引与文本",
+    "name": "纯文本文档",
+    "ext": ".txt .log",
+    "path": "stackable/stackablenumbersection.txt",
+    "focus": "逐行文本与行尾",
+    "fields": [
+      [
+        "文档类型",
+        "纯文本"
+      ],
+      [
+        "所选行",
+        "2"
+      ],
+      [
+        "行尾示例",
+        "CRLF"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "document",
+        "title": "正文示例",
+        "text": "消耗品编号分区\n10000–10999　恢复道具\n11000–11999　投掷道具"
+      },
+      {
+        "type": "table",
+        "title": "行定位",
+        "cols": [
+          "行",
+          "示例首词",
+          "分隔"
+        ],
+        "rows": [
+          [
+            "1",
+            "消耗品编号分区",
+            "CRLF"
+          ],
+          [
+            "2",
+            "10000–10999",
+            "CRLF"
+          ],
+          [
+            "3",
+            "11000–11999",
+            "文件末行"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "strings",
+      "inspect"
+    ]
+  },
+  {
+    "id": "rich-text",
+    "group": "索引与文本",
+    "name": "富文本文档",
+    "ext": ".rtf",
+    "path": "aicharacter/doc/apc function history.rtf",
+    "focus": "段落与文字样式",
+    "fields": [
+      [
+        "选中段落",
+        "2"
+      ],
+      [
+        "字重",
+        "常规"
+      ],
+      [
+        "对齐",
+        "左对齐"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "document",
+        "title": "版面示例",
+        "text": "APC 行为记录\n\n新增移动动作的判定说明。\n\n调整技能施放前的等待时间。"
+      },
+      {
+        "type": "table",
+        "title": "段落样式",
+        "cols": [
+          "段落",
+          "样式",
+          "文字"
+        ],
+        "rows": [
+          [
+            "1",
+            "标题",
+            "APC 行为记录"
+          ],
+          [
+            "2",
+            "正文",
+            "新增移动动作的判定说明。"
+          ],
+          [
+            "3",
+            "正文",
+            "调整技能施放前的等待时间。"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "plain-text"
+    ]
+  },
+  {
+    "id": "xml",
+    "group": "脚本与附件",
+    "name": "XML 节点",
+    "ext": ".xml",
+    "path": "character/swordman/dsanimation/settings.xml",
+    "focus": "有序节点与属性",
+    "fields": [
+      [
+        "选中节点",
+        "setting"
+      ],
+      [
+        "属性名",
+        "value"
+      ],
+      [
+        "属性值",
+        "12"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "layers",
+        "title": "示例节点树",
+        "items": [
+          [
+            "settings",
+            "根节点"
+          ],
+          [
+            "  setting",
+            "首个设置项"
+          ],
+          [
+            "  setting",
+            "第二个设置项"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "选中节点属性",
+        "cols": [
+          "顺序",
+          "名称",
+          "值"
+        ],
+        "rows": [
+          [
+            "1",
+            "name",
+            "preview"
+          ],
+          [
+            "2",
+            "value",
+            "12"
+          ]
+        ]
+      },
+      {
+        "type": "document",
+        "title": "片段示例",
+        "text": "\u003csetting name=\"preview\" value=\"12\" />"
+      }
+    ],
+    "refs": [
+      "plain-text"
+    ]
+  },
+  {
+    "id": "lua",
+    "group": "脚本与附件",
+    "name": "Lua 语句",
+    "ext": ".lua",
+    "path": "monster/kcontents3/theevildomgathering1/normal/smila_darkhigherspirit/ai/movecommand.lua",
+    "focus": "函数作用域与条件节点",
+    "fields": [
+      [
+        "示例函数",
+        "nextStep"
+      ],
+      [
+        "条件",
+        "distance > 50"
+      ],
+      [
+        "返回值",
+        "approach"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "flow",
+        "title": "示例语句路径",
+        "items": [
+          [
+            "函数入口",
+            "nextStep(distance)"
+          ],
+          [
+            "条件判断",
+            "distance > 50"
+          ],
+          [
+            "返回",
+            "approach 或 wait"
+          ]
+        ]
+      },
+      {
+        "type": "document",
+        "title": "Lua 示例",
+        "text": "local function nextStep(distance)\n  if distance > 50 then return \"approach\" end\n  return \"wait\"\nend"
+      }
+    ],
+    "refs": [
+      "plain-text",
+      "inspect"
+    ]
+  },
+  {
+    "id": "squirrel",
+    "group": "脚本与附件",
+    "name": "Squirrel 语句",
+    "ext": ".nut .nut(diff) .nut(copy) .alex .unt",
+    "path": "sqr/character/swordman/attack/wavefrenzy.nut",
+    "focus": "函数、局部变量与分支",
+    "fields": [
+      [
+        "示例函数",
+        "scaledPower"
+      ],
+      [
+        "参数",
+        "rank"
+      ],
+      [
+        "系数",
+        "2"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "flow",
+        "title": "示例语句树",
+        "items": [
+          [
+            "函数",
+            "scaledPower(rank)"
+          ],
+          [
+            "局部赋值",
+            "power = rank * 2"
+          ],
+          [
+            "返回",
+            "power"
+          ]
+        ]
+      },
+      {
+        "type": "document",
+        "title": "Squirrel 示例",
+        "text": "function scaledPower(rank) {\n    local power = rank * 2;\n    return power;\n}"
+      },
+      {
+        "type": "table",
+        "title": "不同命名下的脚本",
+        "cols": [
+          "后缀",
+          "实际文件",
+          "样本语法"
+        ],
+        "rows": [
+          [
+            ".nut",
+            "wavefrenzy.nut",
+            "Squirrel 脚本"
+          ],
+          [
+            ".alex",
+            "badending.alex",
+            "function / local / sq_IsUseSkill"
+          ],
+          [
+            ".unt",
+            "gluttonycrevasse.unt",
+            "\u003c- 赋值 / function"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "plain-text",
+      "inspect"
+    ]
+  },
+  {
+    "id": "empty",
+    "group": "脚本与附件",
+    "name": "空载荷占位",
+    "ext": "无后缀 .a",
+    "path": "etc/.empty.",
+    "focus": "空条目与目录位置",
+    "fields": [
+      [
+        "逻辑长度",
+        "0"
+      ],
+      [
+        "条目名称",
+        ".empty."
+      ],
+      [
+        "父目录",
+        "etc/"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "目录项",
+        "cols": [
+          "属性",
+          "内容"
+        ],
+        "rows": [
+          [
+            "虚拟路径",
+            "etc/.empty."
+          ],
+          [
+            "逻辑字节数",
+            "0"
+          ],
+          [
+            "正文",
+            "空"
+          ]
+        ]
+      },
+      {
+        "type": "flow",
+        "title": "定位",
+        "items": [
+          [
+            "目录",
+            "etc/"
+          ],
+          [
+            "条目",
+            ".empty."
+          ],
+          [
+            "正文",
+            "0 字节"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "已核实的空占位示例",
+        "cols": [
+          "条目名",
+          "类型",
+          "有效长度"
+        ],
+        "rows": [
+          [
+            "etc/.empty.",
+            "Legacy 空占位",
+            "0 字节"
+          ],
+          [
+            "character/mage/animation/zrr_ani/doll_mad/a.a",
+            "100 级包附件",
+            "0 字节"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "index",
+      "inspect"
+    ]
+  },
+  {
+    "id": "rar",
+    "group": "脚本与附件",
+    "name": "RAR 附件",
+    "ext": ".rar",
+    "path": "stackable/professional/bead/mj/mj.rar",
+    "focus": "归档静态目录",
+    "fields": [
+      [
+        "条目类型",
+        "包内附件"
+      ],
+      [
+        "成员视图",
+        "元数据示意"
+      ],
+      [
+        "格式识别",
+        "按归档标记核对"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "成员结构示意",
+        "cols": [
+          "字段",
+          "静态信息"
+        ],
+        "rows": [
+          [
+            "顺序",
+            "归档内原次序"
+          ],
+          [
+            "名称",
+            "成员原始名称"
+          ],
+          [
+            "体积",
+            "压缩与原始长度"
+          ]
+        ]
+      },
+      {
+        "type": "layers",
+        "title": "数据结构",
+        "items": [
+          [
+            "归档标记",
+            "签名与格式版本"
+          ],
+          [
+            "成员头",
+            "名称、长度等元数据"
+          ],
+          [
+            "数据段",
+            "成员载荷"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "inspect"
+    ]
+  },
+  {
+    "id": "executable",
+    "group": "脚本与附件",
+    "name": "程序附件",
+    "ext": ".exe",
+    "path": "passiveobject/character/fighter/animation/resizer.exe",
+    "focus": "可执行文件静态结构",
+    "fields": [
+      [
+        "附件名称",
+        "resizer.exe"
+      ],
+      [
+        "视图",
+        "静态元数据"
+      ],
+      [
+        "格式识别",
+        "读取头部与偏移"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "layers",
+        "title": "PE 结构示意",
+        "items": [
+          [
+            "DOS 头",
+            "MZ 与 PE 偏移"
+          ],
+          [
+            "PE 头",
+            "目标架构与节数量"
+          ],
+          [
+            "节表",
+            "各节名称与范围"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "静态字段示意",
+        "cols": [
+          "字段",
+          "含义"
+        ],
+        "rows": [
+          [
+            "Machine",
+            "目标机器类型"
+          ],
+          [
+            "NumberOfSections",
+            "节区数量"
+          ],
+          [
+            "SizeOfRawData",
+            "节区原始字节数"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "inspect"
+    ]
+  },
+  {
+    "id": "shortcut",
+    "group": "脚本与附件",
+    "name": "快捷方式附件",
+    "ext": ".lnk",
+    "path": "character/weapon.lnk",
+    "focus": "链接文件静态属性",
+    "fields": [
+      [
+        "文件名",
+        "weapon.lnk"
+      ],
+      [
+        "目标路径",
+        "读取静态字段"
+      ],
+      [
+        "视图",
+        "元数据示意"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "layers",
+        "title": "结构示意",
+        "items": [
+          [
+            "Header",
+            "链接标记"
+          ],
+          [
+            "LinkInfo",
+            "目标位置信息"
+          ],
+          [
+            "StringData",
+            "可选字符串"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "可选字段",
+        "cols": [
+          "字段类别",
+          "内容"
+        ],
+        "rows": [
+          [
+            "描述",
+            "原始字符串"
+          ],
+          [
+            "工作目录",
+            "路径字符串"
+          ],
+          [
+            "目标参数",
+            "参数字符串"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "inspect"
+    ]
+  },
+  {
+    "id": "inspect",
+    "group": "脚本与附件",
+    "name": "结构待识别",
+    "ext": "待识别",
+    "path": "monster/newmonsters/goblin/throwgoblin/animation/config.dat",
+    "focus": "原始结构与判定证据",
+    "fields": [
+      [
+        "识别状态",
+        "局部识别"
+      ],
+      [
+        "已确认",
+        "路径前缀"
+      ],
+      [
+        "待确认",
+        "零字节之后的字段边界"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "识别证据",
+        "cols": [
+          "项目",
+          "结果"
+        ],
+        "rows": [
+          [
+            "路径前缀",
+            "C:\\AI\\Scri…"
+          ],
+          [
+            "文件内含",
+            "零字节与后续载荷"
+          ],
+          [
+            "尾部字段",
+            "尚待格式验证"
+          ]
+        ]
+      },
+      {
+        "type": "flow",
+        "title": "对照步骤",
+        "items": [
+          [
+            "目录身份",
+            "定位原包和条目"
+          ],
+          [
+            "正文特征",
+            "核对签名与边界"
+          ],
+          [
+            "类型证实",
+            "使用对应专用面板"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "tool-config",
+      "index"
+    ]
+  },
+  {
+    "id": "marble",
+    "group": "活动与扩展",
+    "name": "棋盘活动",
+    "ext": ".blu .bm .bt",
+    "path": "event/bluemarble/bluemarble.blu",
+    "focus": "棋盘入场、地图与格子",
+    "fields": [
+      [
+        "玩家上限",
+        "4"
+      ],
+      [
+        "最低入场等级",
+        "15"
+      ],
+      [
+        "入场次数",
+        "2"
+      ],
+      [
+        "选中格类型",
+        "jump"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "variant": "map",
+        "title": "棋盘格位置示意",
+        "items": [
+          [
+            "起点",
+            "18,65"
+          ],
+          [
+            "格子 1",
+            "39,65"
+          ],
+          [
+            "跳跃格",
+            "62,65"
+          ],
+          [
+            "格子 3",
+            "62,36"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "三个文件的职责",
+        "cols": [
+          "文件",
+          "核对过的区段"
+        ],
+        "rows": [
+          [
+            "bluemarble.blu",
+            "player max / dice value"
+          ],
+          [
+            "map/1.bm",
+            "tile"
+          ],
+          [
+            "tile/jump.bt",
+            "type"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "index",
+      "inspect"
+    ]
+  },
+  {
+    "id": "skill-layout",
+    "group": "活动与扩展",
+    "name": "客户端技能树布局",
+    "ext": ".co",
+    "path": "clientonly/skilltree/swordman_sp.co",
+    "focus": "职业技能图标定位",
+    "fields": [
+      [
+        "角色职业",
+        "swordman"
+      ],
+      [
+        "技能索引",
+        "120"
+      ],
+      [
+        "图标位置",
+        "3,2"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "variant": "ui",
+        "title": "图标排列示意",
+        "items": [
+          [
+            "技能 101",
+            "27,24"
+          ],
+          [
+            "技能 120",
+            "55,47"
+          ],
+          [
+            "技能 140",
+            "76,71"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "技能节点",
+        "cols": [
+          "索引",
+          "图标 X",
+          "图标 Y"
+        ],
+        "rows": [
+          [
+            "101",
+            "2",
+            "1"
+          ],
+          [
+            "120",
+            "3",
+            "2"
+          ],
+          [
+            "140",
+            "4",
+            "3"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "skill-points",
+      "key-index"
+    ]
+  },
+  {
+    "id": "chat-emote",
+    "group": "活动与扩展",
+    "name": "聊天表情",
+    "ext": ".emo",
+    "path": "chatemoticon/level1_1.emo",
+    "focus": "快捷短语与动画",
+    "fields": [
+      [
+        "表情类型",
+        "1"
+      ],
+      [
+        "动画示例",
+        "emote.ani"
+      ],
+      [
+        "宏示例",
+        "/招手"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "keys",
+        "title": "触发短语",
+        "items": [
+          [
+            "宏",
+            "/招手"
+          ],
+          [
+            "表情类型",
+            "1"
+          ]
+        ]
+      },
+      {
+        "type": "flow",
+        "title": "表情引用",
+        "items": [
+          [
+            "输入短语",
+            "macro"
+          ],
+          [
+            "匹配表情",
+            "type"
+          ],
+          [
+            "播放引用",
+            "ani"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "animation",
+      "strings"
+    ]
+  },
+  {
+    "id": "expert-job",
+    "group": "活动与扩展",
+    "name": "副职业",
+    "ext": ".exj",
+    "path": "character/expertjob/alchemist.exj",
+    "focus": "前置任务、放弃费用与制作",
+    "fields": [
+      [
+        "副职业",
+        "炼金术师"
+      ],
+      [
+        "原生区段",
+        "compound rate"
+      ],
+      [
+        "选中位置",
+        "2"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "制作与成长",
+        "cols": [
+          "原生区段",
+          "示例位置",
+          "原始值"
+        ],
+        "rows": [
+          [
+            "expertness exp",
+            "1",
+            "100"
+          ],
+          [
+            "compound rate",
+            "2",
+            "80"
+          ],
+          [
+            "giveup cost",
+            "1",
+            "15000"
+          ]
+        ]
+      },
+      {
+        "type": "flow",
+        "title": "条件与制作参数",
+        "items": [
+          [
+            "前置任务",
+            "clear quests"
+          ],
+          [
+            "熟练度",
+            "expertness exp"
+          ],
+          [
+            "合成",
+            "compound rate"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "index"
+    ]
+  },
+  {
+    "id": "guide-index",
+    "group": "活动与扩展",
+    "name": "教程例外清单",
+    "ext": ".glist",
+    "path": "etc/guide/guidelist.glist",
+    "focus": "提示与教程例外",
+    "fields": [
+      [
+        "选中集合",
+        "guide exception"
+      ],
+      [
+        "记录序位",
+        "1"
+      ],
+      [
+        "记录值",
+        "30"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "区段清单",
+        "cols": [
+          "集合",
+          "序位",
+          "原始值"
+        ],
+        "rows": [
+          [
+            "notice exception",
+            "1",
+            "10"
+          ],
+          [
+            "guide exception",
+            "1",
+            "30"
+          ],
+          [
+            "guide exception",
+            "2",
+            "31"
+          ]
+        ]
+      },
+      {
+        "type": "pages",
+        "title": "清单位置",
+        "items": [
+          [
+            "提示例外",
+            "notice exception"
+          ],
+          [
+            "教程例外",
+            "guide exception"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "tutorial-page",
+      "index"
+    ]
+  },
+  {
+    "id": "pvp-missions",
+    "group": "活动与扩展",
+    "name": "决斗场任务",
+    "ext": ".msn",
+    "path": "pvp_mission/general/general_mission067.msn",
+    "focus": "段位范围与任务链",
+    "fields": [
+      [
+        "任务种类",
+        "1"
+      ],
+      [
+        "任务品级",
+        "2"
+      ],
+      [
+        "前置任务",
+        "66"
+      ],
+      [
+        "后续任务",
+        "68"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "flow",
+        "title": "任务链示意",
+        "items": [
+          [
+            "任务 066",
+            "prev mission"
+          ],
+          [
+            "当前任务 067",
+            "名称与条件文本"
+          ],
+          [
+            "任务 068",
+            "next mission"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "条件区段",
+        "cols": [
+          "字段",
+          "起点示例",
+          "终点示例"
+        ],
+        "rows": [
+          [
+            "rank range",
+            "1",
+            "9"
+          ],
+          [
+            "rate range",
+            "30",
+            "70"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "strings",
+      "pvp-channels"
+    ]
+  },
+  {
+    "id": "equipment-aura",
+    "group": "活动与扩展",
+    "name": "装备光环",
+    "ext": ".ora",
+    "path": "aura/equipmentaura/rod_superarmor.ora",
+    "focus": "范围、持续与结束方式",
+    "fields": [
+      [
+        "光环类型",
+        "1"
+      ],
+      [
+        "范围原值",
+        "120"
+      ],
+      [
+        "持续时间原值",
+        "3000"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "variant": "actor",
+        "title": "效果范围示意",
+        "items": [
+          [
+            "装备持有者",
+            "48,63"
+          ],
+          [
+            "范围边界",
+            "77,63"
+          ]
+        ]
+      },
+      {
+        "type": "timeline",
+        "title": "光环参数",
+        "items": [
+          [
+            "范围",
+            "range"
+          ],
+          [
+            "持续",
+            "duration"
+          ],
+          [
+            "事件时点",
+            "event time"
+          ],
+          [
+            "终止",
+            "destroy method"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "equip"
+    ]
+  },
+  {
+    "id": "region-towns",
+    "group": "活动与扩展",
+    "name": "区域城镇",
+    "ext": ".rgn",
+    "path": "region/warfare.rgn",
+    "focus": "区域名称、城镇与小地图",
+    "fields": [
+      [
+        "名称示例",
+        "战争区域"
+      ],
+      [
+        "英文名示例",
+        "Warfare"
+      ],
+      [
+        "选中城镇序位",
+        "1"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "variant": "minimap",
+        "title": "小地图示意",
+        "items": [
+          [
+            "城镇 1",
+            "27,57"
+          ],
+          [
+            "城镇 2",
+            "63,34"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "区域区段",
+        "cols": [
+          "字段",
+          "内容"
+        ],
+        "rows": [
+          [
+            "towns",
+            "城镇原始引用列表"
+          ],
+          [
+            "name",
+            "名称"
+          ],
+          [
+            "english name",
+            "英文名称"
+          ],
+          [
+            "minimap",
+            "小地图引用"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "index",
+      "strings"
+    ]
+  },
+  {
+    "id": "stage-map",
+    "group": "活动与扩展",
+    "name": "关卡选择图",
+    "ext": ".stm",
+    "path": "stagemap/advancealtar.stm",
+    "focus": "选关底图与阶段插槽",
+    "fields": [
+      [
+        "选中区域",
+        "1"
+      ],
+      [
+        "插槽类型",
+        "2"
+      ],
+      [
+        "选中阶段",
+        "3"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "variant": "map",
+        "title": "选关位置示意",
+        "items": [
+          [
+            "区域 1",
+            "25,64"
+          ],
+          [
+            "插槽 2",
+            "50,45"
+          ],
+          [
+            "阶段 3",
+            "76,32"
+          ]
+        ]
+      },
+      {
+        "type": "layers",
+        "title": "显示图层",
+        "items": [
+          [
+            "背景",
+            "map image"
+          ],
+          [
+            "插槽",
+            "slot image"
+          ],
+          [
+            "追加图像",
+            "append image"
+          ],
+          [
+            "阶段信息",
+            "stage"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "index"
+    ]
+  },
+  {
+    "id": "ui-position",
+    "group": "活动与扩展",
+    "name": "界面定位数据",
+    "ext": ".pos",
+    "path": "ui/japan/emblemcompound/emblemcompoundnotice.pos",
+    "focus": "控件索引与布局坐标",
+    "fields": [
+      [
+        "数据块",
+        "UIDATA"
+      ],
+      [
+        "索引",
+        "2"
+      ],
+      [
+        "选中位置",
+        "160,90"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "stage",
+        "variant": "ui",
+        "title": "布局定位示意",
+        "items": [
+          [
+            "主区域",
+            "46,40"
+          ],
+          [
+            "控件 1",
+            "35,60"
+          ],
+          [
+            "控件 2",
+            "63,60"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "原生数据块",
+        "cols": [
+          "区段",
+          "核实标签"
+        ],
+        "rows": [
+          [
+            "MAIN",
+            "TILETYPE / POS / UNITNUMBER"
+          ],
+          [
+            "UIDATA",
+            "INDEX"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "inspect"
+    ]
+  },
+  {
+    "id": "event-gift",
+    "group": "活动与扩展",
+    "name": "创角赠礼活动",
+    "ext": ".evt",
+    "path": "event/createcharactergift.evt",
+    "focus": "职业限制、奖励与有效期",
+    "fields": [
+      [
+        "适用职业",
+        "swordman"
+      ],
+      [
+        "奖励物品示例",
+        "3171"
+      ],
+      [
+        "新账号开始时间",
+        "2026-11-01"
+      ],
+      [
+        "新账号结束时间",
+        "2026-11-30"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "timeline",
+        "title": "活动窗口",
+        "items": [
+          [
+            "开放",
+            "new account event start time"
+          ],
+          [
+            "截止",
+            "new account event end time"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "奖励与文案",
+        "cols": [
+          "用途",
+          "原生区段"
+        ],
+        "rows": [
+          [
+            "适用职业",
+            "apply job"
+          ],
+          [
+            "奖励物品",
+            "item"
+          ],
+          [
+            "标题",
+            "create title"
+          ],
+          [
+            "正文",
+            "create text"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "equip",
+      "strings"
+    ]
+  },
+  {
+    "id": "appendage",
+    "group": "活动与扩展",
+    "name": "附加状态",
+    "ext": ".apd",
+    "path": "appendage/equipment/644.apd",
+    "focus": "增益、图标与叠加限制",
+    "fields": [
+      [
+        "类型",
+        "1"
+      ],
+      [
+        "持续原值",
+        "3000"
+      ],
+      [
+        "最大叠加",
+        "3"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "layers",
+        "title": "状态区段",
+        "items": [
+          [
+            "效果",
+            "buff"
+          ],
+          [
+            "图标",
+            "icon image"
+          ],
+          [
+            "整数参数",
+            "int data"
+          ],
+          [
+            "字符串参数",
+            "string data"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "维持参数",
+        "cols": [
+          "区段",
+          "示例原始值"
+        ],
+        "rows": [
+          [
+            "duration",
+            "3000"
+          ],
+          [
+            "max overlap",
+            "3"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "equip"
+    ]
+  },
+  {
+    "id": "combo",
+    "group": "活动与扩展",
+    "name": "连击参数",
+    "ext": ".cmb",
+    "path": "skill/demonicswordman.cmb",
+    "focus": "连击冷却与伤害加成",
+    "fields": [
+      [
+        "平均冷却原值",
+        "100"
+      ],
+      [
+        "效果时间原值",
+        "1200"
+      ],
+      [
+        "选中序位",
+        "2"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "连击序列",
+        "cols": [
+          "序号",
+          "冷却原值",
+          "伤害加成原值"
+        ],
+        "rows": [
+          [
+            "1",
+            "120",
+            "10"
+          ],
+          [
+            "2",
+            "100",
+            "15"
+          ],
+          [
+            "3",
+            "80",
+            "20"
+          ]
+        ]
+      },
+      {
+        "type": "timeline",
+        "title": "连击区段",
+        "items": [
+          [
+            "冷却序列",
+            "combo cool"
+          ],
+          [
+            "伤害加成",
+            "combo damage bonus"
+          ],
+          [
+            "效果时长",
+            "combo effect time"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "skill-points"
+    ]
+  },
+  {
+    "id": "quick-party",
+    "group": "活动与扩展",
+    "name": "快速组队地下城",
+    "ext": ".dl",
+    "path": "ui/rapidparty/dungeonlist.dl",
+    "focus": "地下城分组与等级",
+    "fields": [
+      [
+        "分组名称示例",
+        "示例地下城组"
+      ],
+      [
+        "等级原值",
+        "20"
+      ],
+      [
+        "地下城引用",
+        "1001"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "layers",
+        "title": "组结构",
+        "items": [
+          [
+            "分组",
+            "group"
+          ],
+          [
+            "名称",
+            "name"
+          ],
+          [
+            "等级",
+            "level"
+          ],
+          [
+            "地下城",
+            "dungeon"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "组内引用",
+        "cols": [
+          "序号",
+          "地下城编号"
+        ],
+        "rows": [
+          [
+            "1",
+            "1001"
+          ],
+          [
+            "2",
+            "1003"
+          ],
+          [
+            "3",
+            "1008"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "index"
+    ]
+  },
+  {
+    "id": "event-button",
+    "group": "活动与扩展",
+    "name": "活动信息按钮",
+    "ext": ".evn",
+    "path": "ui/event/informationbuttoninfo.evn",
+    "focus": "按钮图像索引与提示",
+    "fields": [
+      [
+        "按钮 ID",
+        "0"
+      ],
+      [
+        "图像起始索引",
+        "1"
+      ],
+      [
+        "提示状态",
+        "enable"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "shelf",
+        "title": "活动信息按钮",
+        "items": [
+          [
+            "按钮 0",
+            "图像起始索引 1"
+          ],
+          [
+            "按钮 1",
+            "图像起始索引 4"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "提示记录",
+        "cols": [
+          "ID",
+          "原生字段",
+          "原始内容"
+        ],
+        "rows": [
+          [
+            "0",
+            "tooltip",
+            "enable"
+          ],
+          [
+            "0",
+            "后续 token",
+            "@9(20)"
+          ],
+          [
+            "0",
+            "后续 token",
+            "@10(432413)"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "strings",
+      "inspect"
+    ]
+  },
+  {
+    "id": "effect-points",
+    "group": "活动与扩展",
+    "name": "特效点序列",
+    "ext": ".hsp",
+    "path": "character/thief/effect/animation/slantcutlbswingup.hsp",
+    "focus": "点数量、循环与原始记录",
+    "fields": [
+      [
+        "点数量",
+        "2"
+      ],
+      [
+        "循环原值",
+        "0"
+      ],
+      [
+        "选中记录",
+        "1"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "timeline",
+        "title": "点记录顺序",
+        "items": [
+          [
+            "点 1",
+            "前三项整数，后两项浮点"
+          ],
+          [
+            "点 2",
+            "前三项整数，后两项浮点"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "point datas · 原始列",
+        "cols": [
+          "点",
+          "整数 1",
+          "整数 2",
+          "整数 3",
+          "浮点 1",
+          "浮点 2"
+        ],
+        "rows": [
+          [
+            "1",
+            "220",
+            "88",
+            "42",
+            "0",
+            "-1"
+          ],
+          [
+            "2",
+            "0",
+            "-9",
+            "63",
+            "-530",
+            "5"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "animation",
+      "inspect"
+    ]
+  },
+  {
+    "id": "raid-settings",
+    "group": "活动与扩展",
+    "name": "活动副本参数",
+    "ext": ".info",
+    "path": "event/dualraid/dualraid.info",
+    "focus": "活动副本入口与奖励规则",
+    "fields": [
+      [
+        "普通副本编号",
+        "3049"
+      ],
+      [
+        "Boss 副本编号",
+        "3050"
+      ],
+      [
+        "队伍数",
+        "2"
+      ],
+      [
+        "所需疲劳",
+        "10"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "双队副本参数",
+        "cols": [
+          "区段",
+          "原始值"
+        ],
+        "rows": [
+          [
+            "team count",
+            "2"
+          ],
+          [
+            "user count",
+            "3"
+          ],
+          [
+            "required fatigue",
+            "10"
+          ],
+          [
+            "clear bonus rate",
+            "120"
+          ],
+          [
+            "fail bonus rate",
+            "80"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "竞速副本参数 · racingdungeon.info",
+        "cols": [
+          "区段",
+          "原始值"
+        ],
+        "rows": [
+          [
+            "dungeon start condition member count",
+            "3"
+          ],
+          [
+            "enter condition level lower",
+            "10"
+          ],
+          [
+            "enter condition level upper",
+            "85"
+          ],
+          [
+            "require fatigue",
+            "4"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "index",
+      "clear-reward"
+    ]
+  },
+  {
+    "id": "material-output",
+    "group": "活动与扩展",
+    "name": "材料产出组",
+    "ext": ".vm",
+    "path": "etc/pcroom3.vm",
+    "focus": "材料输入与产出清单",
+    "fields": [
+      [
+        "组号",
+        "1"
+      ],
+      [
+        "材料编号",
+        "690000176"
+      ],
+      [
+        "材料原始数量",
+        "1"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "flow",
+        "title": "选中组",
+        "items": [
+          [
+            "输入",
+            "material · 690000176"
+          ],
+          [
+            "分组",
+            "group num · 1"
+          ],
+          [
+            "产出清单",
+            "output"
+          ]
+        ]
+      },
+      {
+        "type": "table",
+        "title": "output · 四项原始记录",
+        "cols": [
+          "序位",
+          "原始列 1",
+          "原始列 2",
+          "原始列 3",
+          "原始列 4"
+        ],
+        "rows": [
+          [
+            "1",
+            "690000183",
+            "1",
+            "1",
+            "0"
+          ],
+          [
+            "2",
+            "690000184",
+            "50",
+            "1",
+            "0"
+          ],
+          [
+            "3",
+            "690000182",
+            "150",
+            "1",
+            "0"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "equip",
+      "index"
+    ]
+  },
+  {
+    "id": "backup-compare",
+    "group": "脚本与附件",
+    "name": "备份版本比对",
+    "ext": ".bak .bk",
+    "path": "equipment/character/mage/weapon/spear/spr_33107.equ.bak",
+    "focus": "备份与同包对应条目",
+    "fields": [
+      [
+        "备份后缀",
+        ".bak"
+      ],
+      [
+        "对应类型",
+        ".equ"
+      ],
+      [
+        "对照包",
+        "70S2"
+      ]
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "title": "逻辑载荷对照 · SHA-256 前缀",
+        "cols": [
+          "同包条目",
+          "逻辑字节",
+          "摘要前 12 位"
+        ],
+        "rows": [
+          [
+            "spr_33107.equ.bak",
+            "1587",
+            "8324a34045fc"
+          ],
+          [
+            "spr_33107.equ",
+            "1547",
+            "859d503b32ad"
+          ],
+          [
+            "hud.ui.bk",
+            "807",
+            "4d1583acade9"
+          ],
+          [
+            "hud.ui",
+            "787",
+            "bdfb63462a99"
+          ]
+        ]
+      },
+      {
+        "type": "flow",
+        "title": "版本定位",
+        "items": [
+          [
+            "保存原名",
+            ".equ.bak / .ui.bk"
+          ],
+          [
+            "查找对应文件",
+            "同目录、去掉一层备份后缀"
+          ],
+          [
+            "对照内容",
+            "两端分别读取并核对底层类型"
+          ]
+        ]
+      }
+    ],
+    "refs": [
+      "equip",
+      "inspect"
+    ]
+  }
+]</script>
+<script id="suffix-data" type="application/json">[
+  [
+    "(无后缀)",
+    340
+  ],
+  [
+    ".a",
+    4
+  ],
+  [
+    ".act",
+    134134
+  ],
+  [
+    ".act(diff)",
+    526
+  ],
+  [
+    ".ai",
+    37004
+  ],
+  [
+    ".ai(diff)",
+    110
+  ],
+  [
+    ".aic",
+    3145
+  ],
+  [
+    ".alex",
+    10
+  ],
+  [
+    ".als",
+    35287
+  ],
+  [
+    ".als(diff)",
+    32
+  ],
+  [
+    ".als__",
+    3
+  ],
+  [
+    ".ani",
+    1369150
+  ],
+  [
+    ".ani(copy)",
+    193
+  ],
+  [
+    ".ani(diff)",
+    1783
+  ],
+  [
+    ".ani(diff)(diff)",
+    1
+  ],
+  [
+    ".ani__",
+    4
+  ],
+  [
+    ".ani_new",
+    6
+  ],
+  [
+    ".apd",
+    2089
+  ],
+  [
+    ".atk",
+    40398
+  ],
+  [
+    ".atk(diff)",
+    137
+  ],
+  [
+    ".bak",
+    24
+  ],
+  [
+    ".bin",
+    3
+  ],
+  [
+    ".bk",
+    2
+  ],
+  [
+    ".blu",
+    3
+  ],
+  [
+    ".bm",
+    15
+  ],
+  [
+    ".bt",
+    47
+  ],
+  [
+    ".cam",
+    1
+  ],
+  [
+    ".cbt",
+    32
+  ],
+  [
+    ".chi",
+    12
+  ],
+  [
+    ".chr",
+    52
+  ],
+  [
+    ".cmb",
+    3
+  ],
+  [
+    ".co",
+    99
+  ],
+  [
+    ".cre",
+    936
+  ],
+  [
+    ".dat",
+    24
+  ],
+  [
+    ".dgn",
+    1417
+  ],
+  [
+    ".dgn(diff)",
+    2
+  ],
+  [
+    ".dl",
+    3
+  ],
+  [
+    ".emo",
+    108
+  ],
+  [
+    ".equ",
+    275251
+  ],
+  [
+    ".equ(diff)",
+    10
+  ],
+  [
+    ".etc",
+    1959
+  ],
+  [
+    ".evn",
+    3
+  ],
+  [
+    ".evt",
+    246
+  ],
+  [
+    ".exe",
+    20
+  ],
+  [
+    ".exj",
+    12
+  ],
+  [
+    ".gdata",
+    225
+  ],
+  [
+    ".gdata_",
+    3
+  ],
+  [
+    ".glist",
+    3
+  ],
+  [
+    ".hsp",
+    18
+  ],
+  [
+    ".img",
+    9
+  ],
+  [
+    ".info",
+    6
+  ],
+  [
+    ".jap",
+    15
+  ],
+  [
+    ".jpn",
+    3
+  ],
+  [
+    ".key",
+    34988
+  ],
+  [
+    ".kor",
+    18
+  ],
+  [
+    ".lay",
+    46
+  ],
+  [
+    ".lnk",
+    1
+  ],
+  [
+    ".log",
+    366
+  ],
+  [
+    ".lst",
+    391
+  ],
+  [
+    ".lua",
+    420
+  ],
+  [
+    ".map",
+    15613
+  ],
+  [
+    ".map(diff)",
+    1
+  ],
+  [
+    ".mm",
+    36
+  ],
+  [
+    ".mob",
+    11463
+  ],
+  [
+    ".mob(diff)",
+    38
+  ],
+  [
+    ".msn",
+    378
+  ],
+  [
+    ".npc",
+    1345
+  ],
+  [
+    ".nut",
+    1555
+  ],
+  [
+    ".nut(copy)",
+    1
+  ],
+  [
+    ".nut(diff)",
+    1
+  ],
+  [
+    ".obj",
+    49465
+  ],
+  [
+    ".obj(diff)",
+    234
+  ],
+  [
+    ".obj(diff)(diff)",
+    1
+  ],
+  [
+    ".ora",
+    36
+  ],
+  [
+    ".pet",
+    9
+  ],
+  [
+    ".pos",
+    16
+  ],
+  [
+    ".ptl",
+    24505
+  ],
+  [
+    ".ptl(diff)",
+    92
+  ],
+  [
+    ".qst",
+    18744
+  ],
+  [
+    ".rar",
+    2
+  ],
+  [
+    ".rep",
+    1452
+  ],
+  [
+    ".rgn",
+    33
+  ],
+  [
+    ".rtf",
+    48
+  ],
+  [
+    ".sd",
+    77
+  ],
+  [
+    ".shp",
+    475
+  ],
+  [
+    ".skl",
+    8527
+  ],
+  [
+    ".skl(diff)",
+    2
+  ],
+  [
+    ".stk",
+    47391
+  ],
+  [
+    ".stm",
+    3
+  ],
+  [
+    ".str",
+    234
+  ],
+  [
+    ".tbl",
+    279
+  ],
+  [
+    ".til",
+    32149
+  ],
+  [
+    ".til(diff)",
+    24
+  ],
+  [
+    ".tlk",
+    9
+  ],
+  [
+    ".twn",
+    124
+  ],
+  [
+    ".txt",
+    549
+  ],
+  [
+    ".ui",
+    1002
+  ],
+  [
+    ".unt",
+    1
+  ],
+  [
+    ".vm",
+    9
+  ],
+  [
+    ".wdm",
+    143
+  ],
+  [
+    ".wrd",
+    422
+  ],
+  [
+    ".xml",
+    6
+  ]
+]</script>
+<script>
+/* Pixel illustrations for the offline resource workbench. All geometry is in a 272 × 168 artboard. */
+function paintStage(canvas, variant, zoom = 1, frame = 0) {
+  const bounds = canvas.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return;
+  const ratio = Math.min(4, Math.max(1, window.devicePixelRatio || 1));
+  const width = Math.max(1, Math.round(bounds.width * ratio));
+  const height = Math.max(1, Math.round(bounds.height * ratio));
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  const target = canvas.getContext('2d');
+  if (!target) return;
+  const art = document.createElement('canvas');
+  art.width = 272;
+  art.height = 168;
+  const ctx = art.getContext('2d');
+  const tick = ((Math.floor(Number(frame) || 0) % 48) + 48) % 48;
+  const phase = tick * Math.PI / 24;
+  const tau = Math.PI * 2;
+
+  function box(x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+  function shape(color, points) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(points[0], points[1]);
+    for (let i = 2; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
+    ctx.closePath();
+    ctx.fill();
+  }
+  function line(x1, y1, x2, y2, color, weight = 1) {
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1))));
+    for (let i = 0; i <= steps; i++)
+      box(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps, weight, weight, color);
+  }
+  function oval(x, y, rx, ry, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, tau); ctx.fill();
+  }
+  function halo(x, y, radius, rgb, alpha) {
+    const light = ctx.createRadialGradient(x, y, 1, x, y, radius);
+    light.addColorStop(0, 'rgba(' + rgb + ',' + alpha + ')');
+    light.addColorStop(1, 'rgba(' + rgb + ',0)');
+    ctx.fillStyle = light;
+    ctx.fillRect(x-radius, y-radius, radius*2, radius*2);
+  }
+  function sparkle(x, y, color, radius = 2) {
+    box(x - radius, y, radius * 2 + 1, 1, color);
+    box(x, y - radius, 1, radius * 2 + 1, color);
+  }
+  function corners(x, y, w, h, color, length = 6) {
+    for (const [a, b, dx, dy] of [[x,y,1,1],[x+w,y,-1,1],[x,y+h,1,-1],[x+w,y+h,-1,-1]]) {
+      line(a,b,a+dx*length,b,color); line(a,b,a,b+dy*length,color);
+    }
+  }
+
+  function gear() {
+    halo(141,76,86,'36,185,158',0.22);
+    oval(134,145,55,3,'rgba(4,17,21,.49)');
+    for (let i=0; i<35; i++) {
+      const x=51+(i*61)%169, y=18+(i*43)%122;
+      box(x,y,i%7===0?2:1,1,i%3?'#315551':'#4d7565');
+    }
+    corners(68,13,137,143,'#4c7568',8);
+    ctx.save();
+    ctx.translate(134,88);
+    ctx.rotate(0.64);
+    // Silhouette includes the sharpened tip, the ricasso and the two guard shoulders.
+    shape('#091d24',[0,-91,9,-65,9,-42,7,-39,7,13,10,18,8,24,-8,24,-10,18,-8,13,-8,-43,-5,-49,-6,-62]);
+    shape('#33756f',[0,-87,6,-65,6,-43,4,-39,5,12,8,18,5,21,-5,21,-7,17,-6,12,-6,-42,-3,-49,-4,-61]);
+    shape('#aad6ba',[0,-87,-4,-61,-3,-48,-6,-42,-6,13,-2,17,0,10,1,-53]);
+    shape('#d5f5d1',[0,-87,-2,-61,0,-47,1,-55]);
+    shape('#558f84',[0,-82,6,-64,6,-43,4,-39,4,14,1,10,1,-44]);
+    shape('#244a50',[2,-56,4,-63,4,-44,2,-39,3,9,1,12]);
+    shape('#5cf1ce',[-1,-46,0,-49,1,-43,1,8,-1,13]);
+    line(-5,-38,-5,10,'#a9ddc4');
+    for (let i=0; i<8; i++) {
+      const y=-35+i*6;
+      line(-3,y,-1,y+2,i%2?'#73b6a4':'#94cbb1');
+    }
+    // Gold arms divide into shadow, polished bevel and engraved inner recess.
+    shape('#19292b',[-28,27,-24,15,-20,12,-12,14,-6,12,0,8,6,12,14,14,20,12,25,15,29,27,24,26,17,21,9,21,6,26,-6,26,-10,21,-17,21,-24,26]);
+    shape('#9f6636',[-26,24,-23,16,-18,14,-11,16,-5,14,0,10,6,14,13,16,19,14,23,16,26,24,19,20,11,19,5,24,-5,24,-11,19,-19,20]);
+    shape('#e4b75d',[-25,23,-22,16,-18,15,-9,17,-6,15,-8,19,-18,18]);
+    shape('#f7df92',[6,15,13,17,19,15,23,17,25,22,18,18,10,19]);
+    line(-22,17,-17,15,'#f7e89f');
+    shape('#65472f',[-5,25,5,25,4,48,2,51,-3,50,-5,47]);
+    box(-3,26,6,23,'#3f3232'); box(-3,27,1,21,'#7c5a40');
+    for(let i=0;i<5;i++) {
+      line(-3,28+i*4,3,26+i*4,'#a78554');
+      line(-2,29+i*4,3,28+i*4,'#684c3a');
+    }
+    shape('#ad803f',[-5,23,5,23,5,26,-5,26]);
+    shape('#d8ab62',[-4,47,4,47,6,51,2,57,-2,58,-6,52]);
+    shape('#275d5a',[0,48,3,52,0,56,-3,52]);
+    box(-1,50,2,2,'#a9efcf');
+    shape('#775632',[0,10,7,17,4,24,0,27,-6,22,-7,17]);
+    shape('#e9c973',[0,12,5,17,3,23,0,25,-4,21,-5,17]);
+    shape('#32ac9e',[0,14,3,18,1,22,-1,23,-3,19]);
+    box(-1,16,2,3,'#d1ffe8');
+    ctx.restore();
+    sparkle(159,43,'#c6f0d9',2); sparkle(102,99,'#e4d291',1);
+  }
+
+  function fighter(x,y,s,flip=false,ghost=false) {
+    ctx.save();
+    ctx.translate(x,y); ctx.scale(flip?-s:s,s);
+    const outline=ghost?'#253947':'#17282d', cloth=ghost?'#344554':'#305652';
+    const steel=ghost?'#687b81':'#b1c6ad', gold=ghost?'#748283':'#dcad66';
+    const leather=ghost?'#39404b':'#714d3b', skin=ghost?'#7d7f7b':'#d4a17b';
+    // Swept coat, plated cuirass, split coattails, two weight-bearing legs.
+    shape(outline,[-13,-56,-21,-51,-29,-35,-20,-37,-24,-13,-35,-7,-18,-6,-11,-14,-7,-23,7,-24,12,-12,22,-7,18,-24,10,-45]);
+    shape(cloth,[-14,-53,-21,-48,-25,-37,-19,-40,-22,-15,-28,-11,-19,-12,-11,-23,-3,-29,-6,-45]);
+    shape(ghost?'#506167':'#61887b',[-16,-51,-22,-44,-17,-45,-17,-31,-14,-34,-10,-48]);
+    shape(outline,[-10,-29,4,-30,13,-19,18,-8,23,-5,22,-1,13,-1,7,-12,-1,-18,-5,-10,-8,-3,-19,-1,-22,-3,-14,-9,-12,-19]);
+    shape(leather,[-8,-25,-1,-23,-6,-14,-11,-6,-16,-5,-12,-12]);
+    shape(cloth,[3,-24,10,-18,15,-6,11,-9,5,-16,0,-17]);
+    box(-19,-4,11,3,steel); box(14,-3,8,2,steel);
+    shape(cloth,[-12,-55,-2,-58,7,-53,9,-45,5,-37,8,-30,-6,-25,-14,-28,-11,-37,-16,-46]);
+    shape(steel,[-11,-54,-3,-56,6,-51,4,-46,-4,-47,-8,-43,-13,-46]);
+    shape('#698a80',[-9,-46,-4,-49,5,-46,4,-41,-4,-38,-8,-39]);
+    shape(leather,[-10,-31,5,-35,8,-30,-6,-26,-12,-27]);
+    box(-1,-32,4,3,gold);
+    shape(outline,[-11,-70,-1,-75,7,-71,10,-64,8,-57,2,-53,-5,-55,-8,-60,-12,-62]);
+    shape(skin,[-6,-66,4,-68,7,-64,8,-61,6,-60,5,-56,0,-57,-5,-60]);
+    shape(steel,[-13,-66,-15,-71,-9,-70,-9,-75,-4,-73,-2,-78,1,-74,5,-76,9,-71,8,-64,5,-67,-1,-65,-5,-60,-6,-64,-11,-61]);
+    line(2,-63,5,-63,outline);
+    shape(cloth,[5,-50,12,-48,15,-40,19,-40,21,-36,12,-35,8,-40,4,-43]);
+    shape(leather,[13,-39,21,-40,25,-43,28,-40,23,-35,15,-35]);
+    shape(gold,[21,-45,24,-46,30,-37,27,-36]);
+    shape('#cce5d7',[25,-42,51,-64,48,-58,28,-39]);
+    line(26,-40,48,-59,'#69958c');
+    ctx.restore();
+  }
+  function actor(hit) {
+    halo(126,90,77,'63,137,119',0.2);
+    oval(124,143,73,4,'rgba(8,20,22,.65)');
+    const bob=Math.round(Math.sin(phase)*2);
+    if(hit) {
+      fighter(170,141,1.05,true,true); fighter(90,141+bob,1.27);
+      ctx.save(); ctx.globalAlpha=.15; box(147,71,30,61,'#e78b77'); box(123,62,43,22,'#ecbe72'); ctx.restore();
+      corners(147,71,30,61,'#d17970',5); corners(123,62,43,22,'#d6af65',5);
+      sparkle(151,78,'#ffeac2',5);
+    } else {
+      fighter(132,143+bob,1.49);
+      line(83,144,176,144,'#395d57');
+      corners(81,22,109,123,'#49645d',5);
+    }
+  }
+  function particle() {
+    halo(142,80,71,'40,174,181',.31);
+    const drift=phase*.25;
+    for(let band=0;band<3;band++) {
+      const color=['#427d85','#64c6af','#b6e8b4'][band];
+      for(let i=0;i<61;i++) {
+        const t=i/60, a=t*5.1+drift+band*2.1, r=10+t*47;
+        const x=139+Math.cos(a)*r*1.25, y=81+Math.sin(a)*r*.58-t*8;
+        box(x,y,(i%8===0)?3:1,i%7===0?2:1,color);
+      }
+    }
+    for(let i=0;i<32;i++) {
+      const a=i*2.39+phase*.1, r=15+(i*31)%73;
+      const x=139+Math.cos(a)*r, y=80+Math.sin(a)*r*.62;
+      if(i%6===0) sparkle(x,y,'#bceab6',2); else box(x,y,1,2,'#69a79e');
+    }
+    shape('#d7f4cc',[139,55,144,74,158,79,145,84,139,105,135,85,122,80,134,75]);
+    shape('#eaf8d9',[139,66,142,78,148,80,141,82,139,93,137,82,130,80,137,78]);
+  }
+
+  function forest(x,y,s) {
+    ctx.save();ctx.translate(x,y);ctx.scale(s,s);
+    box(-1,-4,3,7,'#8e6d48');
+    shape('#264c47',[-8,-2,-4,-9,-6,-8,-1,-17,1,-17,6,-8,4,-9,9,-2]);
+    shape('#4c7962',[-7,-3,-3,-9,-5,-8,0,-16,0,-5,-3,-3]);
+    shape('#6e8e68',[-4,-8,0,-15,0,-10]);ctx.restore();
+  }
+  function terrain(detail) {
+    halo(137,91,92,'57,137,109',.19);
+    const n=detail?5:7, tw=detail?16:13, th=detail?7:5, ox=136, oy=detail?45:42;
+    const greens=['#55735a','#648266','#6e8865','#4c7059'];
+    for(let j=0;j<n;j++) for(let i=0;i<n;i++) {
+      const x=ox+(i-j)*tw, y=oy+(i+j)*th;
+      const river=!detail&&(i===2+(j>3?1:0));
+      const trail=detail?(i===2||j===3):(j===3||j===4&&i>4);
+      const p=(i*29+j*17+i*j)%4;
+      if(i===n-1||j===n-1) {
+        shape('#30453c',[x-tw,y,x,y+th,x,y+th+9,x-tw,y+8]);
+        shape('#243b38',[x+tw,y,x,y+th,x,y+th+9,x+tw,y+8]);
+      }
+      shape(river?'#4c9094':trail?'#a59672':greens[p],[x,y-th,x+tw,y,x,y+th,x-tw,y]);
+      if(river) { line(x-5,y,x+3,y-2,'#8bbbb0'); box(x+3,y+1,4,1,'#649e9b'); }
+      else {
+        box(x-6,y,2,1,trail?'#c1b18a':'#81976a'); box(x+2,y-2,1,2,trail?'#7a7659':'#365f50');
+        if (detail) {line(x-tw,y,x,y+th,'#587663');line(x,y+th,x+tw,y,'#4c675b');}
+      }
+      if(!detail&&!river&&!trail&&(i*7+j*3)%5===0) forest(x,y,0.68+(i%3)*.12);
+    }
+    if(detail) {
+      const x=ox,y=oy+4*th;
+      for(const [a,b,c,d] of [[x,y-th,x+tw,y],[x+tw,y,x,y+th],[x,y+th,x-tw,y],[x-tw,y,x,y-th]]) line(a,b,c,d,'#d9cc85');
+      box(x-1,y-7,3,11,'#deca85');
+    } else {
+      const x=ox+4*tw,y=oy+8*th;
+      box(x-9,y-12,17,12,'#a08863');
+      shape('#66514a',[x-13,y-11,x-1,y-23,x+13,y-11]);
+      shape('#b59b74',[x-13,y-11,x-1,y-23,x-4,y-12]);
+      box(x-2,y-7,4,7,'#4d5650');
+    }
+  }
+  function minimap() {
+    halo(136,84,81,'35,136,123',.16);
+    const nodes=[[57,98],[88,98],[88,68],[120,68],[120,39],[155,68],[155,105],[186,105],[186,72],[217,72]];
+    for(const [a,b] of [[0,1],[1,2],[2,3],[3,4],[3,5],[5,6],[6,7],[7,8],[8,9]]) {
+      line(...nodes[a],...nodes[b],'#324e50',4);
+      line(...nodes[a],...nodes[b],'#7d9a85',1);
+    }
+    for(let i=0;i<nodes.length;i++) {
+      const [x,y]=nodes[i], boss=i===9;
+      box(x-7,y-5,15,11,'#1e3739');box(x-6,y-4,13,9,boss?'#ad705b':i===3?'#79b8a1':'#687f71');
+      box(x-4,y-2,9,5,boss?'#693f38':'#2c4949');
+      if(boss) sparkle(x,y,'#e2a884',2);
+    }
+    shape('#f2da97',[53,95,62,98,53,102]);
+    corners(45,26,181,92,'#48655f',6);
+  }
+  function interfacePreview() {
+    halo(137,82,88,'65,123,112',.16);
+    box(57,35,159,102,'#102024');box(60,38,153,96,'#977e53');box(62,40,149,92,'#1f353a');
+    box(64,42,145,14,'#425452'); line(65,56,207,56,'#b5a47a');
+    sparkle(72,49,'#e1bd79',3);box(81,48,46,2,'#94a78b');box(195,47,6,6,'#aa8060');
+    box(70,64,32,40,'#29434a');
+    shape('#91a59a',[73,101,76,91,83,87,81,83,80,74,88,69,95,73,96,80,91,87,98,92,100,101]);
+    for(let i=0;i<3;i++) {box(110,67+11*i,84,4,'#253e42');box(110,67+11*i,64-12*i,4,['#78a99a','#b89468','#8aa4a0'][i]);}
+    for(let i=0;i<7;i++) {
+      const x=70+i*20; box(x,111,16,15,'#79806b');box(x+1,112,14,13,'#304a49');
+      shape(i%2?'#d4b27c':'#91c8b4',[x+4,121,x+9,114,x+12,116,x+7,123]);
+    }
+    corners(56,34,161,104,'#c9ae73',6);
+  }
+  function imagePreview() {
+    halo(137,80,70,'64,153,151',.23);
+    for(let j=0;j<8;j++) for(let i=0;i<8;i++) box(96+i*10,40+j*10,10,10,(i+j)%2?'#2f494c':'#344f51');
+    // An un-antialiased crystal inventory sprite on its transparency checker.
+    shape('#182d37',[137,45,146,63,157,57,157,76,165,83,155,95,146,104,130,113,111,103,104,87,114,85,112,63,124,68]);
+    shape('#60a7aa',[137,48,143,67,141,91,131,105,126,70]);
+    shape('#b1ddd2',[137,48,136,72,132,94,128,71]);
+    shape('#357589',[143,68,154,60,151,81,140,96]);shape('#87cbbb',[154,61,148,79,143,82]);
+    shape('#5e94a0',[115,66,126,75,129,96,117,84]);shape('#8fb7ae',[116,68,121,76,120,82]);
+    shape('#b4a16e',[108,89,118,86,128,98,137,96,155,84,161,84,152,96,132,110,115,102]);
+    line(116,98,132,105,'#ded29c');sparkle(143,62,'#e4f4dd',3);
+    corners(94,38,83,83,'#8ea699',5);
+  }
+
+  switch (variant) {
+    case 'gear': gear(); break;
+    case 'actor': actor(false); break;
+    case 'hit': actor(true); break;
+    case 'particle': particle(); break;
+    case 'map': terrain(false); break;
+    case 'tile': terrain(true); break;
+    case 'minimap': minimap(); break;
+    case 'ui': interfacePreview(); break;
+    case 'image': imagePreview(); break;
+    default: return;
+  }
+  const scale = Math.min(width/art.width, height/art.height) * Math.max(.25,Math.min(5,Number(zoom)||1));
+  const dw = Math.round(art.width*scale), dh = Math.round(art.height*scale);
+  target.setTransform(1,0,0,1,0,0);
+  target.clearRect(0,0,width,height);
+  target.imageSmoothingEnabled=false;
+  target.drawImage(art,Math.round((width-dw)/2),Math.round((height-dh)/2),dw,dh);
+}
+
+'use strict';
+const panels=JSON.parse(document.getElementById('panel-data').textContent);
+const suffixCounts=JSON.parse(document.getElementById('suffix-data').textContent);
+const base=new Map(panels.map(p=>[p.id,p]));
+const models=new Map(panels.map(p=>[p.id,JSON.parse(JSON.stringify(p))]));
+const groups=[...new Set(panels.map(p=>p.group))];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]));
+const numberFmt=new Intl.NumberFormat('zh-CN');
+const chartNumberFmt=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:12});
+const historyLog=[], changes=new Map(), selections=new Map(), zooms=new Map();
+const aliases={'.bak':null,'.bk':null,'(无后缀)':null,'.ani_new':'.ani'};
+const expanded=new Set();
+let active=base.has(location.hash.slice(1))?location.hash.slice(1):'equip', mode='design', dialogMode='catalog', timer;
+let stopCanvasObserver;
+const current=()=>models.get(active), read=(obj,key)=>key.split('.').reduce((a,k)=>a[k],obj);
+function normalizeExt(s){return Object.hasOwn(aliases,s)?aliases[s]:s.replace(/(?:\((?:diff|copy)\))+$/,'').replace(/_+$/,'')}
+function routes(s){
+ if(s==='(无后缀)'||s==='无后缀')return ['empty','inspect'].map(id=>base.get(id)).filter(Boolean);
+ const normal=normalizeExt(s), split=v=>v.ext.toLowerCase().split(/[\s,，、/|]+/).filter(Boolean);
+ return panels.filter(v=>v.id!=='inspect'&&(split(v).includes(s)||(normal&&split(v).includes(normal))));
+}
+const suffixPanels=new Map(suffixCounts.map(([s])=>[s,new Set(routes(s).map(p=>p.id))]));
+suffixPanels.set('无后缀',new Set(['empty','inspect']));
+function searchable(p,q){
+ if(!q)return true;
+ const matches=suffixPanels.get(q);
+ if(matches)return matches.size?matches.has(p.id):p.id==='inspect';
+ return (p.name+' '+p.group+' '+p.path+' '+p.ext+' '+p.focus+' '+p.id+' '+p.fields.map(f=>f[0]).join(' ')).toLowerCase().includes(q);
+}
+function say(msg){const el=$('#toast');el.textContent=msg;el.hidden=false;clearTimeout(timer);timer=setTimeout(()=>el.hidden=true,2400)}
+function status(){
+ $('#undo').disabled=!historyLog.length;
+ $('#status').textContent=changes.size?'已修改 '+changes.size+' 项 · 可导出示例':'可编辑示例';
+ $('#status').classList.toggle('changed',!!changes.size);
+}
+function nav(){
+ const q=$('#filter').value.trim().toLowerCase();
+ const sections=groups.map(g=>{
+   const found=panels.filter(p=>p.group===g&&searchable(p,q));if(!found.length)return '';
+   const open=q||expanded.has(g);
+   return '<section class="navgroup"><button class="ghead" aria-expanded="'+!!open+'" data-group="'+esc(g)+'"><span class="chev">'+(open?'▾':'▸')+'</span>'+esc(g)+'<small>'+found.length+'</small></button>'+
+   (open?found.map(p=>'<button class="navlink '+(p.id===active?'active':'')+'" '+(p.id===active?'aria-current="page"':'')+' data-panel="'+esc(p.id)+'"><i class="dot"></i>'+esc(p.name)+'<em>'+esc(p.ext.split(/[\s,、]/)[0])+'</em></button>').join(''):'')+'</section>';
+ }).join('');
+ $('#nav').innerHTML=sections||'<div class="empty">没有匹配的面板</div>';
+}
+function selectPanel(id,updateHash=true){
+ if(!base.has(id))return;
+ active=id; mode='design';expanded.add(current().group);
+ if(updateHash&&location.hash.slice(1)!==id)location.hash=id;
+ if($('#dialog').open)$('#dialog').close();
+ nav();render();$('.workspace').scrollTop=0;
+}
+function bindInput(path,value,label,area=false,cls=''){
+ const attr=' class="'+esc(cls)+'" data-bind="'+esc(path)+'" aria-label="'+esc(label)+'"';
+ return area?'<textarea'+attr+'>'+esc(value)+'</textarea>':'<input'+attr+' type="text" value="'+esc(value)+'">';
+}
+function write(id,key,value){
+ const p=models.get(id), keys=key.split('.'), last=keys.pop();
+ keys.reduce((o,k)=>o[k],p)[last]=value;
+ const k=id+'/'+key;
+ if(read(base.get(id),key)===value)changes.delete(k);else changes.set(k,{panel:id,key,value});
+}
+function applyChange(id,key,value){
+ const old=read(models.get(id),key);if(typeof old==='number'){
+   if(String(value).trim()===''||!Number.isFinite(Number(value))){say('请输入有效数字');render();return}
+   value=Number(value);
+ }
+ if(old===value)return;
+ historyLog.push({id,key,old});write(id,key,value);status();
+}
+function section(title,body,meta='',cls=''){return '<section class="box '+cls+'"><div class="sectionHead"><h2>'+esc(title)+'</h2><small>'+esc(meta)+'</small></div>'+body+'</section>'}
+function position(s){const m=/^\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*$/.exec(s);return m?m.slice(1).map(x=>Math.min(100,Math.max(0,Number(x)))):[50,50]}
+function derivedSeries(panel, source) {
+ const rows=panel.blocks[source.table].rows;
+ if(source.pairs){
+   const selected=rows.find(row=>row[source.matchColumn]===panel.fields[source.matchField][1]);
+   return selected?source.pairs.map(([label,value])=>[selected[label],selected[value]]):[];
+ }
+ return rows.map(row=>[(source.prefix||'')+row[source.labelColumn],row[source.valueColumn]]);
+}
+function chartBody(chart,i) {
+ const derived=Boolean(chart.source);
+ const pairs=derived?derivedSeries(current(),chart.source):chart.labels.map((label,j)=>[label,chart.values[j]]);
+ if(!pairs.length)return '<div class="empty">该等级没有对应记录</div>';
+ const values=pairs.map(([,raw])=>String(raw).trim()===''?NaN:Number(raw)/(chart.source?.divisor||1));
+ const max=Math.max(1,...values.filter(Number.isFinite).map(Math.abs));
+ return '<div class="chart">'+pairs.map(([label],j)=>{
+   const value=values[j],height=Number.isFinite(value)?Math.max(3,Math.abs(value)/max*90):0;
+   const control=derived?'<output>'+esc(Number.isFinite(value)?chartNumberFmt.format(value):'无效值')+'</output>':
+     bindInput('blocks.'+i+'.values.'+j,value,label+' '+chart.unit);
+   return '<label class="barEntry"><i style="height:'+height+'px"></i>'+control+'<span>'+esc(label)+'</span></label>';
+ }).join('')+'</div>';
+}
+const comparisons={'<':(x,v)=>x<v,'<=':(x,v)=>x<=v,'==':(x,v)=>x===v,'!=':(x,v)=>x!==v,'>=':(x,v)=>x>=v,'>':(x,v)=>x>v};
+function decisionBody(block) {
+ const field=n=>esc(current().fields[n][1]);
+ const arm=(label,index)=>'<div class="itemSelect"><b>'+label+'</b><small>返回 '+field(index)+'</small></div>';
+ return '<div class="stack"><div class="itemSelect"><b>'+field(block.conditionField)+' '+field(block.operatorField)+' '+field(block.thresholdField)+'</b></div>'+
+   '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'+arm('↙ 满足',block.trueField)+arm('↘ 否则',block.falseField)+'</div></div>';
+}
+function outcome(panel,block,rowIndex){
+ const row=block.rows[rowIndex];
+ if(block.decisionTest!==undefined){
+   const test=panel.blocks[block.decisionTest],field=n=>panel.fields[n][1],operator=field(test.operatorField),limit=field(test.thresholdField);
+   if(!Object.hasOwn(comparisons,operator)||!limit.trim()||!row[0].trim()||![Number(limit),Number(row[0])].every(Number.isFinite))return '无法试算';
+   const yes=comparisons[operator](Number(row[0]),Number(limit));
+   return (yes?'满足':'否则')+' → '+field(yes?test.trueField:test.falseField);
+ }
+ const col=block.commodityColumn,number=row[col].trim();
+ if(!number)return '缺少商品号';
+ const later=block.rows.findLastIndex(record=>record[col].trim()===number);
+ return later===rowIndex?'最后同号行':'由第 '+(later+1)+' 行覆盖';
+}
+function tableBody(block,i){
+ const hasOutput=block.decisionTest!==undefined||block.commodityColumn!==undefined;
+ const headers=hasOutput?[...block.cols,block.commodityColumn!==undefined?'同号顺序':'分支 → 返回值']:block.cols;
+ const head=headers.map(c=>'<th scope="col">'+esc(c)+'</th>').join('');
+ const body=block.rows.map((row,r)=>{
+   const cells=row.map((v,c)=>'<td>'+bindInput('blocks.'+i+'.rows.'+r+'.'+c,v,block.title+' 第'+(r+1)+'行 '+block.cols[c])+'</td>').join('');
+   const out=hasOutput?'<td data-outcome="'+i+':'+r+'">'+esc(outcome(current(),block,r))+'</td>':'';
+   return '<tr>'+cells+out+'</tr>';
+ }).join('');
+ return '<div class="tableWrap"><table><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table></div>';
+}
+function refreshDerived(){
+ const panel=current();
+ document.querySelectorAll('[data-derived]').forEach(el=>{
+   const i=Number(el.dataset.derived),b=panel.blocks[i];
+   el.innerHTML=b.type==='chart'?chartBody(b,i):decisionBody(b);
+ });
+ document.querySelectorAll('[data-outcome]').forEach(el=>{
+   const [i,r]=el.dataset.outcome.split(':').map(Number);el.textContent=outcome(panel,panel.blocks[i],r);
+ });
+}
+function blockBody(b,i){
+ const root='blocks.'+i+'.',sel=selections.get(active);
+ if(b.type==='table')return tableBody(b,i);
+ if(b.type==='decision')return '<div data-derived="'+i+'">'+decisionBody(b)+'</div>';
+ if(b.type==='document')return '<div class="subBody">'+bindInput(root+'text',b.text,b.title,true,'docText')+'</div>';
+ if(b.type==='chart')return b.source?'<div data-derived="'+i+'">'+chartBody(b,i)+'</div>':chartBody(b,i);
+ if(b.type==='stage'){const z=zooms.get(active+'/'+i)||1;
+    return '<div class="stage stage-'+esc(b.variant)+'" data-stage="'+i+'"><canvas aria-hidden="true"></canvas><span class="stageMarker">'+esc(b.variant.toUpperCase())+' / 示意</span>'+b.items.map(([n,pos],j)=>{const [x,y]=position(pos).map(v=>(v-50)*z+50);return '<button class="pin '+(sel&&sel.i===i&&sel.j===j?'active':'')+'" style="left:'+x+'%;top:'+y+'%" data-item="'+i+':'+j+'" title="选择或拖动 '+esc(n)+'">'+esc(n)+'</button>'}).join('')+'</div><div class="stageTools"><small>画布定位 · X / Y %</small><div class="zoom"><button aria-label="缩小" data-zoom="'+i+':-1">−</button> <small>'+Math.round(z*100)+'%</small> <button aria-label="放大" data-zoom="'+i+':1">+</button></div></div>'}
+ const layout=({timeline:'sequence timeline',flow:'sequence flow',layers:'stack',shelf:'tilegrid',keys:'sequence keys',pages:'stack'})[b.type]||'stack';
+ return '<div class="'+layout+'">'+b.items.map(([n,d],j)=>'<button class="itemSelect '+(sel&&sel.i===i&&sel.j===j?'selected':'')+'" data-item="'+i+':'+j+'"><b>'+esc(n)+'</b><small>'+esc(d)+'</small></button>').join('')+'</div>';
+}
+function selectedInspector(p){
+ const sel=selections.get(active);if(!sel)return '';
+ const b=p.blocks[sel.i],it=b?.items?.[sel.j];if(!it)return '';
+ const path='blocks.'+sel.i+'.items.'+sel.j+'.';
+ return section('选中元素','<div class="subBody fieldPair">'+[['名称',0],[b.type==='stage'?'画布位置 X,Y (%)':'内容',1]].map(([label,j])=>'<label class="field">'+label+bindInput(path+j,it[j],label)+'</label>').join('')+'</div>',b.title);
+}
+function inspector(){
+ const p=current(), refs=p.refs.filter(id=>base.has(id));
+ $('#inspector').innerHTML=(p.fields.length?section('资源属性','<div class="subBody form">'+p.fields.map(([name,v],i)=>'<label class="field">'+esc(name)+bindInput('fields.'+i+'.1',v,name,v.length>70)+'</label>').join('')+'</div>',p.ext.split(/\s/)[0]):'')+selectedInspector(p)+(refs.length?section('相关面板',refs.map(id=>'<button class="reference" data-panel="'+esc(id)+'">'+esc(base.get(id).name)+'<b>↗</b></button>').join(''),String(refs.length)):'');
+}
+function paint(){
+ document.querySelectorAll('[data-stage]').forEach(stage=>{
+   const i=Number(stage.dataset.stage), b=current().blocks[i], canvas=stage.querySelector('canvas');
+   if(canvas&&b&&typeof paintStage==='function')paintStage(canvas,b.variant,zooms.get(active+'/'+i)||1,selections.get(active)?.j||0);
+ });
+}
+function render(){
+ const p=current();
+ if(!selections.has(active)){const i=p.blocks.findIndex(b=>b.items?.length);if(i>=0)selections.set(active,{i,j:0})}
+ $('#title').textContent=p.name;document.title=p.name+' · PVF Studio 面板预览';$('#path').textContent=p.path;
+ $('#crumb').innerHTML=esc(p.group)+' <span>/</span> <b>'+esc(p.ext)+'</b>';
+ document.querySelectorAll('.tabs button').forEach(n=>{n.classList.toggle('active',n.dataset.act===mode);n.setAttribute('aria-pressed',String(n.dataset.act===mode))});
+ if(stopCanvasObserver)stopCanvasObserver.disconnect();
+ $('#blocks').innerHTML=mode==='data'?section('当前示例数据','<pre class="dataView">'+esc(JSON.stringify(p,null,2))+'</pre>','JSON'):
+ p.blocks.map((b,i)=>section(b.title,blockBody(b,i),b.type==='chart'?b.unit:b.type==='table'?b.rows.length+' 行':b.type==='stage'?'画布':b.items?b.items.length+' 项':'')).join('');
+ inspector();status();paint();
+ const stage=$('#blocks [data-stage]');if(stage&&window.ResizeObserver){stopCanvasObserver=new ResizeObserver(paint);stopCanvasObserver.observe(stage)}
+}
+function selectItem(i,j){
+ selections.set(active,{i,j});document.querySelectorAll('[data-item]').forEach(el=>{const sel=el.dataset.item===i+':'+j;el.classList.toggle(el.classList.contains('pin')?'active':'selected',sel);el.setAttribute('aria-pressed',String(sel))});inspector();paint()
+}
+function showDialog(which){dialogMode=which;$('#dialogTitle').textContent=which==='suffix'?'格式索引 · 七包目录':'面板总览 · '+panels.length+' 个布局';$('#dialogSearch').value='';dialogContent();if(!$('#dialog').open)$('#dialog').showModal();$('#dialogSearch').focus()}
+function dialogContent(){const q=$('#dialogSearch').value.trim().toLowerCase();
+ if(dialogMode==='catalog'){
+  $('#dialogBody').innerHTML=groups.map(g=>{const rows=panels.filter(p=>p.group===g&&searchable(p,q));return rows.length?'<h3>'+esc(g)+'</h3><div class="catalogGrid">'+rows.map(p=>'<button data-panel="'+esc(p.id)+'"><b>'+esc(p.name)+'</b><small>'+esc(p.ext)+'</small></button>').join('')+'</div>':''}).join('')||'<p class="empty">没有匹配的面板</p>';
+ }else{
+  let rows=suffixCounts.map(([s,n])=>({s,n,rs:routes(s)})).filter(({s,rs})=>s.includes(q)||rs.some(p=>searchable(p,q)));
+  $('#dialogBody').innerHTML='<p class="hint">按字面后缀查找候选布局。具体面板还取决于文件路径与正文结构。</p>'+rows.map(({s,n,rs})=>'<div class="suffixRow"><code>'+esc(s)+'</code><small>'+numberFmt.format(n)+' 条</small>'+(rs.length?rs.map(p=>'<button data-panel="'+esc(p.id)+'">'+esc(p.name)+'</button>').join(''):'<button data-panel="inspect">结构勘察</button><span>待确认用途</span>')+'</div>').join('')+(rows.length?'':'<p class="empty">没有匹配的后缀</p>');
+ }
+}
+function validEdit(e){
+ if(!e||typeof e!=='object'||!base.has(e.panel)||typeof e.key!=='string')return false;
+ const m=/^(?:fields\.(\d+)\.1|blocks\.(\d+)\.(?:rows\.(\d+)\.(\d+)|items\.(\d+)\.([01])|values\.(\d+)|text))$/.exec(e.key);
+ if(!m)return false;try{const old=read(base.get(e.panel),e.key);return typeof old===typeof e.value&&((typeof old==='string'&&e.value.length<=250000)||(typeof old==='number'&&Number.isFinite(e.value)))}catch{return false}
+}
+function exportDemo(){
+ const blob=new Blob([JSON.stringify({format:'pvfstudio-panel-demo',version:1,active,changes:[...changes.values()]},null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='PVFStudio-面板示例.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);say('已导出示例，可用「重开示例」读回。')
+}
+$('#load').addEventListener('change',async ev=>{
+ const f=ev.target.files[0];ev.target.value='';if(!f)return;
+ try{if(f.size>8000000)throw Error();const data=JSON.parse(await f.text());if(data.format!=='pvfstudio-panel-demo'||data.version!==1||!base.has(data.active)||!Array.isArray(data.changes)||data.changes.length>50000||!data.changes.every(validEdit))throw Error();
+ for(const p of panels)models.set(p.id,JSON.parse(JSON.stringify(p)));changes.clear();historyLog.length=0;selections.clear();zooms.clear();for(const e of data.changes)write(e.panel,e.key,e.value);selectPanel(data.active);say('已从 JSON 重开示例');
+ }catch{say('无法读取。请选择本原型导出的 JSON 示例。')}
+});
+document.addEventListener('change',e=>{
+ const el=e.target.closest('[data-bind]');if(!el)return;
+ if(/\.items\.\d+\.1$/.test(el.dataset.bind)){const b=current().blocks[Number(el.dataset.bind.split('.')[1])];if(b.type==='stage'&&!/^\s*(100|[0-9]{1,2})\s*,\s*(100|[0-9]{1,2})\s*$/.test(el.value)){el.value=read(current(),el.dataset.bind);say('坐标应为 0 至 100 的两个整数，以逗号分隔');return}}
+ applyChange(active,el.dataset.bind,el.value);
+ if(mode==='data'){
+   const view=$('#blocks .dataView');if(view)view.textContent=JSON.stringify(current(),null,2);
+ }else if(el.dataset.bind.match(/\.items\.|\.values\./)){render()}
+ else refreshDerived();
+});
+let drag=null, justDragged=false;
+document.addEventListener('pointerdown',e=>{const pin=e.target.closest('.pin');if(!pin||e.button!==0)return;const [i,j]=pin.dataset.item.split(':').map(Number);const bounds=pin.parentElement.getBoundingClientRect();drag={pin,i,j,bounds,x:e.clientX,y:e.clientY,moved:false};pin.setPointerCapture(e.pointerId)});
+document.addEventListener('pointermove',e=>{if(!drag)return;const d=drag;if(!d.moved&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<4)return;d.moved=true;const z=zooms.get(active+'/'+d.i)||1;d.pos=[(e.clientX-d.bounds.left)/d.bounds.width,(e.clientY-d.bounds.top)/d.bounds.height].map(v=>Math.min(100,Math.max(0,Math.round((v*100-50)/z+50))));d.pin.style.left=((d.pos[0]-50)*z+50)+'%';d.pin.style.top=((d.pos[1]-50)*z+50)+'%'});
+document.addEventListener('pointercancel',()=>{if(drag){drag=null;render()}});
+document.addEventListener('pointerup',()=>{if(!drag)return;const d=drag;drag=null;if(d.moved){justDragged=true;setTimeout(()=>justDragged=false,0);applyChange(active,'blocks.'+d.i+'.items.'+d.j+'.1',d.pos.join(','));selectItem(d.i,d.j)}});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.panel){selectPanel(b.dataset.panel);return}
+ if(b.dataset.group){expanded.has(b.dataset.group)?expanded.delete(b.dataset.group):expanded.add(b.dataset.group);nav();return}
+ if(b.dataset.item){if(!justDragged)selectItem(...b.dataset.item.split(':').map(Number));return}
+ if(b.dataset.zoom){const [i,d]=b.dataset.zoom.split(':').map(Number),key=active+'/'+i;zooms.set(key,Math.min(2,Math.max(.5,(zooms.get(key)||1)+d*.25)));render();return}
+ switch(b.dataset.act){
+ case 'undo':{const h=historyLog.pop();if(h){write(h.id,h.key,h.old);selectPanel(h.id);say('已撤销上一次修改')}break}
+ case 'export':exportDemo();break;case 'import':$('#load').click();break;case 'design':case 'data':mode=b.dataset.act;render();break;
+ case 'suffix':case 'catalog':showDialog(b.dataset.act);break;case 'close':$('#dialog').close();break;
+ }
+});
+$('#dialog').addEventListener('click',e=>{if(e.target===$('#dialog'))$('#dialog').close()});
+$('#filter').addEventListener('input',nav);$('#dialogSearch').addEventListener('input',dialogContent);
+document.addEventListener('keydown',e=>{if(e.key==='/'&&!['INPUT','TEXTAREA'].includes(e.target.tagName)&&!$('#dialog').open){e.preventDefault();if(window.innerWidth<=800)showDialog('catalog');else $('#filter').focus()}});
+window.addEventListener('hashchange',()=>{const id=location.hash.slice(1);if(id!==active&&base.has(id))selectPanel(id,false)});
+expanded.add(current().group);nav();render();
+
+</script></body></html>

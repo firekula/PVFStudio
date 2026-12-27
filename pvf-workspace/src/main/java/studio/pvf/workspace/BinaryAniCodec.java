@@ -37,8 +37,16 @@ public final class BinaryAniCodec {
         public FormatException(String message) { super(message); }
         FormatException(String message, Throwable cause) { super(message, cause); }
     }
+    public static boolean isVariant(String path) {
+        String p=path.toLowerCase(Locale.ROOT);
+        return p.endsWith(".ani(diff)") || p.endsWith(".ani(copy)") || p.endsWith(".ani(diff)(diff)");
+    }
+    private static final Pattern FRAME_HEADER=Pattern.compile("(?im)^[\\t \\uFEFF]*\\[frame max\\]");
+    public static boolean hasFrameHeader(String text) { return FRAME_HEADER.matcher(text).find(); }
     public static boolean isBinary(String path, byte[] bytes) {
-        if (!path.toLowerCase(Locale.ROOT).endsWith(".ani") || BinaryScriptCodec.isScript(bytes)) return false;
+        boolean variant=isVariant(path);
+        if ((!path.toLowerCase(Locale.ROOT).endsWith(".ani") && !variant) || BinaryScriptCodec.isScript(bytes)) return false;
+        if(variant&&bytes.length<6)return true;
         for (int i = 0; i < Math.min(bytes.length, 16); i++) if (bytes[i] == 0) return true;
         return false;
     }

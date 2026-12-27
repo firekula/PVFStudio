@@ -8,6 +8,20 @@ import java.util.Arrays;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BinaryAniCodecTest {
+    @Test void diffAndCopyVariantsRequireAnAnimationPayloadAndKeepWireBytes() throws Exception {
+        var fixture=fixture();var charset=StandardCharsets.US_ASCII;
+        for(String name:new String[]{"demo.ani(diff)","demo.ani(copy)","demo.ani(diff)(diff)"}) {
+            assertTrue(BinaryAniCodec.isVariant(name));
+            assertTrue(BinaryAniCodec.isBinary(name,fixture.bytes));
+            assertArrayEquals(fixture.bytes,BinaryAniCodec.encode(BinaryAniCodec.decode(fixture.bytes,charset),fixture.bytes,charset));
+            assertTrue(BinaryAniCodec.isBinary(name,new byte[]{0x1d}));
+            assertThrows(BinaryAniCodec.FormatException.class,()->BinaryAniCodec.decode(new byte[]{0x1d},charset));
+            assertFalse(BinaryAniCodec.isBinary(name,"#PVF_File\n[FRAME MAX] 1".getBytes(charset)));
+            assertFalse(BinaryAniCodec.hasFrameHeader("[other] 1 // [FRAME MAX]"));
+            assertTrue(BinaryAniCodec.hasFrameHeader("// native\r\n[FRAME MAX]\r\n 1"));
+        }
+        assertFalse(BinaryAniCodec.isVariant("a.ani(diff)(copy)"));
+    }
     record Fixture(byte[] bytes, int delayOffset, int imageOffset) {}
     static Fixture fixture() {
         ByteBuffer b = ByteBuffer.allocate(2048).order(ByteOrder.LITTLE_ENDIAN);

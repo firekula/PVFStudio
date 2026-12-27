@@ -18,6 +18,16 @@ class AnimationTimelineTest {
         assertEquals(1, timeline.frameAt(80, false)); assertEquals(2, timeline.frameAt(360, false));
         assertEquals(2, timeline.frameAt(Long.MAX_VALUE, false)); assertEquals(0, timeline.frameAt(360, true));
     }
+    @Test void manualStopsKeepEveryOriginalFrameIncludingEmptyAndZeroDelayEntries() throws Exception {
+        var timeline=timeline(false,0,250,0,17,0);
+        assertEquals(5,timeline.frameCount());
+        assertEquals(List.of(0L,0L,250L,250L,267L), java.util.stream.IntStream.range(0,timeline.frameCount())
+                .mapToObj(timeline::frameStart).toList());
+        assertEquals(0,timeline.frame(2).delay());
+        assertEquals(3,timeline.frameAt(250,false));
+        assertThrows(IndexOutOfBoundsException.class,()->timeline.frameStart(5));
+    }
+
     @Test void zeroDelaysDoNotCauseDivideByZeroOrAnInfiniteTick() throws Exception {
         var mixed = timeline(true, 0, 5, 0);
         assertEquals(1, mixed.frameAt(0, false)); assertEquals(1, mixed.frameAt(5, false));

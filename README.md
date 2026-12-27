@@ -4,39 +4,52 @@
 
 # PVF Studio
 
-**维护者和新 agent 从 [START-HERE.md](START-HERE.md) 接手。** [开发手册](docs/handbook/README.md)覆盖格式解析、脚本与字符串表、草稿、修改写回、CLI/API、资源预览和验证。当前工作区 `pvf-product/` 存在预先已有的源码删除，完整桌面构建限制见接手入口；下文保留历史产品说明。
+维护者请先读 [接手入口](START-HERE.md)、[V2.10 交接与战斗问题](docs/handbook/v210-handoff.md)和[开发手册](docs/handbook/README.md)。
+
+本工作树提供 **PVF Studio V2.10**。要打开本地修正版，请启动 `pvf-product\build\product\PVFStudio-0.15.27-EditorV2.10\PVFStudio.exe`。默认打开「内容」页。地图与副本左侧增加场景对象列表，可移动门和边墙、切换远景与地面。待确认的房间修改可以逐项撤销和重做。编辑副本时，松开鼠标即可看到物件的新位置，确认范围前可继续选择、查看详情和移动其他物件。旧版发布下载与本次构建分开存放。详见[地图、房间和动画编辑指南](docs/handbook/room-and-animation-editing.md)。
+
+开发工作树已接入按用途编辑的桌面资源面板，包括 ETC 规则。各类实际可编辑字段、已验证的格式和重开方法见[桌面资源面板](docs/desktop-resource-panels.md)。
+
+**0.15.26** 为 ACT1 提供游戏样式的宋体说明框和自动技能预览。左侧列表悬停可查看图标和说明。预览按原始优先级叠加角色穿戴层。技能预览会为五个职业选择默认武器，选择武器分支时会试用同类型最低装备等级的武器。中央预览支持代码分屏、穿戴搭配和未保存依赖联动。[效果预览说明](docs/game-effect-preview.md)
 
 **支持多种 DNF PVF 格式的脚本编辑与资源预览工具。**
 
-PVF Studio 将脚本编辑、全文搜索、游戏资源预览和副本布局检查集中在一个桌面应用中。它基于 IntelliJ Platform 的编辑器构建，提供独立的 Windows 程序、自带运行时和独立草稿工作区。**0.13.5** 支持 ACT1 `DNF_SCRIPT_PACK`、DNF_Single 固定目录及 70S2 / DOF86 UUID 容器，并已验证 100 级 UUID 样本的读取和地图、副本预览。经典二进制 ANI 可直接编辑和预览，无需安装 IDEA 或运行服务端。具体边界见 [格式兼容](docs/pvf-compatibility.md)。
+PVF Studio 将脚本编辑、全文搜索、游戏资源预览和副本布局检查集中在一个桌面应用中。它基于 IntelliJ Platform 的编辑器构建，提供独立的 Windows 程序、自带运行时和独立草稿工作区。支持 ACT1 `DNF_SCRIPT_PACK`、DNF_Single 固定目录及 70S2 / DOF86 UUID 容器，并已验证 100 级 UUID 样本的读取和地图、副本预览。经典二进制 ANI 可直接编辑和预览，无需安装 IDEA 或运行服务端。具体边界见 [格式兼容](docs/pvf-compatibility.md)。
+
+MAP / DGN 可视化编辑支持在同一文档切换代码、分屏和设计视图，可拖动 MAP 对象、添加资源、编辑 DGN 房间和连接、配置独立深渊替换以及克隆并注册 MAP。[可视化地图和副本编辑](docs/visual-map-editor.md)
+
 
 [下载最新版](https://github.com/firekula/PVFStudio/releases/latest) · [使用方法](#使用方法) · [源码构建](#源码构建) · [文档](#文档) · [更新日志](CHANGELOG.md) · [问题反馈](https://github.com/firekula/PVFStudio/issues)
 
 ## Release 下载
 
-最新版本：**[v0.13.5](https://github.com/firekula/PVFStudio/releases/tag/v0.13.5)**。桌面版支持 **Windows 10 / 11 x64**，已包含 JBR 运行时，无需另装 Java、IDEA 或 Visual C++ 运行库。
+当前发行版本为 **[v0.15.27](https://github.com/firekula/PVFStudio/releases/tag/v0.15.27)**。桌面版支持 **Windows 10 / 11 x64**，已包含 JBR 运行时，无需另装 Java、IDEA 或 Visual C++ 运行库。
 
 | 下载 | 适用方式 |
 | --- | --- |
-| [Windows 安装器](https://github.com/firekula/PVFStudio/releases/download/v0.13.5/PVFStudio-0.13.5-windows-x64-setup.exe) | 按向导安装到当前用户目录，提供开始菜单入口和可选桌面快捷方式 |
-| [Windows 便携 ZIP](https://github.com/firekula/PVFStudio/releases/download/v0.13.5/PVFStudio-0.13.5-windows-x64-portable.zip) | 解压后运行 `PVFStudio/PVFStudio.exe`，适合独立目录或多版本使用 |
-| [SHA-256 校验文件](https://github.com/firekula/PVFStudio/releases/download/v0.13.5/PVFStudio-0.13.5-SHA256SUMS.txt) | 核对安装器和便携包的文件完整性 |
+| [Windows 安装器](https://github.com/firekula/PVFStudio/releases/download/v0.15.27/PVFStudio-0.15.27-windows-x64-setup.exe) | 按向导安装到当前用户目录，提供开始菜单入口和可选桌面快捷方式 |
+| [Windows 便携 ZIP](https://github.com/firekula/PVFStudio/releases/download/v0.15.27/PVFStudio-0.15.27-windows-x64-portable.zip) | 解压后运行 `PVFStudio/PVFStudio.exe`，适合独立目录或多版本使用 |
+| [SHA-256 校验文件](https://github.com/firekula/PVFStudio/releases/download/v0.15.27/PVFStudio-0.15.27-SHA256SUMS.txt) | 核对安装器和便携包的文件完整性 |
 
 历史版本和完整发布说明见 [GitHub Releases](https://github.com/firekula/PVFStudio/releases)。发行包不包含游戏 PVF / NPK，打开与预览时选择自己的文件和资源目录。
 
-相较 v0.11.1，本版增加多种 PVF 容器和独立 IMG 支持、经典二进制 ANI 编辑、加载进度及文件树创建/重命名/删除，并修复新版地图的地面偏移、远景平铺、实体显示、DGN 房间关联和图层遮挡。小窗口默认折叠预览设置与详情，保留房间小地图和播放控制；完整变化见 [更新日志](CHANGELOG.md)。
+0.15.27 新增供 AI 和脚本调用的 CLI。安装目录和便携目录均附有使用指南 `CLI.md`。[更新日志](CHANGELOG.md) · [CLI 与 AI 使用指南](docs/cli.md)
 
-便携版包含以下两项，请一起保留和移动：
+便携目录包含桌面程序、CLI、说明和运行时，移动时请保留整个目录。
 
 ```text
 PVFStudio/
 ├─ PVFStudio.exe
+├─ PVFStudioCLI.exe
+├─ CLI.md
 └─ app/              产品模块、平台库、JBR、启动配置和许可证
 ```
 
 下载后可在 PowerShell 中执行 `Get-FileHash <文件路径> -Algorithm SHA256`，与校验文件中的对应条目比较。当前启动器和安装器未配置代码签名。
 
 ## 主要功能
+
+从 **0.15.27** 起，安装版和便携版提供 `PVFStudioCLI.exe`，可在终端查询 PVF、编辑草稿、导出新包并渲染 ACT1 效果。运行 `PVFStudioCLI.exe schema` 查看机器可读的参数与示例。[CLI 与 AI 使用指南](docs/cli.md)
 
 | 能力 | 内容 |
 | --- | --- |
@@ -94,7 +107,7 @@ DGN 会按房间连接加入普通门、Boss 门和墙体，并合并门的通�
 默认用户数据位于 `%USERPROFILE%\.pvf-studio\`：
 
 - `workspaces/`：按源包绑定的草稿、标签会话、编码和编辑位置。
-- `platform/product/`：平台配置、缓存及日志。
+- `platform/editor-v2.9/` 保存 V2.10 的平台配置、缓存和日志。V2.4 的配置保留在 `platform/editor-v2.4/`，V2.3 的平台目录为 `platform/editor-v2.3/`，V2.2 的配置保留在 `platform/editor-v2.2/`，V2.1 的平台目录仍为 `platform/editor-v2/`，原版沿用自己的 `platform/product/` 目录。
 
 升级前关闭旧版。便携版解压到新目录，安装版运行新版安装器；已有草稿、资源目录关联和标签会话继续保留。卸载程序保留用户目录中的草稿与设置。
 
@@ -143,7 +156,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-release.ps1 -Z
 脚本执行测试、原生启动器编译、产品装配和身份检查，然后打包。输出位置：
 
 ```text
-pvf-product/build/product/PVFStudio-0.13.5/      可直接运行的程序目录
+pvf-product/build/product/PVFStudio-0.14.1/      可直接运行的程序目录
 pvf-product/build/distributions/               安装器、便携 ZIP、SHA-256
 ```
 
@@ -155,7 +168,7 @@ pvf-product/build/distributions/               安装器、便携 ZIP、SHA-256
 .\gradlew.bat -PwithIntellij=true :pvf-product:runProduct
 
 python tools/check_product.py `
-  --product 'pvf-product/build/product/PVFStudio-0.13.5' `
+  --product 'pvf-product/build/product/PVFStudio-0.14.1' `
   --archive 'C:\Game\Script.pvf' `
   --npk 'C:\Game\ImagePacks2'
 ```
@@ -174,7 +187,7 @@ $cli = '.\pvf-cli\build\install\pvf-studio\bin\pvf-studio.bat'
 & $cli info 'C:\Game\Script.pvf'
 ```
 
-核心与 CLI 运行要求 Java 17+，构建它们不会下载 IntelliJ SDK。CLI 支持目录查询、提取、字节替换、持久草稿和无修改重建；示例及验证方法见 [CLI 与开发验证](docs/development-validation.md)。
+源码构建的核心与 CLI 运行要求 Java 17+。CLI 支持机器可读的查询、草稿编辑与 ACT1 效果预览。[CLI 与 AI 使用指南](docs/cli.md) · [开发验证](docs/development-validation.md)
 
 应用图标和运行资源已经包含在源码中，正常构建无需生成图像。调整图标后，可在安装 Pillow 的 Python 环境执行 `python tools/build-app-icons.py`，从原图重新导出 ICO 与平台资源；设计及来源见 [图标说明](assets/branding/README.md)。
 
@@ -182,7 +195,7 @@ $cli = '.\pvf-cli\build\install\pvf-studio\bin\pvf-studio.bat'
 
 当前支持已验证的 ACT1、DNF_Single 固定目录和 70S2 / DOF86 UUID 样本，可修改、创建、删除及重命名条目。100 级 UUID 样本已验证读取、地图与副本预览，该样本的结构导出和游戏加载尚未验收；其他未经验证的 PVF 变体仍可能无法打开。`B0 D0` 脚本支持文本投影、数值/字符串编辑及字符串表追加；经典二进制 ANI 支持已识别字段的编辑、编译与预览。尚未识别的 ANI、专用二进制 MAP/TIL 等资源提供只读十六进制视图。存续条目的标识、补齐和不透明数据按原容器规则保留；重命名和删除不会自动改写脚本引用，详情见 [文件树操作](docs/file-operations.md)、[格式兼容](docs/pvf-compatibility.md) 和 [格式说明](docs/pvf-format.md)。
 
-预览展示配置中定义的视觉和通行数据，支持已实现的图层、变换、混合与粒子规则；没有执行角色 AI、战斗、寻路或完整动态碰撞。编码须能无损转换，混合换行条目暂只读。早期 0.1.0 导出的修改包需要从有效原包和草稿重新导出，原因见 [Changelog](CHANGELOG.md)。
+预览展示配置中定义的视觉和通行数据，支持已实现的图层、变换、混合与粒子规则；没有执行角色 AI、战斗、寻路或完整动态碰撞。编码须能无损转换；混合换行条目可编辑，并按文档版本保留原行尾。早期 0.1.0 导出的修改包需要从有效原包和草稿重新导出，原因见 [Changelog](CHANGELOG.md)。
 
 发行验证包括 173 项 JVM 测试、14 项独立 Python 测试、产品身份和实际工作台冒烟，以及 ZIP CRC / 内容 / 摘要检查。四份真实 PVF 合计 1,089,250 条目的结构导出通过独立校验；86 样本的 402,701 个二进制 ANI 通过字节一致重编译，431 个 DGN、563 套布局解析成功。86 普鲁兹地图另外验证实体记录、ACT 初始视觉和无标记对照渲染；100 级样本验证三个副本的显式 MAP 关联、8 套默认布局和门坐标，并检查列车地图平铺、地块偏移以及 1264×811 / 1024×720 小窗口。ACT1 副本验证覆盖 43 个 DGN、49 套布局、178 组起点/Boss 组合和 242 个房间开闭状态。测试范围、历史结果和客户端证据见下列文档。
 
@@ -192,6 +205,7 @@ $cli = '.\pvf-cli\build\install\pvf-studio\bin\pvf-studio.bat'
 | --- | --- |
 | [更新日志](CHANGELOG.md) | 版本功能、修复和发布记录 |
 | [资源预览](docs/resource-preview.md) | NPK / IMG、ANI、PTL 与未保存配置联动 |
+| [组合预览与霸体受击](docs/handbook/composed-resource-preview.md) | 怪物装备、动作、霸体受击和逐帧操作 |
 | [地图场景](docs/map-scene-preview.md) | MAP / TIL、实体、图层、视差、相机与通行范围 |
 | [ACT 实体预览](docs/action-preview.md) | 二进制 MAP 实体记录、ACT 初始 MOTION 及视觉验证 |
 | [副本预览](docs/dungeon-preview.md) | DGN 布局、房间候选、门对象和预览状态 |
@@ -203,6 +217,7 @@ $cli = '.\pvf-cli\build\install\pvf-studio\bin\pvf-studio.bat'
 | [加载进度](docs/loading-progress.md) | 大 PVF、资源索引、搜索与预览进度及验证 |
 | [独立产品开发](docs/intellij-product.md) | 产品模块、平台基线、构建与二次开发 |
 | [CLI 与开发验证](docs/development-validation.md) | 命令行示例、真实 PVF 验证及历史结果 |
+| [CLI 与 AI 使用指南](docs/cli.md) | 查询、草稿、导出和预览的 JSON 命令 |
 | [客户端预览证据](docs/client-preview-evidence.md) | 原生函数对照和预览验收 |
 | [客户端验证记录](docs/client-validation-2026-10-24.md) | 导出包实际加载的样本与结果 |
 
@@ -212,7 +227,7 @@ $cli = '.\pvf-cli\build\install\pvf-studio\bin\pvf-studio.bat'
 | --- | --- |
 | `pvf-core` | 按需读取、保真重建和导出校验 |
 | `pvf-workspace` | 编码转换、草稿、工作区锁与导出快照 |
-| `pvf-cli` | 查询、提取、替换和草稿操作 |
+| `pvf-cli` | 查询、提取、草稿操作和无界面预览 |
 | `pvf-preview` | NPK / IMG、动画、粒子、地图与副本解析和渲染 |
 | `pvf-product` | IntelliJ 桌面产品、原生启动器装配和集成检查 |
 | `tools` / `validation` | 构建、发行与独立验证工具 |

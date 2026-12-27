@@ -1,0 +1,106 @@
+70S2	etc-regional-store-template	etc/newcashshop_nexon.etc.kor	0	1		level	heading	0
+70S2	etc-pc-room-level-buffs	etc/pcbanglevelbuff.etc	0	1		level	heading	0
+70S2	etc-reward-process	etc/araditemrewardprocesslist.etc	0	1		2	add-int	1
+70S2	etc-league-stats	etc/leagueemblembalanceetc.etc	0	1	6	7	int	1
+70S2	etc-return-player-buffs	etc/growthpowerrewardbuff.etc	0	1		2	add-int	1
+70S2	etc-item-dictionary	etc/itemdictionary/(r)unvisibleitem.etc	0	1		2	add-int	1
+70S2	etc-tower-balance	etc/bosstowerclient.etc	0	1	0.7f	2.2f	float	1
+70S2	etc-difficulty-penalties	etc/difficultpenalty.etc	0	1	100	101	int	1
+70S2	etc-security-buffs	etc/securityreward.etc	0	1	7351	7352	int	1
+70S2	etc-ap-missions	etc/chn_actionpointsystem_prop.etc	0	1	CLICK_BUTTON2	test	string	1
+70S2	etc-hidden-npcs	etc/hiddennpc.etc	0	1	128	129	int	1
+70S2	etc-item-operations	etc/tw_deleteinvaliditem.etc	0	1	tw_halgi_delete_reward_title	test	string	3
+70S2	etc-ultimate-dungeons	etc/ultimatedungeonlist.etc	0	1	52	53	int	1
+70S2	etc-movies	etc/ingamemovielist.etc	0	1		test	add-string	2
+70S2	etc-title-collection	etc/titlebook.etc	0	1	0	1	int	11
+70S2	etc-combo-damage	etc/pvprevisiontable/combodamagerevisiontable.etc	0	1	30	31	int	1
+70S2	etc-loading-messages	etc/contentsloadingadvermessage.etc	0	1	投擲骰子， 根据點數決定行進步數。	test	string	5
+70S2	etc-equipment-effects	etc/equipmentaniscript.etc	0	1	equipment/character/atfighter.lay	test	string	1
+70S2	etc-boost-meter	etc/boostergage.etc	0	1	50	51	int	1
+70S2	etc-emblem-crafting	etc/emblemrenewal/avatar_recharge_jpn.etc	0	1	50	51	int	1
+70S2	etc-affix-properties	etc/randomoption/optionnumbering.etc	2	1	25	26	int	3
+70S2	etc-item-use-limits	etc/chn_server_limititemusageinfo.etc	0	1	2749110	2749111	int	3
+70S2	etc-arena-tips	etc/pvptip.etc	0	1	為了更流利地施放連續技， 請先掌握[上挑]、 [上勾拳]、 [膝撞]等浮空技能。	test	string	1
+70S2	etc-linked-characters	etc/characlinksystem.etc	0	1	60	61	int	1
+70S2	etc-broadcast-items	etc/broadcastitem.etc	0	1	10000152	10000153	int	1
+70S2	etc-altar-battles	etc/advancealtar/advancealtarconfig.etc	0	1	0.8f	2.3f	float	1
+70S2	etc-daily-missions	etc/onlinequest.etc	0	1	0	1	int	1
+70S2	etc-village-raid	etc/villageattacked.etc	0	1	2	3	int	1
+70S2	etc-monster-draft	etc/nextmonsterchoiceparameters.etc	0	1	454	455	int	13
+70S2	etc-avatar-job-index	etc/compoundavatar.etc	0	1	1	2	int	0
+70S2	etc-growth-dialog	etc/growthpowernpcdialog.etc	0	1	-1	0	int	2
+70S2	etc-billing-data	etc/billingtestdata.etc	0	1	20	21	int	1
+70S2	etc-equipment-sets	etc/equipmenteffectset.etc	0	1	1	2	int	1
+70S2	etc-schedules	etc/aradeventperoid.etc	0	1	92	93	int	1
+70S2	etc-quest-pieces	etc/questpiece.etc	0	1	1	2	int	1
+70S2	etc-item-crafting	etc/compoundcreaturejpn.etc	0	1	100	101	int	1
+70S2	etc-tower-rewards	etc/global_bosstower.etc	0	1	50	51	int	1
+70S2	etc-contact-effects	etc/imagecommunication.etc	0	1	918	919	int	6
+70S2	etc-account-vault	etc/accountcargo.etc	0	1	8	9	int	5
+70S2	etc-gm-roster	etc/gmlist.etc	0	1	test	1	string	1
+70S2	etc-job-guides	etc/jobexplanation.etc	0	1	0	1	int	1
+70S2	etc-equipment-sockets	etc/chn_equipmentsockettypelist.etc	0	1	[C socket]	test	string	4
+70S2	etc-arena-maps	etc/pvpmapbasicdata.etc	0	1	50000	50001	int	1
+70S2	etc-level-loadout	etc/superman/18.etc	0	1	173	174	int	9
+70S2	etc-chat-tabs	etc/chatsystem.etc	0	1	UI/Chat/DoubleChat1.ui	test	string	1
+70S2	etc-schedules	etc/chn_servercheckschedule.etc	0	1	0	1	int	1
+70S2	etc-chronicle-destruction	etc/chronicle.etc	12	1	3311	3312	int	13
+70S2	etc-sparring-opponents	etc/pvppracticeailist.etc	0	1	0	1	int	1
+70S2	etc-channel-areas	etc/channelrecommendlevel.etc	0	1	1.0f	2.5f	float	1
+70S2	etc-doll-tutorial	etc/dolltutorial.etc	0	1	1	2	int	3
+70S2	etc-purchase-limits	etc/newcashshop_restrict.etc	0	1	30008	30009	int	1
+70S2	etc-reward-packages	etc/uniquerewardforallusers.etc	0	1	27151	27152	int	4
+70S2	etc-amplification	etc/amplifyitem.etc	0	2	0	1	int	2
+70S2	etc-item-catalog	etc/itemgroupname.tbl	0	1	1	2	int	0
+70S2	etc-npc-stores	etc/exchangeitemnpc.etc	0	1	2000	2001	int	10
+70S2	etc-tower-points	etc/warroomwptable.tbl	0	1	100	101	int	1
+70S2	etc-avatar-colors	etc/avatarcolorvariation.etc	0	1	0	1	int	1
+70S2	etc-faction-war	etc/power.etc	0	1	60	61	int	1
+70S2	etc-party-finder	etc/partymatchinginfo.etc	0	1	100	101	int	1
+70S2	etc-emote-triggers	etc/emoticontypetags.etc	0	1	/馬餌	test	string	1
+70S2	etc-altar-rewards	etc/advancealtar/advancealtarachievementreward.etc	0	1	1	2	int	2
+70S2	etc-job-tutorial	etc/globaltutorialinfo/thief.etc	0	1	1	2	int	5
+70S2	etc-season-event	etc/unlimitchallenge.etc	0	1	10	11	int	6
+70S2	etc-premium-services	etc/premiumserviceeffect.etc	0	1	2	3	int	4
+70S2	etc-tower-dialog	etc/deathtowerdialog.etc	0	1	1	2	int	1
+70S2	etc-arena-skills	etc/pvpskilltree/thief.etc	0	1	169	170	int	9
+70S2	etc-avatar-lottery	etc/avatar_roulette/avatarfixedhiddenoptionlist.etc	0	1	2675818	2675819	int	1
+70S2	etc-allowed-network	etc/whiteipportlist.etc	0	1	80	81	int	393
+70S2	etc-ride-events	etc/ridableevent.etc	0	1	180000	180001	int	1
+70S2	etc-drop-rates	etc/itemdropinfo_control.etc	0	1	1	2	int	12
+70S2	etc-expression-icons	etc/emotionexpressiondata.etc	0	1	0	1	int	343
+70S2	etc-dialog-portraits	etc/dialogwindowimageindex.etc	0	1	Interface/NPC_Dialog_Face.img	test	string	1
+70S2	etc-upgrade-jars	etc/eventupgradejar.etc	0	1	16	17	int	429
+70S2	etc-equipment-grade	etc/equipmentgradesample.etc	0	1	23207	23208	int	1
+70S2	etc-labyrinth	etc/labyrinth.etc	0	1	2	3	int	1
+70S2	etc-quest-shop	etc/questshop.etc	0	2	1	2	int	10
+70S2	etc-npc-affinity	etc/npcrelationevent.etc	0	1	8052	8053	int	39
+70S2	etc-zone-drops	etc/worlddropwarareapcroom.etc	0	1	1	2	int	1
+70S2	etc-newbie-builds	etc/newbieskillselect.etc	0	1	0	1	int	1
+70S2	etc-screenshot-sites	etc/screenshotposinfo.etc	0	1	442	443	int	8
+70S2	etc-arena-loadouts	etc/fairpvpequipment.etc	1	1	0	1	int	3
+70S2	etc-tutorial-prompts	etc/tutorialinfo.etc	0	1	0	1	int	2
+70S2	etc-motion-timings	etc/motionhackcheck.etc	0	1	25005	25006	int	0
+70S2	etc-support-strikers	etc/linksystem/striker.etc	0	1	-150	-149	int	11
+70S2	etc-crane-prizes	etc/craneminigameitem.etc	0	1	10000050	10000051	int	3
+70S2	etc-practice-combos	etc/pvppracticecombo/thief.etc	0	1	Replay/Thief/Combo601.rep	test	string	7
+70S2	etc-regional-store	etc/cerashop.etc	0	2	12	13	int	2
+70S2	etc-dungeon-rank	etc/ranksysteminfo.etc	0	1	99	100	int	1581
+70S2	etc-skill-cutscenes	etc/ultimateskillcutscene.etc	0	1	0	1	int	1
+70S2	etc-affix-selection	etc/randomoption/optionquantity.etc	0	1	1	2	int	1
+70S2	etc-auction-items	etc/auction_recommend_item.etc	0	1	0	1	int	1
+70S2	etc-zone-scaling	etc/chaosequalize.tbl	0	2	30	31	int	6
+70S2	etc-expeditions	etc/mercenary.etc	0	1	2	3	int	15
+70S2	etc-skill-preload	etc/skillpreload.etc	0	1	46	47	int	3
+DNF_Single	etc-release-notes	etc/update.etc	0	1	                2월 28일 수정사항	                2월 28일 수정사항 (PVF)	text	38
+ACT1	etc-gm-roster	etc/gmlist.etc	0	1		test	add-string	1
+DNFS1C2	etc-material-npcs	etc/materialitemwithnpc_real.tbl	0	1	1	2	text	7
+DOF86	etc-hidden-npcs	etc/hiddennpc.etc	0	1		2	add-int	1
+DOF86	etc-schedules	etc/chn_servercheckschedule.etc	0	1	0	1	int	1
+DOF86	etc-unicode-ranges	etc/restrictnameunicoderangetable.etc	0	1	48	49	int	2
+DOF86	etc-return-player-buffs	etc/growthpowerrewardbuff.etc	0	1	0	1	int	1
+Level100	etc-schedules	etc/chn_servercheckschedule.etc	0	1		2	add-int	0
+Level100	etc-hidden-npcs	etc/hiddennpc.etc	0	1	607	608	int	1
+Level100	etc-return-player-buffs	etc/growthpowerrewardbuff.etc	0	1	0	1	int	1
+ACT1-extra	gun-defaults	etc/gunnerdefaultguninfo.etc	0	2	0	5	text	22	其他原生字段
+ACT1-extra	pvp-exp	etc/pvp_ref.etc	0	2	20	21	text	821	其他原生字段

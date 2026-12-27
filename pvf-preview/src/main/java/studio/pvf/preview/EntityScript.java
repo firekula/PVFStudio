@@ -20,7 +20,9 @@ public final class EntityScript {
 
     public static Layout placements(String text) {
         List<Spawn> spawns = new ArrayList<>(); List<String> warnings = new ArrayList<>();
+        Map<String,Integer> occurrences = new HashMap<>();
         for (var section : ResourceScript.sections(text)) {
+            int occurrence=occurrences.merge(section.tag(),1,Integer::sum)-1, ordinal=0;
             Kind kind = switch (section.tag()) {
                 case "npc" -> Kind.NPC;
                 case "monster", "monster condition" -> Kind.MONSTER;
@@ -33,6 +35,7 @@ public final class EntityScript {
             try { rows = placementRows(section, kind, special); }
             catch (IOException failure) { warnings.add("第 " + section.line() + " 行 [" + section.tag() + "]：" + failure.getMessage()); continue; }
             for (int i = 0; i < rows.size(); i++) {
+                int recordOrdinal=ordinal++;
                 if (spawns.size() >= 8192) { warnings.add("实体超过 8192 个，后续未加载"); return new Layout(List.copyOf(spawns), List.copyOf(warnings)); }
                 var row = rows.get(i); var fields = row.values();
                 try {
@@ -45,7 +48,7 @@ public final class EntityScript {
                     String facing = kind == Kind.NPC ? SceneScript.flag(fields.get(1)) : "right";
                     if (!facing.equals("left") && !facing.equals("right")) throw new IOException("未知朝向：" + facing);
                     spawns.add(new Spawn(kind, id, x, y, z, facing.equals("left"),
-                            section.tag().equals("monster condition"), special, row.line()));
+                            section.tag().equals("monster condition"), special, row.line(), new SceneSource(section.tag(),occurrence,recordOrdinal)));
                     if (special) {
                         // The following count/payload rows describe the container's contents, not extra map spawns.
                         int count;
@@ -73,24 +76,13 @@ public final class EntityScript {
     /** Binary token scripts have no record newlines; split schema records rather than discarding a row's tail. */
     private static List<ResourceScript.Row> placementRows(ResourceScript.Section section, Kind kind, boolean special) throws IOException {
         if (special) return specialPlacementRows(section);
-        var physical = section.rows(); List<ResourceScript.Row> result = new ArrayList<>();
-        for (var row : physical) {
-            var fields = row.values();
-            for (int start = 0; start < fields.size();) {
-                int count;
-                if (kind == Kind.PASSIVE) count = 4;
-                else if (kind == Kind.MONSTER) {
-                    count = 10;
-                    if (fields.size() - start >= 10 && SceneScript.flag(fields.get(start + 9)).equals("champion")) count++;
-                } else {
-                    // NPC Z is optional in old text; the next record is identified by its direction field.
-                    int left = fields.size() - start;
-                    boolean nextAtFour = left >= 6 && List.of("left", "right").contains(SceneScript.flag(fields.get(start + 5)));
-                    count = left == 4 || nextAtFour ? 4 : 5;
-                }
-                int end = Math.min(fields.size(), start + count);
-                result.add(new ResourceScript.Row(row.line(), fields.subList(start, end))); start = end;
-            }
+        List<ResourceScript.Row> result = new ArrayList<>();var fields=section.values();
+        for(int start=0;start<fields.size();) {
+            int count;
+            if(kind==Kind.PASSIVE)count=4;
+            else if(kind==Kind.MONSTER)count=NativeMonsterRecord.read(fields,start).width();
+            else {int left=fields.size()-start;boolean nextAtFour=left>=6&&List.of("left","right").contains(SceneScript.flag(fields.get(start+5)));count=left==4||nextAtFour?4:5;}
+            int end=Math.min(fields.size(),start+count);result.add(new ResourceScript.Row(section.valueLines().get(start),fields.subList(start,end)));start=end;
         }
         return result;
     }
@@ -162,6 +154,8 @@ public final class EntityScript {
                 action = section.values().get(0);
             } else if (section.tag().equals("layer") && !section.values().isEmpty()) layer = SceneScript.flag(section.values().get(0));
             else if (kind == Kind.MONSTER && section.tag().equals("equipment")) {
+                // Chapter Two greatgoleml/r repeat the bare opening tag after the counted list.
+                if (section.values().isEmpty() && !equipment.isEmpty()) continue;
                 int count = integer(section.values(), 0);
                 if (count < 0 || count > 128 || section.values().size() != count + 1) throw new IOException("怪物装备数量与列表不符");
                 equipment.addAll(section.values().subList(1, section.values().size()));
@@ -176,12 +170,92 @@ public final class EntityScript {
         return new Definition(idle, layer, List.copyOf(equipment), List.copyOf(effects), width, depth, pass, action);
     }
 
+    record Projectile(String trajectory, int object, int frame, int x, int y, int z,
+                      boolean global,boolean reverse,int repeats) {
+        Projectile(String trajectory,int object,int frame,int x,int y,int z){
+            this(trajectory,object,frame,x,y,z,false,false,1);
+        }
+        int firstFrame(boolean chapterTwo){return chapterTwo?frame:Math.addExact(frame,1);}
+    }
+
+    static List<Projectile> projectiles(String text, int ordinal) throws IOException {
+        List<Projectile> projectiles = new ArrayList<>();
+        for (var section : ResourceScript.sections(text)) {
+            if (!section.tag().equals("throw attack")) continue;
+            var fields = subfields(section);
+            if (throwValue(fields, "attack index", -1) != ordinal)continue;
+            int type=throwValue(fields,"object type",-1);
+            if(type!=0&&type!=1)continue;
+            if(throwValue(fields,"start kind",0)==1)throw new IOException("此攻击需要客户端锁定目标的位置");
+            var files = fields.getOrDefault("passive object filename", List.of());
+            int count=throwValue(fields,"passive object number",0);
+            if(count<1||count>64||files.size()!=count||projectiles.size()+count>128)continue;
+            int attacks=throwValue(fields,"attack number",1);
+            if(attacks<=0)continue;
+            for(int i=0;i<count;i++){
+                int object=shotValue(fields,"passive object index",i,count,-1);
+                int frame=shotValue(fields,"throw frame",i,count,-1);
+                if(object<=0||frame<0||frame==Integer.MAX_VALUE)continue;
+                if(!files.get(i).isEmpty()&&!files.get(i).toLowerCase(Locale.ROOT).endsWith(".ptl"))continue;
+                projectiles.add(new Projectile(files.get(i),object,frame,
+                        shotValue(fields,"passive object start x cood",i,count,0),
+                        shotValue(fields,"passive object start y cood",i,count,0),
+                        shotValue(fields,"passive object start z cood",i,count,0),type==0,
+                        shotValue(fields,"direction",i,count,0)!=0,attacks));
+            }
+        }
+        return List.copyOf(projectiles);
+    }
+
+    private static Map<String,List<String>> subfields(ResourceScript.Section section) {
+        var fields = new LinkedHashMap<String,List<String>>();
+        List<String> current = null;
+        for (String token : section.values()) {
+            if (token.startsWith("[") && token.endsWith("]")) {
+                current = new ArrayList<>();
+                fields.put(SceneScript.flag(token), current);
+            } else if (current != null) current.add(token);
+        }
+        return fields;
+    }
+
+    static Map<Integer,List<Motion>> preparationEffects(String text) throws IOException {
+        Map<Integer,List<Motion>> result=new LinkedHashMap<>();
+        for(var section:ResourceScript.sections(text)){
+            if(!section.tag().equals("ready action")) continue;
+            var fields=subfields(section);
+            int attack=throwValue(fields,"motion index",-1);
+            var values=fields.getOrDefault("effect ani file & layer index",List.of());
+            if(attack<0 || values.isEmpty())continue;
+            int count=integer(values,0);
+            if(count<0 || count>128 || values.size()!=1+count*2)throw new IOException("准备动作附效数量与列表不符");
+            var effects=result.computeIfAbsent(attack,k->new ArrayList<>());
+            for(int i=0;i<count;i++)effects.add(new Motion(values.get(1+2*i),integer(values,2+2*i)));
+        }
+        return result;
+    }
+
+    private static int shotValue(Map<String,List<String>> fields,String key,int index,int count,int fallback)throws IOException{
+        var values=fields.get(key);
+        if(values==null||values.isEmpty())return fallback;
+        if(values.size()!=1&&values.size()!=count)throw new IOException("投射物参数数量不匹配 "+key);
+        return integer(values,values.size()==1?0:index);
+    }
+
+    private static int throwValue(Map<String,List<String>> fields, String name, int fallback) throws IOException {
+        List<String> values=fields.get(name);
+        return values==null || values.isEmpty()?fallback:integer(values,0);
+    }
+
     public static Part equipment(String text) throws IOException {
+        return equipment(text,"waiting motion",0);
+    }
+    static Part equipment(String text, String selectedMotion, int ordinal) throws IOException {
         String idle = "", slot = ""; int layer = 0; List<Integer> variation = List.of(0, 0);
         List<Motion> motions = new ArrayList<>(); List<Integer> hidden = new ArrayList<>();
         for (var section : ResourceScript.sections(text)) {
-            if (section.tag().equals("waiting motion") && !section.values().isEmpty()) {
-                String path = section.values().get(0); motions.add(new Motion(path, layer));
+            if (section.tag().equals(selectedMotion) && ordinal < section.values().size()) {
+                String path = section.values().get(ordinal); motions.add(new Motion(path, layer));
                 if (idle.isEmpty()) idle = path;
             }
             if (section.tag().equals("layer")) layer = integer(section.values(), 0);
@@ -210,8 +284,21 @@ public final class EntityScript {
         return new Factory(path, initial, integers.size() > 2 && integer(integers, 2) == 1);
     }
     /** ACT1 scrolling scenery (0x56DBC0 / 0x578AF0), plus the verified sea-train scroll object. */
+    // Moving panoramic backgrounds declare the horizontal stride and vertical cycle.
+    static int sceneryCycle(String text)throws IOException{
+        boolean backdrop=false;
+        for(var section:ResourceScript.sections(text)){
+            if(section.tag().equals("layer")&&!section.values().isEmpty())
+                backdrop=java.util.Set.of("distantback","middleback").contains(GameScript.flag(section.values().get(0)));
+            if(backdrop&&section.tag().equals("int data")&&section.values().size()==2){
+                int dx=GameScript.integer(section.values().get(0),0),dy=GameScript.integer(section.values().get(1),0);
+                if(dx>=64&&dx<=16384&&dy>=64&&dy<=16384)return dy;
+            }
+        }
+        return 0;
+    }
     public static int sceneryPeriod(String text, int id) throws IOException {
-        if ((id < 333 || id > 337) && id != 723) return 0;
+        if ((id < 333 || id > 337) && id != 723 && sceneryCycle(text)==0) return 0;
         for (var section : ResourceScript.sections(text)) if (section.tag().equals("int data")) {
             int period = integer(section.values(), 0);
             if (period < 0 || period > 1_000_000) throw new IOException("背景平铺间距超出范围");
@@ -231,7 +318,10 @@ public final class EntityScript {
         } catch (NumberFormatException | IndexOutOfBoundsException failure) { throw new IOException("需要坐标参数"); }
     }
     public record Spawn(Kind kind, int id, double x, double y, double z, boolean mirrored, boolean conditional,
-                        boolean special, int line) {
+                        boolean special, int line, SceneSource source) {
+        public Spawn(Kind kind,int id,double x,double y,double z,boolean mirrored,boolean conditional,boolean special,int line) {
+            this(kind,id,x,y,z,mirrored,conditional,special,line,null);
+        }
         public String label() { return kind.label() + " #" + id; }
     }
     public record Layout(List<Spawn> spawns, List<String> warnings) {}

@@ -10,6 +10,24 @@ import static org.junit.jupiter.api.Assertions.*;
 class EditorSessionStateTest {
     @TempDir Path directory;
 
+    @Test void remembersWhetherAnEncodingWasExplicitAndReadsOlderTabsWithoutThatFlag() throws Exception {
+        var explicit = new EditorSessionState.Tab("a.twn", "Big5", 0, 0, 0, "DESIGN", .5, java.util.Map.of(), false);
+        var automatic = new EditorSessionState.Tab("b.twn", "x-windows-949", 0, 0, 0, "DESIGN", .5, java.util.Map.of(), true);
+        var previous = new EditorSessionState.Tab("c.twn", "Big5", 0, 0, 0);
+        var state = new EditorSessionState(List.of(explicit, automatic, previous), "b.twn");
+        state.write(directory);
+        assertEquals(state, EditorSessionState.read(directory).state());
+    }
+
+    @Test void viewMetadataRoundTripsAndUnknownMetadataKeepsTheTab() throws Exception {
+        var state = new EditorSessionState(List.of(new EditorSessionState.Tab("x.map", "GBK", 7, 4, 8, "SPLIT", .7)), "x.map");
+        state.write(directory); assertEquals(state, EditorSessionState.read(directory).state());
+        String raw = Files.readString(directory.resolve(EditorSessionState.FILE_NAME));
+        Files.writeString(directory.resolve(EditorSessionState.FILE_NAME), raw.replace("SPLIT", "FUTURE"));
+        var tab = EditorSessionState.read(directory).state().tabs().getFirst();
+        assertEquals("x.map", tab.path()); assertEquals("CODE", tab.viewMode());
+    }
+
     @Test void roundTripPreservesOrderUnicodeEncodingActiveTabAndIndependentPositions() throws Exception {
         var original = new EditorSessionState(List.of(
                 new EditorSessionState.Tab("map/森林/104.map", "GBK", 400, 80, 1200),
@@ -22,6 +40,10 @@ class EditorSessionStateTest {
         }
     }
 
+    @Test void visualStateRoundTripsWithoutRequiringItInOlderSessions() throws Exception {
+        var tab=new EditorSessionState.Tab("a.map","GBK",0,0,0,"DESIGN",.6,java.util.Map.of("selection","0:1","panX","42"));
+        var state=new EditorSessionState(List.of(tab),"a.map");state.write(directory);assertEquals(state,EditorSessionState.read(directory).state());
+    }
     @Test void explicitEmptySessionReplacesPreviousTabs() throws Exception {
         new EditorSessionState(List.of(new EditorSessionState.Tab("a.map", "UTF-8", 1, 0, 0)), "a.map").write(directory);
         EditorSessionState.EMPTY.write(directory);

@@ -10,7 +10,9 @@
 
 上游发布包把 IDEA 的 ApplicationInfo 注入了字节码，因此产品启动必须启用 `intellij.platform.load.app.info.from.resources` 并从 JVM 启动阶段指定自己的平台前缀；否则仍会要求 Java/JSON 必需插件。基础内容模块的服务描述由装配器从同一固定 SDK 的已嵌入描述中生成，避免遗漏 `SettingsController` 等基础注册。
 
-源码文档和验证证据仅保留在仓库。发行目录只有原生 EXE 和 `app/`，其中为 `lib/`、`jbr/`、`bin/`、`modules/`、产品信息及必要许可证。配置与缓存位于 `.pvf-studio/platform/product/`；既有 `.pvf-studio/workspaces/` 草稿继续使用，标签及编辑位置会话也保存在各 PVF 的工作区。
+源码文档和验证证据保留在仓库。发行目录包含原生 EXE 和 `app/`，其中为 `lib/`、`jbr/`、`bin/`、`modules/`、产品信息及必要许可证。
+
+编辑工作树使用 `.pvf-studio/platform/editor-v2.9/` 及独立的平台实例标识，避免启动时把请求转交给已运行的旧版。独立桌面版默认关闭 IntelliJ 使用统计收集。原有 `.pvf-studio/workspaces/` 仍保留各个 PVF 的草稿、标签和编辑位置，同一工作区仍由一个进程独占。构建时用 `-PstandaloneOutputDir=pvf-product/build/product/PVFStudio-0.15.27-EditorV2.9` 将程序与旧产物分开。
 
 ## 产品开发与构建
 

@@ -271,19 +271,17 @@ final class ResourcePreviewSmoke {
             edt(() -> { screenshot(panel, output.resolve("preview-animation.png")); button(panel, "▶").doClick(); return null; });
             await(() -> panel.hasPreparedFrame() && panel.previewDetails().contains(" #1"));
             edt(() -> {
-                components(panel, JCheckBox.class).stream().filter(box -> box.getText().equals("循环")).findFirst().orElseThrow().setSelected(true);
+                VisualDungeonWorkbenchSmoke.named(panel, "resource-loop", JCheckBox.class).setSelected(true);
                 button(panel, "播放").doClick(); return null;
             });
             await(() -> panel.hasPreparedFrame() && !panel.previewDetails().contains(" #1"));
             edt(() -> { button(panel, "暂停").doClick(); panel.setSource(new ResourcePreviewPanel.Source(itemPath, scripts.get(itemPath), scripts::get)); return null; });
             await(() -> panel.hasPreparedFrame() && panel.previewDetails().contains("iconmaterial2.img #5"));
             edt(() -> { screenshot(panel, output.resolve("preview-item.png")); panel.setSource(new ResourcePreviewPanel.Source(mobPath, scripts.get(mobPath), scripts::get)); return null; });
+            await(() -> panel.renderedScene()!=null);
+            edt(()->{selectRawReference(panel,"monsterface.img");return null;});
             await(() -> panel.hasPreparedFrame() && panel.previewDetails().contains("monsterface.img"));
-            edt(() -> {
-                for (JComboBox<?> combo : components(panel, JComboBox.class))
-                    if (combo.getItemCount() > 1 && combo.getItemAt(0) instanceof ResourceScript.Reference) combo.setSelectedIndex(1);
-                return null;
-            });
+            edt(()->{selectRawReference(panel,"stay.ani");return null;});
             await(() -> panel.hasPreparedFrame() && panel.previewDetails().contains(stayPath));
             Map<String, String> edited = new HashMap<>(scripts);
             String changed = scripts.get(stayPath).replaceFirst("\\[IMAGE POS\\][^\\r\\n]*", "[IMAGE POS] 12 34");
@@ -303,6 +301,14 @@ final class ResourcePreviewSmoke {
             await(() -> panel.hasPreparedFrame() && panel.frameCount() == 7);
             if (!Files.isRegularFile(preferences.resolve("preview.properties"))) throw new AssertionError("NPK directory preference missing");
         } finally { edt(() -> { panel.close(); window.dispose(); return null; }); }
+    }
+    private static void selectRawReference(JPanel panel,String suffix) {
+        for(JComboBox<?> combo:components(panel,JComboBox.class))for(int i=0;i<combo.getItemCount();i++){
+            if(combo.getItemAt(i) instanceof ResourceScript.Reference ref && ref.path().toLowerCase(Locale.ROOT).endsWith(suffix)){
+                combo.setSelectedIndex(i);return;
+            }
+        }
+        throw new AssertionError(suffix);
     }
     private static void dragCamera(Component canvas, int x, int y, int tx, int ty) {
         long now = System.currentTimeMillis();

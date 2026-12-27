@@ -14,10 +14,10 @@ import java.util.function.Supplier;
 /** Searches archive/drafts plus a fresh snapshot of open documents without opening every entry. */
 final class PvfSearchDialog extends JDialog {
     record Source(String text, Charset charset) {}
-    interface OpenHit { void open(PvfTextSearch.Hit hit, Charset charset, String query, boolean matchCase); }
+    interface OpenHit { void open(PvfTextSearch.Hit hit, Charset charset, boolean automatic, String query, boolean matchCase); }
     private final JTextField query = new JTextField(28), filter = new JTextField(18);
     private final JCheckBox matchCase = new JCheckBox("区分大小写");
-    private final JComboBox<String> encoding = new JComboBox<>(new String[]{"GBK", "MS949", "UTF-8", "Big5"});
+    private final JComboBox<String> encoding = new JComboBox<>(new String[]{"自动", "GBK", "MS949", "UTF-8", "Big5"});
     private final DefaultListModel<PvfTextSearch.Hit> results = new DefaultListModel<>();
     private final JList<PvfTextSearch.Hit> list = new JList<>(results);
     private final JLabel status = new JLabel("搜索当前 PVF 正文，包含草稿和未保存编辑。双击结果跳转。 ");
@@ -27,13 +27,14 @@ final class PvfSearchDialog extends JDialog {
     private long version;
     private Map<String, Source> searchedSources = Map.of();
     private Charset searchedCharset;
+    private boolean searchedAutomatic;
     private String searchedQuery = "";
     private boolean searchedCase;
 
-    PvfSearchDialog(JFrame owner, Executor io, PvfWorkspace workspace, Charset charset,
+    PvfSearchDialog(JFrame owner, Executor io, PvfWorkspace workspace, Charset charset, boolean automatic,
                     Supplier<Map<String, Source>> snapshots, OpenHit open) {
         super(owner, "全局正文搜索", false); setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        for (int i = 0; i < encoding.getItemCount(); i++) if (Charset.forName(encoding.getItemAt(i)).equals(charset)) encoding.setSelectedIndex(i);
+        if (!automatic) encoding.setSelectedItem(charset.name().equalsIgnoreCase("x-windows-949") ? "MS949" : charset.name());
         JPanel fields = new JPanel(new GridLayout(0, 1, 4, 4));
         JPanel first = new JPanel(new FlowLayout(FlowLayout.LEFT));
         JButton search = new JButton("搜索"); first.add(new JLabel("内容")); first.add(query); first.add(matchCase); first.add(search); first.add(cancel);
@@ -43,7 +44,7 @@ final class PvfSearchDialog extends JDialog {
         add(fields, BorderLayout.NORTH); add(new JScrollPane(list), BorderLayout.CENTER); add(footer, BorderLayout.SOUTH);
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION); list.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
         Runnable navigate = () -> { var hit = list.getSelectedValue(); if (hit != null) {
-            var source = searchedSources.get(hit.path()); open.open(hit, source == null ? searchedCharset : source.charset(), searchedQuery, searchedCase);
+            var source = searchedSources.get(hit.path()); open.open(hit, source == null ? searchedCharset : source.charset(), source == null && searchedAutomatic, searchedQuery, searchedCase);
         }};
         list.addMouseListener(new MouseAdapter() { @Override public void mouseClicked(MouseEvent e) { if (e.getClickCount() == 2) navigate.run(); }});
         list.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "open");
@@ -51,9 +52,11 @@ final class PvfSearchDialog extends JDialog {
         Runnable start = () -> {
             if (query.getText().isEmpty()) { status.setText("请输入搜索内容。"); query.requestFocusInWindow(); return; }
             cancellation.set(true); AtomicBoolean token = new AtomicBoolean(); cancellation = token; long generation = ++version;
-            results.clear(); searchedSources = Map.copyOf(snapshots.get()); searchedCharset = Charset.forName((String) encoding.getSelectedItem());
+            results.clear(); searchedSources = Map.copyOf(snapshots.get());
+            searchedAutomatic = encoding.getSelectedIndex() == 0;
+            searchedCharset = searchedAutomatic ? PvfTextEncoding.defaultCharset(workspace.archive().format()) : Charset.forName((String) encoding.getSelectedItem());
             searchedQuery = query.getText(); searchedCase = matchCase.isSelected();
-            var sources = searchedSources; var selectedCharset = searchedCharset; String needle = searchedQuery, pathFilter = filter.getText(); boolean sensitive = searchedCase;
+            var sources = searchedSources; var selectedCharset = searchedCharset; boolean detect = searchedAutomatic; String needle = searchedQuery, pathFilter = filter.getText(); boolean sensitive = searchedCase;
             TaskProgress.Ticket progress = searchProgress.start("准备全文搜索");
             status.setText("正在搜索…"); cancel.setEnabled(true);
             io.execute(() -> {
@@ -65,7 +68,7 @@ final class PvfSearchDialog extends JDialog {
                     var result = PvfTextSearch.scan(paths, path -> {
                         Source source = sources.get(path); if (source != null) return BinaryView.isView(source.text()) ? null : source.text();
                         if (workspace.length(path) > 16 * 1024 * 1024) return null;
-                        try { return workspace.readText(path, selectedCharset); }
+                        try { return workspace.readText(path, selectedCharset, detect); }
                         catch (BinaryAniCodec.FormatException unsupported) { return null; }
                     }, needle, "", sensitive, 5000, token::get,
                             count -> progress.update("搜索配置内容", count, paths.size(), needle));
