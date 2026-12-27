@@ -1,18 +1,18 @@
 # 构建、验证与运维接手
 
-本页的命令默认在 **PVFStudio 仓库根目录**执行，不是在同级 DFLegacy。核对日期：2026-11-17；提交 `b47bb46e4e662cee316d959b64432e0f934f3da5`，根版本 `0.13.5`。运行前记录自己的实时 Git 状态；测试日志中的旧成功只属于当时提交、工具链和样本。
+本页的命令默认在 **PVFStudio 仓库根目录**执行，不是在同级 DFLegacy。当前核对于 2026-12-27；分支 `codex/pvf-core`，根版本 `0.15.27`，源码包含 `ebac87c6adf18c0baa168259d510f85c00a3af12` 后的本轮对练修复。文中的 2026-11-17 命令、测试数和缺失源码说明保留为历史记录；运行前仍须记录自己的实时 Git 状态，旧成功不能冒充当前验证。
 
-## 1. 当前可运行范围与阻塞
+## 1. 当前可运行范围与历史状态
 
 | 范围 | 当前源码事实 | 处理方式 |
 | --- | --- | --- |
-| core/workspace/cli/preview | 源码和 Gradle 子工程存在 | 可按下述默认构建检查；是否通过以本次输出为准 |
-| 完整桌面/发行包 | `pvf-product/` 不存在，Git 有 57 项该目录跟踪删除 | 不能执行完整产品构建或声称已从当前源码发布 |
-| `intellij-workbench/` | 只有忽略的 build/launcher 遗留，无跟踪源码、无当前 settings 引入 | 不作为替代产品工程，也不复制旧 JAR 掩盖缺失 |
-| 可视化 MAP/DGN 编辑 | 只有[设计](../superpowers/specs/2026-10-26-map-dungeon-visual-editor-design.md)与[计划](../superpowers/plans/2026-10-26-map-dungeon-visual-editor.md)，无 `pvf-scene-edit` 模块 | 不将计划中的测试命令当当前任务 |
-| 真实资源和客户端 | 不随仓库发布 | 输入路径、版本与 SHA-256 由本轮显式记录；缺失时完成合成测试并报告限制 |
+| core/workspace/cli/preview/scene-edit | 源码和 Gradle 子工程存在，默认 `check` 包含五个模块 | 可按下述默认构建检查；是否通过以本次输出为准 |
+| 完整桌面/发行包 | `pvf-product/` 源码、构建定义与测试存在，`-PwithIntellij=true` 启用；本轮已装配并验证本地产品 `pvf-product/build/product/PVFStudio-0.15.27` | 执行产品测试、`verifyProduct` / `verifyCli` 和桌面回归；正式安装器、ZIP 或发布仍需另行打包校验 |
+| `intellij-workbench/` | 历史原型的忽略 build/launcher 遗留，不是当前产品工程 | 不作为替代产品源码，也不复制旧 JAR 掩盖缺失 |
+| 可视化 MAP/DGN 编辑 | `pvf-scene-edit` 与 V2.10 桌面源码存在，支持 MAP/DGN 房间编辑 | 操作和边界见[房间编辑和动画预览](room-and-animation-editing.md)；2026-10-26 设计/计划只作历史背景 |
+| 真实资源和客户端 | 不随仓库发布 | 使用独立输入副本并记录路径、版本与 SHA-256；离线对练不能代替真实客户端逐帧验收 |
 
-上述删除是文档接手之前已有改动。本次未恢复，不运行 checkout/reset/clean。开始时先执行：
+2026-11-17 的历史快照曾记录 `pvf-product/` 有 57 项本机未提交删除；后续 V2.10 合并已恢复这些文件，当前工作树不再缺失该目录。不要把旧快照当作当前状态，也不要依据旧删除记录自动恢复或清理文件。开始时先执行：
 
 ```powershell
 Set-Location 'G:\Game\DNF_ACT1\PVFStudio' # 换机时改成实际仓库
@@ -27,13 +27,13 @@ java -version
 python --version
 ```
 
-`git ls-files --deleted -- pvf-product` 可列出缺失清单。调查删除来源时用 `git diff -- pvf-product` / `git log -- pvf-product`；历史文件可只读查看，例如 `git show HEAD:pvf-product/build.gradle.kts`。实际恢复应保留现有工作，先明确恢复的提交与范围，不把本手册当恢复授权。
+`git ls-files --deleted -- pvf-product` 可用于调查历史删除；追溯时用 `git log -- pvf-product`，历史文件可只读查看。当前源码存在时，构建失败先核对 Gradle 属性、SDK/JBR 与平台锁，不要用旧 `intellij-workbench` 输出或历史成品替代。
 
 ## 2. 工具链和默认构建
 
 仓库 [Wrapper](../../gradle/wrapper/gradle-wrapper.properties) 固定 Gradle 9.5.0；优先使用 `gradlew.bat`，不要随意替换系统 Gradle。[根构建](../../build.gradle.kts) 给 Java 子工程配置 `release=17`、UTF-8、JUnit Platform；这表示输出字节码目标，不表示桌面产品可用任意 Java 17 构建。
 
-本轮核心/CLI 检查使用 JDK 17.0.16 通过；历史桌面构建要求 JDK 21+，曾使用 JDK 25 验证。按本次构建范围选择实际安装的 JDK，将 `JAVA_HOME` 设为其根目录。首次 Wrapper/JUnit 依赖需要网络或已缓存内容；Python 脚本使用 3.11+（如 `hashlib.file_digest`）。默认构建不下载 IntelliJ SDK。
+本轮预览与独立 Java 工具使用 JDK 17.0.16；桌面源码测试、产品装配与桌面冒烟使用 JDK 21.0.12 + 本地 Community 2025.2.6.3 SDK + JBR 21.0.9-b1038.78。历史发行曾用 JDK 25；按构建范围选择实际安装的 JDK，将 `JAVA_HOME` 设为其根目录。首次 Wrapper/JUnit 依赖需要网络或已缓存内容；Python 脚本使用 3.11+（如 `hashlib.file_digest`）。默认构建不下载 IntelliJ SDK；带 `-PwithIntellij=true` 时必须能通过 `-PintellijLocalPath` / `-PpvfRuntimePath` 或 `build/sdk` 默认目录找到 SDK 与 JBR。
 
 ```powershell
 # 仅在该目录确实存在时设置；不要原样复制占位路径。
@@ -46,7 +46,7 @@ python -B -m unittest discover -s validation -p 'test_*.py'
 if ($LASTEXITCODE -ne 0) { throw '独立 Python 测试失败。' }
 ```
 
-`check` 明确依赖四个默认模块的 check。CLI 安装输出在 `pvf-cli/build/install/pvf-studio/`，入口为 `bin/pvf-studio.bat`；运行至少需要 Java 17。命令示例见[CLI 与 API](cli-and-api.md)。
+`check` 明确依赖五个默认模块（core/workspace/cli/preview/scene-edit）的 check；`-PwithIntellij=true` 将 `pvf-product` 加入构建，产品任务应显式执行 `:pvf-product:test`、`:pvf-product:verifyProduct`、`:pvf-product:verifyCli`。CLI 安装输出在 `pvf-cli/build/install/pvf-studio/`，入口为 `bin/pvf-studio.bat`；运行至少需要 Java 17。命令示例见[CLI 与 API](cli-and-api.md)。
 
 测试 XML 在各模块 `build/test-results/test/TEST-*.xml`，HTML 在 `build/reports/tests/test/`。必须核对实际测试数、失败/错误/跳过与任务结果。`UP-TO-DATE` / `FROM-CACHE` 应在报告中说明；若任务要求本轮重新执行测试，使用 `--rerun-tasks`，不要把旧 XML 的存在说成本轮新跑。
 
@@ -54,9 +54,9 @@ if ($LASTEXITCODE -ne 0) { throw '独立 Python 测试失败。' }
 | --- | --- | --- |
 | 容器 reader/writer | `:pvf-core:test` | 影响草稿/CLI 时跑默认 check 与独立对照 |
 | 草稿/编码/搜索 | `:pvf-workspace:test` | 输出改变时加入 core/CLI 与真实包验证 |
-| 预览解析/渲染 | `:pvf-preview:test` | 加入受影响格式的真实资源探针；GUI 恢复后再跑面板冒烟 |
+| 预览解析/渲染 | `:pvf-preview:test` | 加入受影响格式的真实资源探针；产品界面用独立资源运行 `content_library.py` / `editor_v2.py` |
 | CLI 参数 | `:pvf-cli:test :pvf-cli:installDist` | 用新安装入口核对 help 与隔离输入输出 |
-| 产品 GUI/装配 | 当前阻塞 | 恢复产品源码后才执行第 5 节 |
+| 产品 GUI/装配 | `:pvf-product:test` | 配置本地 SDK/JBR，随后运行 `verifyProduct`、`verifyCli` 和桌面回归，见第 5 节 |
 
 ## 3. 真实 PVF 的独立验证
 
@@ -144,20 +144,20 @@ $previewCp = 'pvf-core/build/classes/java/main;pvf-workspace/build/classes/java/
 
 先列出任务预期命中的具体路径，再检查它们确实进入结果；保留已知不支持项而不是把它们删去。需要用这些探针作为自动验收门槛时，调用方必须对本次目标数量/失败集合另作断言。这里没有把报告型工具升级为全库测试。
 
-## 5. 桌面产品恢复后的构建与发布链
+## 5. 桌面产品构建与发布链
 
-**本节是源码恢复后的操作说明，当前缺失 `pvf-product` 时不可执行。** 恢复后先重新核对其 `build.gradle.kts`、`platform.lock.json`、`platform-roots.txt` 和资源描述符；下述固定依赖来自当前 tools 和历史产品约定，不是在线最新版推荐。
+当前主工作区已包含完整 `pvf-product`。开始前核对 `pvf-product/build.gradle.kts`、`platform.lock.json`、`platform-roots.txt` 和资源描述符；下述固定依赖来自当前 tools 和历史产品约定，不是在线最新版推荐。
 
-依赖包括 JDK 21+（项目历史用 JDK 25）、固定 Community 2025.2.6.3 SDK、无 JCEF 的 JBR 21.0.9-b1038.78、Python 3.11+、x64 MinGW-w64 `gcc.exe`/同目录 `windres.exe`；制作安装器还需 Inno Setup 6.3+。
+依赖包括 JDK 21+（本轮用 JDK 21.0.12，历史发行用 JDK 25）、固定 Community 2025.2.6.3 SDK、无 JCEF 的 JBR 21.0.9-b1038.78、Python 3.11+、x64 MinGW-w64 `gcc.exe`/同目录 `windres.exe`；制作安装器还需 Inno Setup 6.3+。
 
 [fetch_community.py](../../tools/fetch_community.py) 下载固定 SDK 并核对官方 SHA-256；[fetch_runtime.py](../../tools/fetch_runtime.py) 下载固定 JBR 并核对嵌入 SHA-512。[build-launcher.ps1](../../tools/build-launcher.ps1) 要求 `gcc -dumpmachine` 为 `x86_64-w64-mingw32`，生成带图标、manifest 和版本资源的 GUI EXE；只编出 EXE 并不包含产品 Java/平台库。
 
 [build-release.ps1](../../tools/build-release.ps1) 的顺序为依赖准备 → 带 `withIntellij` 的 `check :pvf-product:productZip` → 读取产品位置及身份 → 可选 Inno 安装器 → SHA-256 清单。`-ZipOnly` 只省去安装器，仍然需要全部产品源码、平台和原生工具链。
 
-注意 Gradle 的未限定 `check` 是任务选择器；产品模块被包含后会选中它的 `check`，不能把它等同于只按根项目依赖运行的 `:check`。恢复后修改 GUI 时可显式执行 `-PwithIntellij=true :pvf-product:test` 并查看产品 JUnit XML；根 `:check` 的依赖表只列四个默认模块。当前缺产品源码，不能用这条说明声称本次执行过产品单测。
+注意 Gradle 的未限定 `check` 是任务选择器；产品模块被包含后会选中它的 `check`，不能把它等同于只按根项目依赖运行的 `:check`。根 `:check` 的依赖表现在列五个默认模块；修改 GUI 时显式执行 `-PwithIntellij=true :pvf-product:test` 并查看产品 JUnit XML。当前产品源码完整，本轮已验证产品测试、身份检查和桌面自动对练回归。
 
 ```powershell
-# 仅完整产品源码恢复后执行；输出使用独立的新目录。
+# 正式打包时执行；输出使用独立的新目录，先确认不会覆盖现有成品。
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-release.ps1 -ZipOnly
 # 可用 -IntellijLocalPath / -RuntimePath 复用已核对固定依赖。
 # 需要安装器时省略 -ZipOnly，可用 -IsccPath 指定 ISCC.exe。
@@ -172,8 +172,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-release.ps1 -Zip
 [check_product.py](../../tools/check_product.py) 必须拿到**已装配的完整产品目录**。不传资源仅 headless 身份检查；传 `--archive` 会启动真实 GUI 冒烟，可能编辑隔离草稿、导出和恢复，不是纯读取原包头。
 
 ```powershell
-python -B tools/check_product.py --product 'C:\Runs\PVFStudio-0.13.5'
-python -B tools/check_product.py --product 'C:\Runs\PVFStudio-0.13.5' `
+python -B tools/check_product.py --product 'C:\Runs\PVFStudio-0.15.27'
+python -B tools/check_product.py --product 'C:\Runs\PVFStudio-0.15.27' `
   --archive 'C:\Samples\act1.pvf' --npk 'C:\Samples\ACT1\ImagePacks2'
 ```
 
@@ -183,7 +183,7 @@ python -B tools/check_product.py --product 'C:\Runs\PVFStudio-0.13.5' `
 
 ## 6. 用户数据、日志与现场恢复
 
-历史产品数据位于 `%USERPROFILE%\.pvf-studio\`：`workspaces` 为草稿/会话/资源关联，`platform/product` 为平台配置/缓存/日志。遇到启动或打开问题先保存日志和目录身份，不能通过删除整个用户目录抹掉草稿。
+桌面用户数据位于 `%USERPROFILE%\.pvf-studio\`：`workspaces` 为草稿/会话/资源关联，V2.10 平台配置/缓存/日志在 `platform/editor-v2.9/`；历史 0.1.x 原型使用 `platform/product/`。遇到启动或打开问题先保存日志和目录身份，不能通过删除整个用户目录抹掉草稿。
 
 | 现象 | 先检查 | 避免的误判 |
 | --- | --- | --- |
@@ -192,7 +192,7 @@ python -B tools/check_product.py --product 'C:\Runs\PVFStudio-0.13.5' `
 | draft checksum mismatch | 受损 blob、磁盘/复制情况、备份 | 不把损坏 blob 按普通文本转存后继续发布 |
 | IMG 找不到/重复/已变化 | 同版本资源根、重复补丁、重新索引 | 不是先改 ANI 路径“修复”环境问题 |
 | 导出失败 | 源变化、备份目录权限、原子替换支持、目标被外部修改 | 备份可能已成功保留，先记录错误给出的路径 |
-| GUI 构建缺模块 | Git 删除与产品构建文件 | 不把 intellij-workbench 旧输出复制成新构建 |
+| GUI 构建缺模块 | `settings.gradle.kts`、`pvf-product` 源码、`-PwithIntellij=true` 与 SDK/JBR 属性 | 不把 intellij-workbench 旧输出或历史成品复制成新构建 |
 
 客户端隔离脚本 [client_sandbox.py](../../validation/client_sandbox.py)、[prepare_client_cases.py](../../validation/prepare_client_cases.py) 含历史路径、进程/端口及场景假设；前者默认原服务 PID 为历史值。先阅读[隔离说明](../client-isolation-notes.md)，确认本轮允许的客户端/服务端副本与端口，再按当前环境调整调用。它们不属于默认单元测试，不应对真实存档/账号配置直接运行。
 
@@ -226,6 +226,17 @@ JUnit XML 位于各模块 `build/test-results/test/`：core 33 项/3 个 suite�
 | 合成 ACT1 无修改导出后独立 `verify_pvf.py` | 4 条目、`byte_exact=true`，`synthetic/noop-report.json` |
 
 三模块共 155 项 JUnit 为此次强制重跑结果，不是引用首轮缓存。合成探针验证的是当前限制和行为，有些 `PASS` 表示成功复现已知缺口，并不表示缺口已修复；复现材料在上述本地忽略目录，不是默认回归套件或随 clone 提供的资源。产品/UI、外部真实资源、客户端加载和发布仍未执行；57 项既有产品删除保持原状。
+
+### 2026-12-27 V2.10 对练修复复核
+
+当前分支 `codex/pvf-core`，根版本 `0.15.27`。本轮使用独立第一章资源副本和本地固定 SDK/JBR 验证（输入副本 SHA-256 `BC397D1463F1F0F749BBD169400B640D0C8A5D1F6E6E97CFDA797099F995AC27`，证据映像 `DNF.exe` SHA-256 `6B4850BEAF67EC61ADB04AE17F119F16278DD05E97B8FFCA871A9BDB547DE0D5`）：
+
+- 六个 Gradle 模块强制重跑单测共 **915 项通过**：core 35、workspace 66、cli 4、preview 472（含 `BattleTest` 11）、scene-edit 55、product 283；失败/错误/跳过均为 0。
+- 独立 Python 测试 14 项通过；`validation/act1_phases.py --check` 通过，核对固定映像/PVF 摘要、`0x6FC850`、`0x5CE0C0`、`0x489D80`、相关常量及阶段表逐字节一致。
+- `:pvf-product:verifyProduct :pvf-product:verifyCli` 通过；主工作区装配 `pvf-product/build/product/PVFStudio-0.15.27`，输出 307 modules / 66 platform JARs、零捆绑插件，`product-check/result.properties` 为 `status=PASS`。产品 `app/lib/pvf-studio.jar` SHA-256 为 `5D1F9DC360D7E6A6AFC593105871E981DCD8820007BDD744F3691B1892381E54`。
+- `validation/content_library.py` 对独立 ACT1 副本通过，核对 48,326 个条目且输入摘要未变；新增桌面证据记录增加对手后两只护卫、悬停 `Z=600 frame=2`、落地 `#30495` 与落铁清除、护卫反击和暗影魔再次选招（`time=10624`）。`verified.txt`、`monster-battle-hover.png`、`monster-battle-landing.png` 位于忽略目录 `build/v2-checks/library-v211-4/`。
+- `validation/BattleCheck.java` 30 秒专项通过（`attacks=26 hits=24 hover=5760 fall=8768 land=10256 switches=5`，两只牛头护卫均恢复反击）；登记表 sweep 共 289 个编号进入、280 个有配置攻击表，8 秒与 30 秒首次出招均为 272，日志在忽略目录 `build/v211/`。
+- 未覆盖：真实游戏客户端逐帧录像对照、更多怪物长保持动作原生回调、完整伤害公式/异常状态/地图障碍，以及安装器/便携 ZIP/正式发布。
 
 交接时填写：
 

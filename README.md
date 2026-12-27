@@ -4,11 +4,13 @@
 
 # PVF Studio
 
-维护者请先读 [接手入口](START-HERE.md)、[V2.10 交接与战斗问题](docs/handbook/v210-handoff.md)和[开发手册](docs/handbook/README.md)。
+维护者请先读 [接手入口](START-HERE.md)、[V2.10 交接与对练状态](docs/handbook/v210-handoff.md)和[开发手册](docs/handbook/README.md)。
 
-本工作树提供 **PVF Studio V2.10**。要打开本地修正版，请启动 `pvf-product\build\product\PVFStudio-0.15.27-EditorV2.10\PVFStudio.exe`。默认打开「内容」页。地图与副本左侧增加场景对象列表，可移动门和边墙、切换远景与地面。待确认的房间修改可以逐项撤销和重做。编辑副本时，松开鼠标即可看到物件的新位置，确认范围前可继续选择、查看详情和移动其他物件。旧版发布下载与本次构建分开存放。详见[地图、房间和动画编辑指南](docs/handbook/room-and-animation-editing.md)。
+本工作树提供 **PVF Studio V2.10**。本机已装配并验证本地产品 `pvf-product\build\product\PVFStudio-0.15.27\PVFStudio.exe`（构建输出不随 Git 交付，与下面的 0.15.27 正式发行包分开）。默认打开「内容」页。地图与副本左侧增加场景对象列表，可移动门和边墙、切换远景与地面。待确认的房间修改可以逐项撤销和重做。编辑副本时，松开鼠标即可看到物件的新位置，确认范围前可继续选择、查看详情和移动其他物件。详见[地图、房间和动画编辑指南](docs/handbook/room-and-animation-editing.md)。
 
 开发工作树已接入按用途编辑的桌面资源面板，包括 ETC 规则。各类实际可编辑字段、已验证的格式和重开方法见[桌面资源面板](docs/desktop-resource-panels.md)。
+
+MOB 的「自动战斗」现按固定 ACT1 回调的[阶段表](docs/handbook/composed-resource-preview.md)驱动起跳、悬停、下落、落地和再次选招，并按原生受击计时退出保持帧；高度参与绘制、碰撞与舞台取景。它仍是有限离线对练，不替代真实客户端。
 
 **0.15.26** 为 ACT1 提供游戏样式的宋体说明框和自动技能预览。左侧列表悬停可查看图标和说明。预览按原始优先级叠加角色穿戴层。技能预览会为五个职业选择默认武器，选择武器分支时会试用同类型最低装备等级的武器。中央预览支持代码分屏、穿戴搭配和未保存依赖联动。[效果预览说明](docs/game-effect-preview.md)
 
@@ -56,6 +58,7 @@ PVFStudio/
 | 脚本编辑 | 语法着色、撤销/重做、差异比较、编码选择、文件内查找与替换 |
 | 全文搜索 | 搜索整个 PVF，包含草稿与未保存编辑；支持路径过滤、大小写、编码、取消和行列跳转 |
 | 资源预览 | 直接索引 NPK / 独立 IMG，编辑经典二进制 ANI，查看图标、动画和 PTL 粒子，支持播放、逐帧、时间轴与缩放 |
+| 怪物自动对练 | 从 MOB 动作预览打开第一章离线对练，支持更换/增加对手、阶段事件、ATK 受击反应、高度取景与逐帧观察 |
 | 地图与副本 | MAP / TIL 场景组合、实体初始待机视觉（含已支持的 ACT）、图层与视差、通行范围、带滚动边界的 640×480 客户端视口；DGN 布局、房间候选和门状态预览 |
 | 草稿与导出 | 独立草稿、持久会话、原文差异、保真导出、CRC 与回读校验、导出前备份及恢复 |
 | 工作区 | 最近文件、单行标签、右键菜单、批量关闭，以及标签顺序、编码、光标和滚动位置恢复 |
@@ -94,7 +97,7 @@ PVFStudio/
 
 地下城碰撞层用红色表示禁行、橙色表示仅浮空可通行；城镇只显示青色可移动区域，范围为所有矩形的并集。客户端视口带边框和相机坐标，按原生地块范围限制滚动。
 
-DGN 会按房间连接加入普通门、Boss 门和墙体，并合并门的通行格。“房间已清理”和“Boss 条件已满足”控制预览状态，点击播放或拖动时间轴查看原生开闭动画。副本方案按脚本候选生成，可复现，但不恢复某次在线会话的随机结果，也不执行 AI 或战斗。
+DGN 会按房间连接加入普通门、Boss 门和墙体，并合并门的通行格。“房间已清理”和“Boss 条件已满足”控制预览状态，点击播放或拖动时间轴查看原生开闭动画。副本方案按脚本候选生成，可复现，但不恢复某次在线会话的随机结果；副本预览本身不执行 AI 或战斗，MOB 的离线对练另见[组合预览](docs/handbook/composed-resource-preview.md)。
 
 预览支持当前脚本及已打开引用配置的未保存快照；资源目录、配置、帧号或格式错误会在面板中显示诊断。经典二进制 ANI 自动显示为可编辑标签，保存及导出时编译回原格式；尚未支持的结构显示十六进制和具体原因。支持范围见 [二进制 ANI](docs/binary-ani.md)、[资源预览](docs/resource-preview.md)、[地图场景](docs/map-scene-preview.md) 和 [副本预览](docs/dungeon-preview.md)。
 
@@ -131,7 +134,7 @@ DGN 会按房间连接加入普通门、Boss 门和墙体，并合并门的通�
 
 | 组件 | 要求 |
 | --- | --- |
-| JDK | 桌面产品构建使用 JDK 21+，已使用 JDK 25 验证；核心与 CLI 编译目标为 Java 17 |
+| JDK | 桌面产品构建使用 JDK 21+，本轮使用 JDK 21.0.12 验证，历史发行亦使用过 JDK 25；核心与 CLI 编译目标为 Java 17 |
 | Gradle | 使用仓库中的 Gradle Wrapper 9.5.0 |
 | Python | 产品依赖准备及独立验证脚本需要 Python 3.11+ |
 | MinGW-w64 | 桌面版需要 x64 `gcc.exe` 和 `windres.exe`，加入 PATH |
@@ -144,7 +147,7 @@ DGN 会按房间连接加入普通门、Boss 门和墙体，并合并门的通�
 在仓库根目录的 PowerShell 中执行：
 
 ```powershell
-$env:JAVA_HOME = 'C:\path\to\jdk-25'
+$env:JAVA_HOME = 'C:\path\to\jdk-21'
 
 # 安装器、便携 ZIP 和 SHA-256 校验文件。
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-release.ps1
@@ -156,7 +159,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-release.ps1 -Z
 脚本执行测试、原生启动器编译、产品装配和身份检查，然后打包。输出位置：
 
 ```text
-pvf-product/build/product/PVFStudio-0.14.1/      可直接运行的程序目录
+pvf-product/build/product/PVFStudio-0.15.27/      可直接运行的程序目录
 pvf-product/build/distributions/               安装器、便携 ZIP、SHA-256
 ```
 
@@ -168,7 +171,7 @@ pvf-product/build/distributions/               安装器、便携 ZIP、SHA-256
 .\gradlew.bat -PwithIntellij=true :pvf-product:runProduct
 
 python tools/check_product.py `
-  --product 'pvf-product/build/product/PVFStudio-0.14.1' `
+  --product 'pvf-product/build/product/PVFStudio-0.15.27' `
   --archive 'C:\Game\Script.pvf' `
   --npk 'C:\Game\ImagePacks2'
 ```
@@ -178,7 +181,7 @@ python tools/check_product.py `
 ### 构建核心与 CLI
 
 ```powershell
-$env:JAVA_HOME = 'C:\path\to\jdk-25'
+$env:JAVA_HOME = 'C:\path\to\jdk-21'
 .\gradlew.bat check :pvf-cli:installDist
 python -B -m unittest discover -s validation -p 'test_*.py'
 
@@ -195,9 +198,9 @@ $cli = '.\pvf-cli\build\install\pvf-studio\bin\pvf-studio.bat'
 
 当前支持已验证的 ACT1、DNF_Single 固定目录和 70S2 / DOF86 UUID 样本，可修改、创建、删除及重命名条目。100 级 UUID 样本已验证读取、地图与副本预览，该样本的结构导出和游戏加载尚未验收；其他未经验证的 PVF 变体仍可能无法打开。`B0 D0` 脚本支持文本投影、数值/字符串编辑及字符串表追加；经典二进制 ANI 支持已识别字段的编辑、编译与预览。尚未识别的 ANI、专用二进制 MAP/TIL 等资源提供只读十六进制视图。存续条目的标识、补齐和不透明数据按原容器规则保留；重命名和删除不会自动改写脚本引用，详情见 [文件树操作](docs/file-operations.md)、[格式兼容](docs/pvf-compatibility.md) 和 [格式说明](docs/pvf-format.md)。
 
-预览展示配置中定义的视觉和通行数据，支持已实现的图层、变换、混合与粒子规则；没有执行角色 AI、战斗、寻路或完整动态碰撞。编码须能无损转换；混合换行条目可编辑，并按文档版本保留原行尾。早期 0.1.0 导出的修改包需要从有效原包和草稿重新导出，原因见 [Changelog](CHANGELOG.md)。
+预览展示配置中定义的视觉和通行数据，支持已实现的图层、变换、混合与粒子规则；普通场景与单动作预览没有执行角色 AI、战斗、寻路或完整动态碰撞。MOB 的「自动战斗」另行运行[离线对练规则](docs/handbook/composed-resource-preview.md)，按固定 ACT1 回调处理有限阶段事件、ATK 受击反应和简化受击位移，未还原完整伤害公式、异常状态、地图障碍或服务器战斗。编码须能无损转换；混合换行条目可编辑，并按文档版本保留原行尾。早期 0.1.0 导出的修改包需要从有效原包和草稿重新导出，原因见 [Changelog](CHANGELOG.md)。
 
-发行验证包括 173 项 JVM 测试、14 项独立 Python 测试、产品身份和实际工作台冒烟，以及 ZIP CRC / 内容 / 摘要检查。四份真实 PVF 合计 1,089,250 条目的结构导出通过独立校验；86 样本的 402,701 个二进制 ANI 通过字节一致重编译，431 个 DGN、563 套布局解析成功。86 普鲁兹地图另外验证实体记录、ACT 初始视觉和无标记对照渲染；100 级样本验证三个副本的显式 MAP 关联、8 套默认布局和门坐标，并检查列车地图平铺、地块偏移以及 1264×811 / 1024×720 小窗口。ACT1 副本验证覆盖 43 个 DGN、49 套布局、178 组起点/Boss 组合和 242 个房间开闭状态。测试范围、历史结果和客户端证据见下列文档。
+0.13.5 历史发行验证包括 173 项 JVM 测试、14 项独立 Python 测试、产品身份和实际工作台冒烟，以及 ZIP CRC / 内容 / 摘要检查。四份真实 PVF 合计 1,089,250 条目的结构导出通过独立校验；86 样本的 402,701 个二进制 ANI 通过字节一致重编译，431 个 DGN、563 套布局解析成功。86 普鲁兹地图另外验证实体记录、ACT 初始视觉和无标记对照渲染；100 级样本验证三个副本的显式 MAP 关联、8 套默认布局和门坐标，并检查列车地图平铺、地块偏移以及 1264×811 / 1024×720 小窗口。ACT1 副本验证覆盖 43 个 DGN、49 套布局、178 组起点/Boss 组合和 242 个房间开闭状态。本轮 V2.10 工作树验证包括 915 项 JVM 单测、14 项独立 Python 测试、`act1_phases.py --check`、`verifyProduct` / `verifyCli`、48,326 条目的独立 ACT1 桌面回归和自动对练悬停/落地证据；本地装配尚未制作安装器或正式发行。测试范围、历史结果和客户端证据见下列文档。
 
 ## 文档
 
@@ -205,7 +208,9 @@ $cli = '.\pvf-cli\build\install\pvf-studio\bin\pvf-studio.bat'
 | --- | --- |
 | [更新日志](CHANGELOG.md) | 版本功能、修复和发布记录 |
 | [资源预览](docs/resource-preview.md) | NPK / IMG、ANI、PTL 与未保存配置联动 |
-| [组合预览与霸体受击](docs/handbook/composed-resource-preview.md) | 怪物装备、动作、霸体受击和逐帧操作 |
+| [组合预览与自动对练](docs/handbook/composed-resource-preview.md) | 怪物装备、动作、受击、阶段事件、高度和逐帧操作 |
+| [V2.10 交接与对练状态](docs/handbook/v210-handoff.md) | 当前分支状态、原生回调依据、验证结果与未覆盖项 |
+| [房间编辑和动画预览](docs/handbook/room-and-animation-editing.md) | V2 内容浏览、MAP/DGN 编辑、试穿、自动对练与复验 |
 | [地图场景](docs/map-scene-preview.md) | MAP / TIL、实体、图层、视差、相机与通行范围 |
 | [ACT 实体预览](docs/action-preview.md) | 二进制 MAP 实体记录、ACT 初始 MOTION 及视觉验证 |
 | [副本预览](docs/dungeon-preview.md) | DGN 布局、房间候选、门对象和预览状态 |
@@ -229,6 +234,7 @@ $cli = '.\pvf-cli\build\install\pvf-studio\bin\pvf-studio.bat'
 | `pvf-workspace` | 编码转换、草稿、工作区锁与导出快照 |
 | `pvf-cli` | 查询、提取、草稿操作和无界面预览 |
 | `pvf-preview` | NPK / IMG、动画、粒子、地图与副本解析和渲染 |
+| `pvf-scene-edit` | MAP/DGN 可视化编辑模型、房间修改范围与事务检查 |
 | `pvf-product` | IntelliJ 桌面产品、原生启动器装配和集成检查 |
 | `tools` / `validation` | 构建、发行与独立验证工具 |
 | `assets/branding` | 应用图标原图、预览与设计说明 |

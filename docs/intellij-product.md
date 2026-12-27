@@ -1,8 +1,8 @@
 # PVF Studio 独立产品
 
-## 当前架构（0.11.1）
+## 当前架构（0.15.27 / V2.10）
 
-`pvf-product` 是普通 Java/Gradle 产品模块，不再使用 IntelliJ 插件 Gradle 构建。它将自己的界面代码、`pvf-core`、`pvf-workspace` 和 `pvf-preview` 合并为 `pvf-studio.jar`，用自有 `PvfStudioMain`、`PvfStudioApplicationInfo.xml`、PVS 产品代码和 `product-modules.xml` 定义独立产品。PVF 代码与平台共用核心类加载器；发行包不含 PVF 插件目录、插件 ZIP、完整 IDEA 或 `idea64.exe`。
+`pvf-product` 是普通 Java/Gradle 产品模块，不再使用 IntelliJ 插件 Gradle 构建。它将自己的界面代码、`pvf-core`、`pvf-workspace`、`pvf-preview`、`pvf-scene-edit` 和 `pvf-cli` 的类合并为 `pvf-studio.jar`，用自有 `PvfStudioMain`、`PvfStudioApplicationInfo.xml`、PVS 产品代码和 `product-modules.xml` 定义独立产品。PVF 代码与平台共用核心类加载器；发行包不含 PVF 插件目录、插件 ZIP、完整 IDEA 或 `idea64.exe`。
 
 平台本身通过 XML 描述组件和服务，这也是 IntelliJ 自己的核心注册机制。`PvfStudioPlugin.xml` 是产品核心描述，不是单独安装的插件；加载检查要求只有框架自身的 `com.intellij` 核心项，PVF 类必须与平台类处于同一核心类加载器。
 
@@ -12,24 +12,30 @@
 
 源码文档和验证证据保留在仓库。发行目录包含原生 EXE 和 `app/`，其中为 `lib/`、`jbr/`、`bin/`、`modules/`、产品信息及必要许可证。
 
-编辑工作树使用 `.pvf-studio/platform/editor-v2.9/` 及独立的平台实例标识，避免启动时把请求转交给已运行的旧版。独立桌面版默认关闭 IntelliJ 使用统计收集。原有 `.pvf-studio/workspaces/` 仍保留各个 PVF 的草稿、标签和编辑位置，同一工作区仍由一个进程独占。构建时用 `-PstandaloneOutputDir=pvf-product/build/product/PVFStudio-0.15.27-EditorV2.9` 将程序与旧产物分开。
+编辑工作树使用 `.pvf-studio/platform/editor-v2.9/` 及独立的平台实例标识，避免启动时把请求转交给已运行的旧版。独立桌面版默认关闭 IntelliJ 使用统计收集。原有 `.pvf-studio/workspaces/` 仍保留各个 PVF 的草稿、标签和编辑位置，同一工作区仍由一个进程独占。V2.10 本地产品默认装配到 `pvf-product/build/product/PVFStudio-0.15.27/`；需要分开存放时用 `-PstandaloneOutputDir=<新目录>`，不要覆盖正在运行的成品。
 
 ## 产品开发与构建
 
-在仓库根目录使用 JDK 21+、Python 3.11+、x64 MinGW-w64 构建；本项目已使用 JDK 25 验证：
+在仓库根目录使用 JDK 21+、Python 3.11+、x64 MinGW-w64 构建；本轮使用 JDK 21.0.12、Community 2025.2.6.3 SDK 和 JBR 21.0.9-b1038.78 验证了测试、本地装配与桌面冒烟，历史发行亦使用过 JDK 25：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-release.ps1 -ZipOnly
 .\gradlew.bat -PwithIntellij=true :pvf-product:runProduct
 # 可直接指定要打开的包。
 .\gradlew.bat -PwithIntellij=true -PpvfPath='G:\path\Script.pvf' :pvf-product:runProduct
+
+# 复用本地固定依赖，运行产品单测与身份检查。
+.\gradlew.bat --offline -PwithIntellij=true `
+  '-PintellijLocalPath=C:\path\to\community-2025.2.6.3' `
+  '-PpvfRuntimePath=C:\path\to\jbr-21.0.9-b1038.78' `
+  :pvf-product:test :pvf-product:verifyProduct :pvf-product:verifyCli
 ```
 
-产品目录为 `pvf-product/build/product/PVFStudio-0.11.1/`，发行产物位于 `pvf-product/build/distributions/`。不带 `-ZipOnly` 时还需要 Inno Setup。`verifyProduct` 是发行前置检查，使用独立测试目录和无窗口模式，不更改用户配置。
+产品目录为 `pvf-product/build/product/PVFStudio-0.15.27/`，发行产物位于 `pvf-product/build/distributions/`。不带 `-ZipOnly` 时还需要 Inno Setup。`verifyProduct` 是发行前置检查，使用独立测试目录和无窗口模式，不更改用户配置；本轮已通过，`verifyCli`、独立 ACT1 桌面回归与自动对练冒烟也通过，记录见 [V2.10 交接](handbook/v210-handoff.md)与[房间编辑和动画预览](handbook/room-and-animation-editing.md)。
 
 ```powershell
 python -B .\tools\check_product.py `
-  --product .\pvf-product\build\product\PVFStudio-0.11.1 `
+  --product .\pvf-product\build\product\PVFStudio-0.15.27 `
   --archive 'G:\path\Script.pvf'
 ```
 
@@ -43,7 +49,7 @@ python -B .\tools\check_product.py `
 
 **版本修正：0.1.0 独立原型的 writer 漏做原生带初值 CRC，旧修改包必须重新导出。** 0.1.1 修正条目重定位、内容变化和目录更新后的 CRC/key；不能继续使用旧 0.1.0 ZIP 或仍在运行的旧编辑器生成客户端包。下面的历史 UI 交互验收不等于客户端格式验收；新包的客户端实机结果见 [客户端验证记录](client-validation-2026-10-24.md)。
 
-## 构建边界
+## 0.1.x 原型构建边界（历史记录）
 
 - 默认核心构建不包含本模块，避免下载 IntelliJ 发行包。
 - 使用 `-PwithIntellij=true` 才启用本模块。
@@ -54,7 +60,7 @@ python -B .\tools\check_product.py `
 - `tools/build-release.ps1` 在完整目录基础上用 Inno Setup 构建单个 Windows 安装 EXE，同时生成便携 ZIP 和 SHA-256 校验文件；具体命令见根目录 README 的 Windows Release 一节。
 - 原型通过 `com.intellij.appStarter` 命令 `pvf-studio` 启动自有窗口，不打开普通 IDEA 项目窗口。保留宿主许可证和第三方声明。
 
-## 命令
+## 0.1.x 原型命令（历史记录）
 
 在项目根目录运行，设置 `JAVA_HOME` 指向 JDK 21 或更新版本：
 
@@ -70,7 +76,7 @@ python -B .\tools\check_product.py `
 
 生成目录：`intellij-workbench/build/standalone/PVFStudio/`。
 
-当前 Windows 完整原型 ZIP 为 `intellij-workbench/build/distributions/PVFStudio-0.1.2-windows-prototype.zip`，当前摘要由同目录的 `PVFStudio-0.1.2-SHA256SUMS.txt` 提供。0.1.0 ZIP 已不适合继续导出修改包。解压新版完整包后双击其中的 `PVFStudio/PVFStudio.exe`，或用下面的命令传入 PVF 路径。ZIP 自带平台与 JBR，不包含游戏 PVF。根目录只保留 EXE 和 `app/`，请完整解压至新目录，避免叠加旧便携包的目录。
+该历史原型的 Windows 完整 ZIP 为 `intellij-workbench/build/distributions/PVFStudio-0.1.2-windows-prototype.zip`，摘要由同目录的 `PVFStudio-0.1.2-SHA256SUMS.txt` 提供。0.1.0 ZIP 已不适合继续导出修改包。解压历史完整包后双击其中的 `PVFStudio/PVFStudio.exe`，或用下面的命令传入 PVF 路径。ZIP 自带平台与 JBR，不包含游戏 PVF。根目录只保留 EXE 和 `app/`，请完整解压至新目录，避免叠加旧便携包的目录。
 
 ```powershell
 .\intellij-workbench\build\standalone\PVFStudio\PVFStudio.exe 'G:\path\Script.pvf'
@@ -82,7 +88,7 @@ python -B .\tools\check_product.py `
 
 真实编辑器集成冒烟（输出目录必须尚不存在）在 `runIde` 命令上额外指定 `-PpvfPath='G:\path\Script.pvf' -PsmokeOutputDir='G:\path\new-smoke-output'`。它创建真实 IntelliJ Editor，修改 `creature/script/creature.lst` 的副本，持久化草稿并导出新 PVF，生成 `report.properties` 后退出。该验证不能代替图形交互或官方客户端加载验收。
 
-## 原型操作
+## 0.1.x 原型操作（历史记录）
 
 1. 打开 PVF 后显示目录树；展开目录时才创建对应 UI 节点。路径搜索只查元数据，不解密整包。
 2. 选择打开编码（CP936、CP949 或 UTF-8）并双击脚本，使用 IntelliJ EditorFactory 提供的编辑器；轻量 lexer 为标签、反引号字符串、数字和注释着色。
@@ -102,7 +108,7 @@ python -B .\tools\check_product.py `
 
 当前原型尚未提供正文搜索、完整可写 PVF VFS、PSI/ID 引用跳转或可视化表单。Windows 安装器仍包含完整 Community 宿主。包含 NUL 的条目暂拒绝文本编辑，不将未知二进制当作文本改写。编码失败保留原内容并显示错误，用户可用其他编码重新打开。
 
-## 0.1.2 文件树与导出备份
+## 0.1.2 文件树与导出备份（历史记录）
 
 树节点使用透明渲染器，未选中文本与树的空白部分保持同一背景，整行选择由平台绘制；目录和常见 PVF 文件类型使用独立矢量图标，搜索结果使用相同类型映射。
 
@@ -129,9 +135,9 @@ python -B .\tools\check_product.py `
 
 本节验收时的完整包为 `intellij-workbench/build/distributions/PVFStudio-0.1.1-windows-prototype.zip`，历史 SHA-256 为 `77ccaa6e196f0eb93ca2490799bb8d249ae235242f94efe94c31594f5b54326a`。当时 2,849 条目 CRC 和关键文件一致性检查通过；发行包不包含游戏 PVF。后续 Release 装配增加项目文档、许可证及安装器，当前产物摘要以同目录本次生成的 `PVFStudio-0.1.1-SHA256SUMS.txt` 为准。
 
-## 后续正式产品装配
+## 正式产品装配现状与后续发布
 
-在读写与交互验证稳定后，固定同一开源 release tag 建立产品模块，配置产品标识、图标、必要 bundled plugins、JBR、启动器和 Windows 安装器。按需移除 Java/Kotlin 构建、调试等与 PVF 无关的插件，并重新验证编辑器、Diff 与文本查找服务依赖。不能通过删除发行目录中的任意 JAR 来替代依赖明确的产品构建。
+固定平台基线、模块依赖闭包、原生启动器和零捆绑插件装配已落实在 `pvf-product/platform.lock.json`、`pvf-product/build.gradle.kts` 与装配器中；2026-12-27 已在主工作区完成本地装配、`verifyProduct`、`verifyCli` 和桌面回归。正式安装器、便携 ZIP 与 GitHub Release 仍需另行执行发行流程并做独立 ZIP CRC/内容/摘要检查（见[构建与验证](handbook/build-test-operations.md)）。不能通过删除发行目录中的任意 JAR 来替代依赖明确的产品构建。
 
 ## 官方依据
 

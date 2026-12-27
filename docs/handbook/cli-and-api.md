@@ -18,7 +18,7 @@ $cli = Join-Path (Get-Location) 'pvf-cli\build\install\pvf-studio\bin\pvf-studio
 
 当前 [wrapper](../../gradle/wrapper/gradle-wrapper.properties)使用 Gradle 9.5.0，[Java 编译配置](../../build.gradle.kts)为 release 17。设置 `JAVA_HOME` 时使用本机实际 JDK，不能照抄别人的盘符。首次构建可能需下载 Gradle/Maven 依赖，失败时保留实际错误，不能把下载失败表述为测试失败。
 
-[settings.gradle.kts](../../settings.gradle.kts)默认只含 `pvf-core`、`pvf-workspace`、`pvf-cli`、`pvf-preview`。`check` 检查这四个模块，**不是 IntelliJ 产品构建或 UI 测试**。不要添加 `-PwithIntellij=true` 来验证本页：当前工作区 `pvf-product/` 大量跟踪文件已删除，属于接手前已有状态，本文未恢复。
+当前 [settings.gradle.kts](../../settings.gradle.kts) 默认含 `pvf-core`、`pvf-workspace`、`pvf-cli`、`pvf-preview`、`pvf-scene-edit`；`check` 检查这五个默认模块，**不是桌面产品构建或 UI 测试**。验证桌面时另行添加 `-PwithIntellij=true`，配置本地 SDK/JBR 后执行 `:pvf-product:test` 或 `:pvf-product:verifyProduct`，见[房间编辑和动画预览](room-and-animation-editing.md)。当前工作树含完整 `pvf-product` 源码。
 
 CLI 标准输出/错误输出用 UTF-8。若终端显示乱码，先检查捕获/显示编码，不要因此改 PVF 编码。`build/install` 是本地生成物；换机先构建。
 

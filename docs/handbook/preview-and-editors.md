@@ -1,8 +1,8 @@
 # 资源预览、地图与副本编辑边界
 
-本页回答“画面从哪些配置构成、改哪里、哪些操作只是预览”。核对日期：2026-11-17，源码提交 `b47bb46e4e662cee316d959b64432e0f934f3da5`。`pvf-preview` 源码在当前工作树可用；桌面 `pvf-product` 源码当前缺失，GUI 行为只能从该提交历史与旧验收记录理解，不能声明本轮已运行。
+本页回答“画面从哪些配置构成、改哪里、哪些操作只是预览”。当前核对于 2026-12-27，分支 `codex/pvf-core`，根版本 `0.15.27`；V2.10 的 `pvf-preview`、`pvf-scene-edit` 与桌面 `pvf-product` 源码都在当前工作树，本地产品已装配并完成桌面冒烟。本页保留下层预览、格式与渲染合同；当前内容编辑、房间操作和自动对练入口见[房间编辑和动画预览](room-and-animation-editing.md)与[V2.10 交接](v210-handoff.md)。
 
-**现有 MAP/DGN 能力是文本解析与只读预览；地图拖动布置、DGN 房间增删/连线、Code/Split/Design、可撤销跨文件克隆尚未实现。** [2026-10-26 设计](../superpowers/specs/2026-10-26-map-dungeon-visual-editor-design.md)明确是设计，[执行计划](../superpowers/plans/2026-10-26-map-dungeon-visual-editor.md)主要任务仍未勾选。当前 [settings](../../settings.gradle.kts) 没有 `pvf-scene-edit`，不能把计划里的类型和 API 当现成组件调用。
+**2026-10-26 设计阶段曾把 MAP/DGN 限定为文本解析与只读预览；V2.10 已提供 `pvf-scene-edit` 和桌面可视化编辑。** 当前支持拖动 MAP 对象、编辑 DGN 房间与连接、Code/Split/Design、待确认范围与撤销/重做等操作，具体边界和已知限制以[房间编辑和动画预览](room-and-animation-editing.md)为准；历史[设计](../superpowers/specs/2026-10-26-map-dungeon-visual-editor-design.md)和[计划](../superpowers/plans/2026-10-26-map-dungeon-visual-editor.md)只作背景，不再作为当前缺口清单。
 
 ## 1. 阅读顺序与分层
 
@@ -16,6 +16,7 @@
 | 世界坐标和客户端视口 | [SceneCoordinates](../../pvf-preview/src/main/java/studio/pvf/preview/SceneCoordinates.java)、[SceneCamera](../../pvf-preview/src/main/java/studio/pvf/preview/SceneCamera.java) |
 | 实体列表、待机、ACT 起始动作 | [EntityScript](../../pvf-preview/src/main/java/studio/pvf/preview/EntityScript.java)、[ActionScript](../../pvf-preview/src/main/java/studio/pvf/preview/ActionScript.java) |
 | ACT1 隐式怪物装备 | [NativeEquipmentRecipes](../../pvf-preview/src/main/java/studio/pvf/preview/NativeEquipmentRecipes.java)、[act1-equipment.tsv](../../pvf-preview/src/main/resources/studio/pvf/preview/act1-equipment.tsv) |
+| ACT1 怪物自动对练与阶段事件 | [Battle](../../pvf-preview/src/main/java/studio/pvf/preview/Battle.java)、[BattlePhase](../../pvf-preview/src/main/java/studio/pvf/preview/BattlePhase.java)、[NativePhaseEvents](../../pvf-preview/src/main/java/studio/pvf/preview/NativePhaseEvents.java)、[act1-phase-events.tsv](../../pvf-preview/src/main/resources/studio/pvf/preview/act1-phase-events.tsv) |
 | DGN 布局、候选与门状态 | [DungeonScript](../../pvf-preview/src/main/java/studio/pvf/preview/DungeonScript.java)、[DungeonPreview](../../pvf-preview/src/main/java/studio/pvf/preview/DungeonPreview.java) |
 | 旧韩文关键字与层名 | [ScriptDialect](../../pvf-preview/src/main/java/studio/pvf/preview/ScriptDialect.java) |
 
@@ -39,7 +40,7 @@ PVF 保存脚本、索引、ANI/PTL 和场景配置；像素通常来自客户�
 | 重复路径 | 同一路径命中多份 NPK/IMG 时拒绝猜优先级，报告所有来源 |
 | 可变路径 | `%d`、`%02d` 等十进制占位符需显式参数；值 0–999999、宽度不超过 8，未知 `%` 和参数不足失败 |
 
-资源索引保存文件大小和修改时间，每次查找（包括返回像素缓存前）核对来源变化。资源替换后必须重新 `scan`，历史 GUI 是重新选择目录；现有检测不是完整文件摘要监控，不能当内容认证。
+资源索引保存文件大小和修改时间，每次查找（包括返回像素缓存前）核对来源变化。资源替换后必须重新 `scan`，桌面 UI 是重新选择目录；现有检测不是完整文件摘要监控，不能当内容认证。
 
 `imageCount()` 是规范化后路径键的数量，不是所有包内目录槽的总数；重复路径可能在扫描成功后、首次 `sprite` / `info` 查询时才被拒绝。扫描独立 IMG 时仅检查最小长度并建立索引，真正的格式、帧和像素检查是按需进行；不能用“扫描完成”声称全部 IMG 均可解码。
 
@@ -51,9 +52,9 @@ PVF 保存脚本、索引、ANI/PTL 和场景配置；像素通常来自客户�
 
 ## 3. 配置覆盖层与异步结果
 
-历史 GUI 用 `PvfStudioFrame.updatePreview()` 收集当前及已打开引用文件的内存快照，查询顺序为未保存 Document → 已保存工作区草稿 → 原包。`ResourcePreviewPanel` 接收 source/lookup 并在后台解析；编辑停止约 350 ms 后刷新。草稿覆盖的实现细节见[工作区页](architecture-and-workspace.md)。
+桌面 GUI 用 `PvfStudioFrame.updatePreview()` 收集当前及已打开引用文件的内存快照，查询顺序为未保存 Document → 已保存工作区草稿 → 原包。`ResourcePreviewPanel` 接收 source/lookup 并在后台解析；编辑停止约 350 ms 后刷新。草稿覆盖的实现细节见[工作区页](architecture-and-workspace.md)。
 
-历史面板以 `generation` 与 `directoryGeneration` 隔离过期预览/资源索引；回到 EDT 前检查版本和关闭状态。取消 PVF 查询用 `job.cancel(false)`，不打断挂载原包 FileChannel。恢复或重构 UI 时必须保留“切到 B 后，A 的慢解析不会覆盖 B”的检查。选择资源目录、播放、相机移动和预览起点/Boss 不应调用 `stageText` 或导出。
+面板以 `generation` 与 `directoryGeneration` 隔离过期预览/资源索引；回到 EDT 前检查版本和关闭状态。取消 PVF 查询用 `job.cancel(false)`，不打断挂载原包 FileChannel。修改或重构 UI 时必须保留“切到 B 后，A 的慢解析不会覆盖 B”的检查。选择资源目录、播放、相机移动和预览起点/Boss 不应调用 `stageText` 或导出。
 
 ## 4. 动画与粒子不是游戏逻辑解释器
 
@@ -63,7 +64,7 @@ PVF 保存脚本、索引、ANI/PTL 和场景配置；像素通常来自客户�
 
 时间线对每个 ANI 独立累计 DELAY，循环按自身周期取模，非循环保持最后一帧；零时长帧不会导致无限循环。场景共用绝对毫秒值，不能在一个轨道循环时重置所有轨道。场景可以插值变换与 RGBA，独立 ANI 面板以关键帧检查为主。
 
-PTL 使用确定性种子，支持已解析的频率、寿命、三轴运动、区域和透明度；上限为每生成器 1024、每场景 8192 个粒子、嵌套 4 层。回退时间可复现不等于复制客户端随机序列。AI、战斗、角色移动、触发器、销毁/攻击事件、音效和完整动态碰撞均未执行。ACT 只提取已支持的初始 MOTION 与零起始子动画，不是 ACT 虚拟机。
+PTL 使用确定性种子，支持已解析的频率、寿命、三轴运动、区域和透明度；上限为每生成器 1024、每场景 8192 个粒子、嵌套 4 层。回退时间可复现不等于复制客户端随机序列。普通场景预览和单动作预览不执行 AI、战斗、角色移动、触发器、销毁/攻击事件、音效或完整动态碰撞；MOB 的「自动战斗」另行运行[组合预览](composed-resource-preview.md)记录的有限离线阶段、受击与弹道规则，不还原完整客户端战斗、伤害公式、异常状态、地图障碍或服务器行为。ACT 只提取已支持的初始 MOTION 与零起始子动画，不是 ACT 虚拟机。
 
 ## 5. 地图坐标和层序：修改时最容易破坏的规则
 
@@ -95,21 +96,21 @@ ACT1 隐式装备来自有原生证据的配方；`act1-equipment.tsv` 必须进
 
 解析上限：DGN 256 套布局、每套 50×50、MAP 索引 8192。预览的“房间已清理/Boss 条件满足”只是参数；没有执行任务、道具、深渊激活或服务器门禁。当前没有完整深渊编辑模型。
 
-## 7. 要继续实现图形编辑时，从何处开始
+## 7. 历史图形编辑设计的理解
 
-先阅读[设计](../superpowers/specs/2026-10-26-map-dungeon-visual-editor-design.md)与[计划](../superpowers/plans/2026-10-26-map-dungeon-visual-editor.md)，再确认产品源码恢复状态。不要把旧计划中的执行模式、机器路径、基线提交直接照搬成当前授权或当前环境。
+[2026-10-26 设计](../superpowers/specs/2026-10-26-map-dungeon-visual-editor-design.md)与[计划](../superpowers/plans/2026-10-26-map-dungeon-visual-editor.md)保留为历史背景。V2.10 已实现主要的 MAP/DGN 可视化编辑、共享文档、待确认范围和撤销/重做；当前操作与边界见[房间编辑和动画预览](room-and-animation-editing.md)。不要把旧计划中的执行模式、机器路径、基线提交或未勾选任务直接当作当前缺口或授权。
 
-关键缺口如下：
+设计时强调的约束仍应遵守：
 
-1. 保留注释、未知字段、换行和重复实体身份的源码范围模型，以及带 baseline/expected 校验的最小文本替换；现有预览 records 不是无损 writer。
-2. 一份 IntelliJ Document 同时服务代码/图形面，过期拖动或解析不能覆盖较新的代码输入。
-3. MAP 克隆、`map.lst` 注册、DGN 引用更新的原子事务及 undo；现有 workspace 的 private `stageBatch` 不足以直接公开承担该职责。
-4. DGN 多 maze、普通/Boss/深渊角色与共享 MAP 的范围隔离。删除房间不等于删除共用地图文件。
-5. 新增模型测试后再做真实产品和客户端验收。旧版“可以看见房间”不证明新版“编辑后可保存和加载”。
+1. 保留注释、未知字段、换行和重复实体身份的源码范围模型，以及带 baseline/expected 校验的最小文本替换；预览 records 不是无损 writer。
+2. 一份 Document 同时服务代码与图形面，过期拖动或解析不能覆盖较新的代码输入。
+3. MAP 克隆、`map.lst` 注册、DGN 引用更新需要专用范围与撤销模型，不能把多个普通 `stageText` 顺序调用当成跨文件事务。
+4. DGN 多 maze、普通/Boss/深渊角色与共享 MAP 要隔离范围；删除房间不等于删除共用地图文件。
+5. 模型测试、真实产品和客户端验收分开报告。旧版“可以看见房间”不证明新版“编辑后可保存和加载”。
 
 ## 8. 当前测试与历史证据如何使用
 
-预览的 12 个测试类覆盖资源格式、坐标/相机、动画/粒子、实体、图层、候选与门。重点回归名称可用下面命令定位：
+当前 `pvf-preview` 有 72 个测试套件、472 项测试，覆盖资源格式、坐标/相机、动画/粒子、实体、图层、候选与门，以及自动对练的 `BattleTest` 11 项；`pvf-scene-edit` 55 项、`pvf-product` 283 项另在各自模块验证。重点回归名称可用下面命令定位：
 
 ```powershell
 rg -n '@Test' pvf-preview/src/test

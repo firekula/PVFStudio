@@ -6,22 +6,46 @@ GEMINI.md	present	PVFStudio agent 入口
 README.md	present	PVF Studio
 START-HERE.md	present	接手 PVFStudio
 assets/branding/README.md	present	PVF Studio 图标
+docs/act1-motion-only-audit.md	present	ACT1 主动技能动作与命中特效检查
+docs/act1-skill-analysis.md	present	ACT1 代表技能逐项分析
 docs/action-preview.md	present	二进制 MAP 与 ACT 实体预览（0.13.2）
 docs/binary-ani.md	present	经典二进制 ANI（0.12.3）
+docs/boss-preview-binding-2026-10-26.md	present	显式 Boss MAP 关联预览修复：0.14.5
+docs/cli.md	present	PVF Studio CLI
 docs/client-isolation-notes.md	present	客户端 PVF 验证的隔离约束与证据
 docs/client-preview-evidence.md	present	ACT1 场景预览的客户端证据
 docs/client-validation-2026-10-24.md	present	2026-10-24 客户端 PVF 兼容验证记录
+docs/code-minimap-2026-10-26.md	present	代码分页原生小地图：0.14.3
+docs/desktop-resource-panels.md	present	桌面专用资源面板
 docs/development-validation.md	present	CLI 与开发验证
+docs/dungeon-inspector-minimap-2026-10-26.md	present	DGN 固定面板与原生小地图：0.14.2
 docs/dungeon-preview.md	present	DGN 副本预览
+docs/dungeon-usability-fix-2026-10-26.md	present	DGN 可用性修复：0.14.1
 docs/editor-tabs.md	present	编辑器标签页与菜单
+docs/etc-resource-survey.md	present	ETC 资源用途与专用面板可行性
+docs/export-save-repair-2026-10-27.md	present	PVF 导出修复：0.14.7
 docs/file-operations.md	present	文件树操作（0.13.0）
+docs/game-effect-preview-acceptance.md	present	0.15.0 本地预览版验证记录
+docs/game-effect-preview.md	present	装备、装扮和技能效果预览（0.15.26）
 docs/initial-design.md	present	PVF Studio 独立编辑器技术方案
 docs/intellij-product.md	present	PVF Studio 独立产品
 docs/loading-progress.md	present	加载进度（0.12.2）
+docs/map-candidate-filter-2026-10-27.md	present	MAP 候选分类和弹窗滚轮：0.14.6
 docs/map-scene-preview.md	present	MAP/TIL 场景预览
+docs/new-layout-freeze-2026-10-26.md	present	新布局选择 MAP 卡顿修复：0.14.4
 docs/pvf-compatibility.md	present	PVF 格式兼容（0.13.5）
 docs/pvf-format.md	present	PVF 格式与保真读写边界
 docs/resource-preview.md	present	配置联动资源预览
+docs/superpowers/plans/2026-10-26-dungeon-inspector-minimap.md	present	Dungeon inspector and native minimap implementation plan
+docs/superpowers/plans/2026-10-26-map-candidate-filter.md	present	MAP candidate filtering and wheel repair
 docs/superpowers/plans/2026-10-26-map-dungeon-visual-editor.md	present	MAP / DGN Visual Editor Implementation Plan
+docs/superpowers/plans/2026-10-27-export-save-repair.md	present	PVF export selection and source verification repair
+docs/superpowers/plans/2026-11-10-game-effect-preview.md	present	Game Effect Preview Implementation Plan
+docs/superpowers/plans/2026-11-29-desktop-resource-panels.md	present	PVFStudio 专用面板实施计划
+docs/superpowers/specs/2026-10-26-dungeon-inspector-minimap.md	present	Dungeon inspector and native minimap follow-up
 docs/superpowers/specs/2026-10-26-map-dungeon-visual-editor-design.md	present	MAP / DGN 可视化编辑器设计
+docs/superpowers/specs/2026-11-10-game-effect-preview-design.md	present	装备、装扮与技能的游戏效果预览设计
+docs/superpowers/specs/2026-11-29-resource-editors-design.md	present	PVFStudio 全资源专用编辑器设计
 docs/validation-2026-10-24.md	present	2026-10-24 核心验证记录
+docs/visual-editor-validation-2026-10-26.md	present	可视化编辑验证记录（2026-10-26）
+docs/visual-map-editor.md	present	MAP 与 DGN 可视化编辑（0.14.1 本地修复版）

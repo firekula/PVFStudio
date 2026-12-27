@@ -126,7 +126,8 @@ final class BattleDialog extends JDialog {
             try{
                 g.setPaint(new GradientPaint(0,0,new Color(11,21,37),0,h,new Color(36,70,90)));
                 g.fillRect(0,0,w,h);
-                double scale=Math.min(w/760.0,h/450.0),base=h*0.78;
+                double maxZ=frame==null?0:frame.poses().stream().mapToDouble(Battle.Pose::z).filter(z->Double.isFinite(z)&&z>0).max().orElse(0);
+                double scale=Math.min(w/760.0,h/(450.0+maxZ)),base=h*0.78;
                 g.setColor(new Color(12,25,39));g.fillRect(0,(int)base-45,w,h);
                 g.setColor(new Color(32,56,73));
                 for(int i=-20;i<=20;i++)g.drawLine(w/2+i*50,(int)base-45,w/2+i*90,h);
@@ -136,7 +137,7 @@ final class BattleDialog extends JDialog {
                 for(var pose:frame.poses()){
                     var layer=(Graphics2D)g.create();
                     try{
-                        layer.translate(w/2.0+pose.x()*scale,base+pose.y()*scale);
+                        layer.translate(w/2.0+pose.x()*scale,base+(pose.y()-pose.z())*scale);
                         if(pose.left())layer.scale(-1,1);
                         for(var d:pose.picture().draws())
                             d.prepared().paint(layer,d.x()*scale,d.y()*scale,scale,d.mirrored(),d.opacity());
@@ -145,7 +146,7 @@ final class BattleDialog extends JDialog {
                 for(var pose:frame.poses())if(!pose.label().isEmpty()){
                     String label=pose.label()+(pose.hit()?"  受击":"");
                     int size=g.getFontMetrics().stringWidth(label);
-                    int x=(int)(w/2.0+pose.x()*scale)-size/2,y=(int)(base+pose.y()*scale)+31+pose.team()*22;
+                    int x=(int)(w/2.0+pose.x()*scale)-size/2,y=(int)(base+(pose.y()-pose.z())*scale)+31+pose.team()*22;
                     g.setColor(new Color(8,18,30,225));g.fillRoundRect(x-7,y-15,size+14,21,7,7);
                     g.setColor(pose.hit()?Color.WHITE:pose.team()==0?new Color(99,229,189):new Color(255,186,104));
                     g.drawString(label,x,y);

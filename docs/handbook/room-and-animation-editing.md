@@ -1,10 +1,10 @@
 # 房间编辑和动画预览
 
-本页适用于 PVF Studio 0.15.27 的 V2 编辑器。输入 PVF 始终只读。保存草稿和导出新包是两个操作。预览按钮、试穿开关、帧尺和等级试算只改变显示。
+本页适用于 PVF Studio 0.15.27 的 V2 编辑器。当前主工作区本地产品已装配到 `pvf-product/build/product/PVFStudio-0.15.27/`；同级 `EditorV2.10` 目录仅作为此前本机构建保留。输入 PVF 始终只读。保存草稿和导出新包是两个操作。预览按钮、试穿开关、帧尺和等级试算只改变显示。
 
 ## 打开 V2 和查找内容
 
-启动 `pvf-product\build\product\PVFStudio-0.15.27-EditorV2.10\PVFStudio.exe`。窗口标题包含「PVF Studio V2.10」和版本号。旧程序若正在使用同一个 PVF，请先在旧窗口保存草稿并关闭该窗口。新版沿用原有草稿工作区，并在单独的目录保存平台配置与缓存。
+启动 `pvf-product\build\product\PVFStudio-0.15.27\PVFStudio.exe`。窗口标题包含「PVF Studio V2.10」和版本号。旧程序若正在使用同一个 PVF，请先在旧窗口保存草稿并关闭该窗口。新版沿用原有草稿工作区，并在单独的目录保存平台配置与缓存。
 
 - 「内容」默认列出整个包。用「全部内容」下拉框筛选技能、装备、地图、NPC、任务、动画等类别。「示例」单列 `sample/` 目录，因此实际技能数不含开发样例。分类数之和应与文件总数相同。首页的八个快捷入口只用于快速筛选。
 - 按名称、别名、路径或精确的 `#编号` 搜索。编号来自当前包的索引，存在冲突时省略。首次按名称搜索会在后台读取尚未看过的条目，可以直接打开已找到的结果。选择条目不再改变排序。
@@ -98,7 +98,7 @@
 
 ```powershell
 $env:JAVA_HOME = $jbr
-$product = 'pvf-product/build/product/PVFStudio-0.15.27-EditorV2.10'
+$product = 'pvf-product/build/product/PVFStudio-0.15.27'
 $buildOptions = @('--offline', '-PwithIntellij=true', "-PintellijLocalPath=$sdk", "-PpvfRuntimePath=$jbr", "-PstandaloneOutputDir=$product")
 .\gradlew.bat @buildOptions test --rerun-tasks --no-build-cache
 .\gradlew.bat @buildOptions :pvf-product:verifyProduct :pvf-product:verifyCli
@@ -128,7 +128,7 @@ python -B -X utf8 validation/content_library.py --product $product --archive bui
 
 ```powershell
 python -B validation/resource_design_audit.py fixtures --version 3 --chn-gbk build/v2-checks/panels
-$product = 'pvf-product/build/product/PVFStudio-0.15.27-EditorV2.10'
+$product = 'pvf-product/build/product/PVFStudio-0.15.27'
 python -B tools/check_product.py --product $product --resource-design --archive build/v2-checks/panels/resource-design-text-v3.pvf
 python -B tools/check_product.py --product $product --resource-design --archive build/v2-checks/panels/resource-design-b0-v3-chn-gbk.pvf
 ```
@@ -139,9 +139,9 @@ python -B tools/check_product.py --product $product --resource-design --archive 
 
 - 切换副本当前地图时按 MAP 路径判断是否恢复视图。只有同一张图沿用视图。列表缩略图后台合成实际地图首帧，缺资源时显示文件类型。远景与中景对象的双参数循环使用水平间距和纵向周期，纵向归位为预览推算，未改变对象坐标。
 - 道具页显示 STK 的 field image 与稀有度色。找不到掉落贴图时标注背包图标。投掷从 int data 首项解析被动对象及 basic motion，恢复使用通用 heal 或 mpup 动画。仅说明中提及恢复 HP 或 MP 时额外标注按说明。运动轨迹和掉落弹跳为示意。
-- 怪物攻击从 MOB 的 `[throw attack]` 读取动作序号、释放阈值、对象编号和逐发坐标。单组最多 64 发，总计最多 128 发。第一章支持「AI 判定」筛选单目标攻击候选，点击「自动战斗」可直接开始对练，切换对手、暂停和逐帧观察命中。带客户端事件的攻击按毫秒定位，整段回放后再循环，前进和后退每次 16 ms。没有可验证事件的动作显示「仅动作」，不再在同目录寻找名称相似的对象。见[组合预览](composed-resource-preview.md)。
+- 怪物攻击从 MOB 的 `[throw attack]` 读取动作序号、释放阈值、对象编号和逐发坐标。单组最多 64 发，总计最多 128 发。第一章支持「AI 判定」筛选单目标攻击候选，点击「自动战斗」可直接开始对练，切换对手、暂停和逐帧观察命中。带客户端事件的攻击按毫秒定位，整段回放后再循环，前进和后退每次 16 ms。没有可验证事件的动作显示「仅动作」，不再在同目录寻找名称相似的对象。自动对练以数据化阶段事件处理暗影魔的起跳、悬停、下落和落地，按原生受击公式退出保持帧，支持 `damage`/`down` 反应以及简化的击退、浮空、倒地与起身；选招和碰撞共同使用含隐式装备的合成轨道，高度同时参与绘制、判定和取景。普通 ANI 编辑器仍保留原始帧长；规则边界见[组合预览](composed-resource-preview.md)。
 - 任务奖励在数量旁显示物品名称和原编号，金币为 #0。目标与条件按任务类型标注组号、怪物、地图、所需数量和通关限制。接取与交付可单选 NPC、品级、职业、成长类型、任务和奖励类型。职业名称来自角色的 `[growtype name]`。点击当前值选择，未知原值保留，数值输入只替换所选 token。切换类型不会转换其他区段，须同时核对目标、奖励数据结构与「区段说明」。
 - 粒子面板中运动、变化、落地、分布、对象类型和图层使用单选。展开的长条粒子按发射点与粒子中心连线定向。普通飞散粒子仍按运动切线定向。放大密集粒子时，在后台以原始分辨率合成光照与遮罩，再叠加到舞台。逐层混合与批量混合在亮部饱和和取整处可能有差异，透明目标、缩小显示和特殊图层保留逐层绘制。
 - NPC 的任务与服务按 npc.lst 编号、任务的 npc index 与 complete npc index、商店的 NPC 与 sell item、NPC 的 role 读取。点击任务、商店或商品进入对应文件。未解释服务器条件。
 - 角色类属性表中的 STR 引用按相同字典编号、去掉末尾数字后的同类键名单选。中文值等于键名时尝试同包韩文并标明来源。只替换选择的引用，沿用属性表原有校验和撤销逻辑。无可解析字典时保留原始显示。
-- 验证使用 Gradle test、:pvf-product:verifyProduct、:pvf-product:verifyCli，validation/content_library.py 对独立 ACT1 副本运行桌面回归，validation/editor_v2.py --native --record 及 --verify-only 验证合成包导出和回读。
+- 验证使用全模块 Gradle test（当前 915 项，含 `pvf-preview` 的 `BattleTest` 11 项）、`:pvf-product:verifyProduct`、`:pvf-product:verifyCli`、`validation/act1_phases.py --check`（核对固定映像回调、常量与阶段表）、`validation/BattleCheck.java`（30 秒专项与登记表 sweep）、`validation/content_library.py` 对独立 ACT1 副本运行桌面回归并核对悬停/落地截图和阶段证据，以及 `validation/editor_v2.py --native --record` 与 `--verify-only` 验证合成包导出和回读。

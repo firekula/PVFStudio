@@ -414,6 +414,118 @@ final class ContentLibrarySmoke {
         });
     }
 
+    private BattleDialog.Stage battleStage(){
+        for(var window:frame.getOwnedWindows())
+            if(window instanceof BattleDialog dialog&&dialog.isShowing())
+                return components(dialog,BattleDialog.Stage.class).getFirst();
+        return null;
+    }
+    private void captureBattle(String name)throws Exception{
+        for(var window:frame.getOwnedWindows())if(window instanceof BattleDialog dialog&&dialog.isShowing()){
+            screenshot(window,output.resolve(name+".png"));return;
+        }
+        throw new AssertionError("Battle dialog closed before "+name);
+    }
+    private void exerciseBattlePhases()throws Exception{
+        edt(()->{
+            BattleDialog dialog=null;
+            for(var window:frame.getOwnedWindows())if(window instanceof BattleDialog open&&open.isShowing())dialog=open;
+            check(dialog!=null,"Battle dialog not open");
+            var opponents=(JComboBox<?>)field(dialog,"opponents");
+            int selected=-1;
+            for(int i=0;i<opponents.getItemCount();i++)
+                if(opponents.getItemAt(i).toString().startsWith("#14 ")){selected=i;break;}
+            check(selected>=0,"Opponent list missing #14 tauguard");
+            opponents.setSelectedIndex(selected);
+            var extra=(JCheckBox)field(dialog,"extra");
+            if(!extra.isSelected())extra.doClick(0);
+            ((JSlider)field(dialog,"speed")).setValue(4);
+            return null;
+        });
+        try{
+        await(()->{
+            var stage=battleStage();
+            if(stage==null||stage.frame==null)return false;
+            var hero=stage.frame.poses().stream().filter(p->p.team()==0&&!p.label().isEmpty()).findFirst().orElse(null);
+            return hero!=null&&hero.action().contains("Jump.ani")&&hero.z()>=599.9
+                    &&stage.frame.poses().stream().filter(p->p.team()==1&&!p.label().isEmpty()).count()==2;
+        });
+        edt(()->{
+            var stage=battleStage();var hero=stage.frame.poses().stream().filter(p->p.team()==0&&!p.label().isEmpty()).findFirst().orElseThrow();
+            check(hero.z()<=600.01&&!hero.grounded()&&hero.frame()==2,"Unexpected hover pose "+hero.z()+" frame "+hero.frame());
+            captureBattle("monster-battle-hover");
+            proof.append("Battle extra guards=2\nBattle hover Z=").append(Math.round(hero.z()))
+                    .append(" frame=").append(hero.frame()).append(" time=").append(stage.frame.time()).append('\n');
+            return null;
+        });
+        final long[] landingTime={-1};
+        final int[] attacksAtLanding={-1};
+        await(()->{
+            var stage=battleStage();
+            if(stage==null||stage.frame==null)return false;
+            var frame=stage.frame;
+            var hero=frame.poses().stream().filter(p->p.team()==0&&!p.label().isEmpty()).findFirst().orElse(null);
+            if(hero==null||!hero.grounded()||hero.z()!=0)return false;
+            boolean impact=frame.poses().stream().anyMatch(p->p.action().startsWith("field:30495"));
+            boolean cleared=frame.poses().stream().noneMatch(p->p.action().startsWith("field:30496"));
+            if(impact&&cleared){landingTime[0]=frame.time();attacksAtLanding[0]=frame.attacks();return true;}
+            return false;
+        });
+        edt(()->{
+            captureBattle("monster-battle-landing");
+            proof.append("Battle landing time=").append(landingTime[0]).append(" impact=30495 fallers cleared\n");
+            return null;
+        });
+        final boolean[] heroReattacked={false},guardCountered={false};
+        final long[] counterTime={-1},reattackTime={-1};
+        final String[] reattackAction={""};
+        await(()->{
+            var stage=battleStage();
+            if(stage==null||stage.frame==null||stage.frame.time()<=landingTime[0])return false;
+            var frame=stage.frame;
+            if(frame.attacks()>attacksAtLanding[0]){
+                if(!heroReattacked[0]){
+                    var action=frame.poses().stream().filter(
+                            p->p.team()==0&&!p.label().isEmpty()&&p.action().contains("attack motion"))
+                            .map(p->p.action()).findFirst().orElse(null);
+                    if(action!=null){heroReattacked[0]=true;reattackTime[0]=frame.time();reattackAction[0]=action;}
+                }
+                if(!guardCountered[0]&&frame.poses().stream().anyMatch(
+                        p->p.team()==1&&!p.label().isEmpty()&&p.action().contains("Attack1.ani"))){
+                    guardCountered[0]=true;counterTime[0]=frame.time();
+                }
+            }
+            return heroReattacked[0]&&guardCountered[0];
+        });
+        edt(()->{
+            proof.append("Battle guard counter time=").append(counterTime[0]).append('\n');
+            proof.append("Battle hero reattack time=").append(reattackTime[0]).append(" action=").append(reattackAction[0]).append('\n');
+            return null;
+        });
+        }catch(Throwable failure){
+            try{
+                edt(()->{
+                    BattleDialog dialog=null;
+                    for(var window:frame.getOwnedWindows())if(window instanceof BattleDialog open&&open.isShowing())dialog=open;
+                    if(dialog==null){proof.append("Battle diagnostics: dialog closed\n");return null;}
+                    proof.append("Battle diagnostics stats=").append(((JLabel)field(dialog,"stats")).getText()).append('\n');
+                    var stage=battleStage();
+                    if(stage!=null&&stage.frame!=null){
+                        proof.append("Battle diagnostics time=").append(stage.frame.time()).append(" attacks=").append(stage.frame.attacks())
+                                .append(" hits=").append(stage.frame.hits()).append('\n');
+                        for(var pose:stage.frame.poses())if(!pose.label().isEmpty())
+                            proof.append("Battle diagnostics ").append(pose.team()).append(' ').append(pose.label()).append(' ')
+                                    .append(pose.action()).append(" z=").append(Math.round(pose.z())).append('\n');
+                        for(var line:stage.frame.log())proof.append("Battle log ").append(line).append('\n');
+                    }
+                    captureBattle("monster-battle-timeout");
+                    return null;
+                });
+            }catch(Throwable ignored){}
+            throw failure;
+        }
+    }
+
     private void openMedia(String path)throws Exception{
         edt(()->{frame.openEntry(path);return null;});
         await(()->selected(path)&&preview.isShowing()&&field(preview,"source") instanceof ResourcePreviewPanel.Source s&&s.path().equals(path));
@@ -528,6 +640,7 @@ final class ContentLibrarySmoke {
             });
             edt(()->{for(var window:frame.getOwnedWindows())if(window instanceof BattleDialog && window.isShowing())
                 screenshot(window,output.resolve("monster-battle.png"));return null;});
+            exerciseBattlePhases();
         }finally{
             edt(()->{for(var window:frame.getOwnedWindows())if(window instanceof BattleDialog)window.dispose();return null;});
         }

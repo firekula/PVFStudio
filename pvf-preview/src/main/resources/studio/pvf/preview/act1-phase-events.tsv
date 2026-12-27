@@ -1,0 +1,6 @@
+# Pinned ACT1 client 0x6FC850, 0x5CE0C0, 0x489D80. Regenerate/check with validation/act1_phases.py.
+PHASE	1053	monster/cosmofiend/darksteel.mob	2	Animation_DarkSteel/Jump.ani	0x6fc850	lift	2	800
+PHASE	1053	monster/cosmofiend/darksteel.mob	2	Animation_DarkSteel/Jump.ani	0x6fc850	hover	600	3000
+PHASE	1053	monster/cosmofiend/darksteel.mob	2	Animation_DarkSteel/Jump.ani	0x6fc850	rain	30496	8	particle/fallingsteel.ptl	240	60	240
+PHASE	1053	monster/cosmofiend/darksteel.mob	2	Animation_DarkSteel/Jump.ani	0x6fc850	fall	0	1	2
+PHASE	1053	monster/cosmofiend/darksteel.mob	2	Animation_DarkSteel/Jump.ani	0x6fc850	land	30495	50

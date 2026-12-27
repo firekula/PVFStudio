@@ -228,8 +228,11 @@ def audit(archive, output, directions=None, editor=None):
                      "item-grade-set", "item-grade-unique", "room-grass", "room-moved", "room-reselect",
                      "room-return", "room-playback", "room-cancelled", "room-monster", "room-side-0", "room-side-1", "room-linked-resource", "room-narrow", "npc", "npc-face", "npc-lines", "npc-text", "npc-motion", "monster",
                      "ani", "ani-attributes", "ani-expanded", "ani-global", "ani-small", "particles", "brick-17",
-                     "monster-settings", "other-obj-attack", "other-obj", "other-qst", "other-atk", "other-shp", "other-til", "other-twn", "character", "character-body", "town-fit", "backbone", "pet-name", "npc-services", "monster-projectile", "monster-summon", "monster-fireball", "monster-cloud", "monster-battle", "quest-reward", "quest-target", "quest-options", "flame", "item-drop", "item-heal", "item-throw", "room-fit"):
+                     "monster-settings", "other-obj-attack", "other-obj", "other-qst", "other-atk", "other-shp", "other-til", "other-twn", "character", "character-body", "town-fit", "backbone", "pet-name", "npc-services", "monster-projectile", "monster-summon", "monster-fireball", "monster-cloud", "monster-battle", "monster-battle-hover", "monster-battle-landing", "quest-reward", "quest-target", "quest-options", "flame", "item-drop", "item-heal", "item-throw", "room-fit"):
             require((output / "results" / (name + ".png")).stat().st_size > 1000, "Missing capture " + name)
+        for line in ("Battle extra guards=2", "Battle hover Z=600 frame=2 ", "Battle landing time=",
+                     "impact=30495 fallers cleared", "Battle guard counter time=", "Battle hero reattack time="):
+            require(line in evidence, "Missing desktop battle phase evidence: " + line)
         log = (output / "log/idea.log").read_text(encoding="utf8", errors="replace")
         require(not re.search(r"\b(?:ERROR|SEVERE)\s+-", log), "Platform error in log/idea.log")
     return result

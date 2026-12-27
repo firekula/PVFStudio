@@ -1,6 +1,6 @@
 # PVF 维护检查表与未闭合边界
 
-基线：2026-11-17，`b47bb46e4e662cee316d959b64432e0f934f3da5`，版本 `0.13.5`。本页把当前源码、已有测试和同日独立复审观察分开；这里列出的限制没有在本轮修改生产代码。开始先读 [START-HERE](../../START-HERE.md)，重新记录 HEAD、工作区差异和输入身份。`pvf-product/` 原有 57 个跟踪删除不是本次任务要恢复的内容。
+基线：2026-11-17，`b47bb46e4e662cee316d959b64432e0f934f3da5`，版本 `0.13.5`。本页的格式/写回边界与当时独立复审观察保留为历史快照；2026-12-27 当前分支 `codex/pvf-core` 根版本为 `0.15.27`，已含完整 `pvf-product` / `pvf-scene-edit` 与对练修复，2026-11-17 记录的 57 项产品删除已由 V2.10 合并恢复，不是当前待办。开始先读 [START-HERE](../../START-HERE.md)，重新记录 HEAD、工作区差异和输入身份。
 
 格式字段见[解析手册](pvf-format-and-parser.md)，导出规则见[写回手册](editing-and-writing.md)，命令见[CLI/API](cli-and-api.md)，持久草稿见[工作区手册](architecture-and-workspace.md)。
 
@@ -46,7 +46,7 @@ python -B -m unittest discover -s validation -p 'test_*.py'
 | [BinaryScriptCodecTest](../../pvf-workspace/src/test/java/studio/pvf/workspace/BinaryScriptCodecTest.java) | 重复索引、type 9 保留、负零、数字修改、新字符串、部分坏 token/表偏移/不可编码字符 | 所有 token 语义、NaN payload、表间隙/尾部保持的专门断言、共享表跨两份脚本的事务和缓存 |
 | [WorkspaceTest](../../pvf-workspace/src/test/java/studio/pvf/workspace/WorkspaceTest.java) | 普通草稿、结构操作、ANI、锁/源摘要/坏 blob、编码往返、备份主流程 | B0 D0 脚本+表的完整持久事务、非规范表路径缓存、提交后清理失败、导出中关闭 |
 | [test_verify_pvf.py](../../validation/test_verify_pvf.py) | 10 个普通 ACT1 正负例；另有4个客户端沙箱测试 | Python 总共14项不代表 UUID/Legacy/结构验证器均有专门回归 |
-| `pvf-cli` | 可安装并手工运行 help/错误参数 | 当前无 JUnit 测试源；不能把构建成功当作所有命令已执行 |
+| `pvf-cli` | [AutomationCliTest](../../pvf-cli/src/test/java/studio/pvf/cli/AutomationCliTest.java) 4 项：JSON 参数/错误信封、分页/搜索/换行、草稿编辑导出与目标保护 | 真实游戏资源流程仍需独立运行；不能把构建成功或 4 项单测当作全部命令已执行 |
 
 注意 `PvfCoreTest.rejectsLegacyPreservedEntryKeyOnReadAndNoOpExport` 名中的 Legacy 指历史“保留旧 key”的错误写法，夹具仍是 ACT1；它不是 `PvfFormat.LEGACY` 的 CRC 测试。
 

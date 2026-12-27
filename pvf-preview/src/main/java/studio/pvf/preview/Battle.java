@@ -2,29 +2,55 @@ package studio.pvf.preview;
 
 import java.io.IOException;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** One independent local encounter. All mutation and resource loads belong to one worker. */
 public final class Battle {
     @FunctionalInterface interface Sample { Picture at(long time)throws IOException; }
+    @FunctionalInterface interface PhaseSource { List<BattlePhase> select(String path,int slot,String motion); }
     record Clip(long duration,Sample sample){}
     record Cloud(boolean owner,int rangeX,int rangeY,int limit,int interval,int life,List<Clip> phases,Clip bolt){}
     record Effect(long release,long from,long end,double x,double y,double z,boolean targeted,String summon,Cloud cloud,Clip clip){}
     public record Picture(List<ScenePreview.Draw> draws,List<CombatDebug.Layer> layers){}
-    public record Pose(Picture picture,double x,double y,boolean left,int team,String label,boolean hit){}
+    public record Pose(Picture picture,double x,double y,double z,boolean left,int team,String label,boolean hit,
+                       String action,int frame,long elapsed,long duration,double vx,double vz,boolean grounded,String target){}
     public record Frame(long time,List<Pose> poses,List<String> log,int attacks,int hits,int summons,int strikes,int switches){}
-    private record Motion(ScenePreview body,List<Effect> effects,long duration,CompositionChoice choice){}
+    private record Motion(ScenePreview body,List<Effect> effects,long duration,CompositionChoice choice){
+        AnimationTimeline timeline(){return body.playbackTimeline();}
+    }
     private record Box(double x,double y,double z,double w,double d,double h){
         boolean touches(Box b){
             return x<b.x+b.w && b.x<x+w && y<b.y+b.d && b.y<y+d && z<b.z+b.h && b.z<z+h;
         }
     }
-    private record Contact(Unit source,List<Box> boxes,Set<Unit> victims){}
+    private record Contact(Unit source,AttackInfo attack,List<Box> boxes,Set<Unit> victims){}
+    enum Reaction { NONE, DAMAGE, DOWN }
+    record AttackInfo(Reaction reaction,int pushAside,int liftUp,int knuckBack){
+        static final AttackInfo DEFAULT=new AttackInfo(Reaction.DAMAGE,0,0,0);
+        static AttackInfo parse(String text){
+            var fields=GameScript.fields(text);
+            String kind=GameScript.flag(GameScript.value(fields,"damage reaction"));
+            Reaction reaction=kind.equals("none")?Reaction.NONE:kind.equals("down")?Reaction.DOWN:Reaction.DAMAGE;
+            return new AttackInfo(reaction,integer(fields,"push aside"),integer(fields,"lift up"),integer(fields,"knuck back"));
+        }
+        private static int integer(List<GameScript.Field> fields,String key){
+            var values=GameScript.values(fields,key);
+            return values.isEmpty()?0:GameScript.integer(values.get(0),0);
+        }
+    }
+    private enum Phase { NONE, RISING, HOVER, FALLING, HURT, DOWN }
+    // ACT1 movement controller dword_B0E9E8: vertical acceleration -500 px/s^2.
+    private static final double GRAVITY=-500, STEP_SECONDS=0.016;
     private final ScenePreview.TextLookup lookup;
     private final ScenePreview.SpriteLookup sprites;
     private final Random random;
+    private final PhaseSource phaseSource;
     private final Map<String,Model> models=new HashMap<>();
+    private final Map<String,Motion> externalMotions=new HashMap<>();
     private final List<Unit> units=new ArrayList<>();
     private final List<Flight> flights=new ArrayList<>();
+    private final List<FieldObject> fieldObjects=new ArrayList<>();
     private final Deque<String> messages=new ArrayDeque<>();
     private final Set<String> diagnostics=new HashSet<>();
     private long now;
@@ -35,8 +61,9 @@ public final class Battle {
         final List<GameScript.Field> fields;
         final List<CompositionChoice> choices;
         final Map<CompositionChoice,Motion> cache=new HashMap<>();
+        final Map<Integer,AttackInfo> attacks=new HashMap<>();
         final CompositionChoice idle,move,damage;
-        final int width,depth,delay,term,sight,speed;
+        final int width,depth,delay,term,sight,speed,hitRecovery;
         final boolean onDamage,onAttack;
         final int level,levelPreference;
         final List<String> cooldown,kinds;
@@ -53,13 +80,16 @@ public final class Battle {
             term=num("targeting time term",0,0);
             sight=num("sight",0,0);
             speed=Math.max(0,num("move speed",0,0));
+            hitRecovery=num("hit recovery",0,1000);
             onDamage=num("targeting on damage",0,0)==1;
             onAttack=num("targeting on attack",0,0)==1;
             level=num("level",0,1);
             levelPreference=num("targeting high level",0,0)==1?1:num("targeting low level",0,0)==1?-1:0;
             cooldown=GameScript.values(fields,"cooltime");
             kinds=AttackDecision.ranges(path,text,lookup::read);
-            if(!GameScript.values(fields,"equipment").isEmpty()){
+            // Native 0x4B67A0 expands ranges from every composed attack layer.  Constructed
+            // gear can add attack boxes even when the MOB script has no [equipment] section.
+            if(kinds.size()%12==0&&!kinds.isEmpty()){
                 for(var c:choices)if(c.tag().equals("attack motion")&&c.ordinal()<kinds.size()/12){
                     try{motion(c).body.expandRanges(kinds,c.ordinal());}
                     catch(IOException unavailable){warn(unavailable.getMessage());}
@@ -77,6 +107,31 @@ public final class Battle {
             for(var c:choices)if(c.ordinal()==slot && c.tag().equals(tag))return c;
             return null;
         }
+        CompositionChoice etc(int ordinal){
+            for(var c:choices)if(c.ordinal()==ordinal && c.tag().equals("etc motion"))return c;
+            return null;
+        }
+        List<BattlePhase> phases(CompositionChoice choice){
+            if(choice==null)return List.of();
+            return phaseSource.select(path,choice.ordinal(),choice.reference());
+        }
+        AttackInfo attackInfo(CompositionChoice choice){
+            if(choice==null||!choice.tag().equals("attack motion"))return AttackInfo.DEFAULT;
+            var cached=attacks.get(choice.ordinal());
+            if(cached!=null)return cached;
+            AttackInfo result=AttackInfo.DEFAULT;
+            var refs=GameScript.values(fields,"attack info");
+            if(choice.ordinal()<refs.size()&&!refs.get(choice.ordinal()).isBlank()){
+                try{
+                    String resolved=GameScript.resolve(path,refs.get(choice.ordinal()),lookup::read);
+                    String script=resolved==null?null:lookup.read(resolved);
+                    if(script==null)warn("找不到攻击信息 · "+path+" → "+refs.get(choice.ordinal()));
+                    else result=AttackInfo.parse(script);
+                }catch(IOException failure){warn("攻击信息 · "+path+"："+failure.getMessage());}
+            }
+            attacks.put(choice.ordinal(),result);
+            return result;
+        }
         Motion motion(CompositionChoice choice)throws IOException{
             var existing=cache.get(choice);
             if(existing!=null)return existing;
@@ -92,12 +147,15 @@ public final class Battle {
         final String name;
         final Map<Integer,Long> ready=new HashMap<>();
         final Set<Unit> victims=new HashSet<>();
-        double x,y;
-        boolean left,summoned;
+        double x,y,z,vz,pushVx;
+        boolean left,summoned,grounded=true;
         Unit target,attacker;
-        Motion pose;
-        long started,nextAttack,nextTarget,flash;
+        Motion pose,under,over;
+        long started,nextAttack,nextTarget,flash,until,overlayStarted;
         int releases;
+        Phase phase=Phase.NONE;
+        List<BattlePhase> phases=List.of();
+        int hoverHeight=Integer.MAX_VALUE;
         Unit(Model model,int team,double x,double y,String name)throws IOException{
             this.model=model;this.team=team;this.x=x;this.y=y;this.name=name;
             left=team==1;pose=model.motion(model.idle);started=now;
@@ -134,13 +192,27 @@ public final class Battle {
             }
             target=best;nextTarget=model.term<0?Long.MAX_VALUE:now+Math.max(16,model.term);
         }
+        void nearest(){
+            Unit best=null;
+            for(Unit u:units)if(u.team!=team&&(best==null||distance(u)<distance(best)))best=u;
+            if(best!=null&&best!=target){
+                if(target!=null)switches++;
+                log(name+" → "+best.name);
+            }
+            target=best;
+            if(target!=null)left=x>target.x;
+            nextTarget=now;
+        }
         void enter(CompositionChoice c)throws IOException{
             pose=model.motion(c);started=now;releases=0;victims.clear();
+            under=null;over=null;phases=model.phases(c);
         }
-        boolean busy(){return pose.choice!=model.idle && pose.choice!=model.move;}
+        boolean busy(){return phase!=Phase.NONE||(pose.choice!=model.idle && pose.choice!=model.move);}
         void act()throws IOException{
+            if(updatePhase())return;
             if(busy()){
                 release();
+                if(triggerLift())return;
                 if(now-started<pose.duration)return;
                 enter(model.idle);
             }
@@ -182,6 +254,103 @@ public final class Battle {
                 else if(Math.abs(dy)>1)y+=Math.signum(dy)*Math.min(step,Math.abs(dy)-1);
             }else if(pose.choice==model.move)enter(model.idle);
         }
+        private BattlePhase event(BattlePhase.Type type){
+            for(var e:phases)if(e.type()==type)return e;
+            return null;
+        }
+        private boolean triggerLift()throws IOException{
+            if(phase!=Phase.NONE)return false;
+            var lift=event(BattlePhase.Type.LIFT);
+            if(lift==null||pose.timeline()==null||pose.timeline().frameCount()==0)return false;
+            int frame=Math.max(0,Math.min(lift.frame(),pose.timeline().frameCount()-1));
+            if(now-started<pose.timeline().frameStart(frame))return false;
+            var hover=event(BattlePhase.Type.HOVER);
+            hoverHeight=hover==null?Integer.MAX_VALUE:hover.height();
+            grounded=false;z=Math.max(0,z);vz=Math.sqrt(2.0*Math.max(0,lift.height())*-GRAVITY);
+            phase=Phase.RISING;log(name+"  起跳 高度 "+lift.height());
+            return true;
+        }
+        private void physics(){
+            z+=vz*STEP_SECONDS+0.5*GRAVITY*STEP_SECONDS*STEP_SECONDS;
+            vz+=GRAVITY*STEP_SECONDS;
+            if(z<=0){z=0;vz=0;grounded=true;}
+        }
+        private boolean updatePhase()throws IOException{
+            switch(phase){
+                case RISING -> {
+                    physics();
+                    if(z>=hoverHeight&&hoverHeight!=Integer.MAX_VALUE){
+                        z=hoverHeight;vz=0;grounded=false;phase=Phase.HOVER;
+                        var hover=event(BattlePhase.Type.HOVER);
+                        until=now+(hover==null?0:hover.duration());
+                        log(name+"  悬停 Z "+hoverHeight+" / "+(until-now)+" ms");
+                        var rain=event(BattlePhase.Type.RAIN);if(rain!=null)rain(rain);
+                    }else if(z<=0&&grounded){finishLanding();}
+                    return true;
+                }
+                case HOVER -> {
+                    if(now>=until)beginFall();
+                    return true;
+                }
+                case FALLING -> {
+                    physics();
+                    var land=event(BattlePhase.Type.LAND);
+                    if(z<=(land==null?0:land.landHeight()))finishLanding();
+                    return true;
+                }
+                case HURT -> {
+                    x+=pushVx*STEP_SECONDS;
+                    if(now>=until){phase=Phase.NONE;pushVx=0;grounded=true;enter(model.idle);log(name+"  受击恢复");}
+                    return phase!=Phase.NONE;
+                }
+                case DOWN -> {
+                    x+=pushVx*STEP_SECONDS;
+                    if(!grounded)physics();
+                    if(now>=until&&grounded){phase=Phase.NONE;pushVx=0;enter(model.idle);log(name+"  起身");}
+                    return phase!=Phase.NONE;
+                }
+                default -> { return false; }
+            }
+        }
+        private void beginFall()throws IOException{
+            var fall=event(BattlePhase.Type.FALL);
+            if(fall!=null&&!fall.motions().isEmpty()){
+                var main=model.etc(fall.motions().get(0));
+                if(main!=null){
+                    var activePhases=phases;
+                    enter(main);phases=activePhases;overlayStarted=now;
+                    if(fall.motions().size()>1){var c=model.etc(fall.motions().get(1));if(c!=null)under=model.motion(c);}
+                    if(fall.motions().size()>2){var c=model.etc(fall.motions().get(2));if(c!=null)over=model.motion(c);}
+                }
+            }
+            phase=Phase.FALLING;vz=0;grounded=false;nearest();
+            log(name+"  下落 目标 "+(target==null?"-":target.name));
+        }
+        private void finishLanding()throws IOException{
+            z=0;vz=0;grounded=true;
+            fieldObjects.removeIf(o->o.owner==this&&o.removeWithOwner);
+            var land=event(BattlePhase.Type.LAND);
+            if(land!=null&&land.objectId()>0)spawnEffect(this,land.objectId(),x,y,0,left);
+            phase=Phase.NONE;nextTarget=now;enter(model.idle);log(name+"  落地");
+        }
+        private void rain(BattlePhase rain)throws IOException{
+            String resolved=rain.effect().isEmpty()?null:GameScript.resolve(model.path,rain.effect(),lookup::read);
+            String ptl=resolved==null?null:lookup.read(resolved);
+            double xSpeed=50,zMin=700,zMax=1700;
+            if(ptl==null){if(!rain.effect().isEmpty())warn("找不到下落粒子 · "+rain.effect());}
+            else{
+                var x=axisNumbers(ptl,"x");if(!x.isEmpty())xSpeed=Math.abs(x.get(0));
+                var z=axisNumbers(ptl,"z");if(!z.isEmpty()){zMin=Math.abs(z.get(0));zMax=Math.abs(z.get(1));}
+                if(zMin>zMax){double swap=zMin;zMin=zMax;zMax=swap;}
+            }
+            for(int i=0;i<rain.count();i++){
+                double ox=spread(rain.spreadX()),oy=spread(rain.spreadY());
+                int oz=rain.spreadZ()>0?random.nextInt(rain.spreadZ()):0;
+                double speed=zMin+(zMax>zMin?random.nextDouble()*(zMax-zMin):0);
+                spawnPassive(this,rain.objectId(),
+                        x+ox,y+oy,oz,(left?-1:1)*xSpeed,0,-speed,true,true,Long.MAX_VALUE);
+            }
+        }
         void release(){
             while(releases<pose.effects.size()){
                 var effect=pose.effects.get(releases);
@@ -194,7 +363,19 @@ public final class Battle {
             }
         }
     }
-
+    private double spread(int range){
+        if(range<=0)return 0;
+        return (random.nextBoolean()?1:-1)*random.nextInt(range);
+    }
+    private static List<Integer> axisNumbers(String text,String axis){
+        String lower=text.toLowerCase(Locale.ROOT);
+        int start=lower.indexOf("["+axis+" axis]");if(start<0)return List.of();
+        int var=lower.indexOf("[move variable 1]",start);if(var<0)return List.of();
+        int begin=var+"[move variable 1]".length(),end=begin;
+        while(end<text.length()&&text.charAt(end)!='['&&text.charAt(end)!='\r'&&text.charAt(end)!='\n')end++;
+        var result=new ArrayList<Integer>();Matcher m=Pattern.compile("-?\\d+").matcher(text.substring(begin,end));
+        while(m.find())result.add(Integer.valueOf(m.group()));return List.copyOf(result);
+    }
     private final class Flight {
         final Unit owner;
         final Effect effect;
@@ -238,14 +419,49 @@ public final class Battle {
             return p.get(1).sample.at((age-loopStart)%p.get(1).duration);
         }
     }
-
+    /** Native spawned passive object: a falling steel piece or a one-shot ground effect. */
+    private final class FieldObject {
+        final Unit owner;
+        final int id;
+        final Motion basic,ground;
+        final AttackInfo attack;
+        final double y,vx,vy,vz;
+        final boolean removeWithOwner;
+        final long end;
+        final Set<Unit> victims=new HashSet<>();
+        Motion current;
+        double x,z;
+        long started,landedAt=-1;
+        boolean falling,grounded,destroyed,landed;
+        FieldObject(Unit owner,int id,Motion basic,Motion ground,AttackInfo attack,double x,double y,double z,
+                    double vx,double vy,double vz,boolean falling,boolean removeWithOwner,long end){
+            this.owner=owner;this.id=id;this.basic=basic;this.ground=ground;this.attack=attack;this.x=x;this.y=y;this.z=z;
+            this.vx=vx;this.vy=vy;this.vz=vz;this.falling=falling;this.removeWithOwner=removeWithOwner;this.end=end;
+            current=basic;started=now;grounded=!falling;
+        }
+        void update(){
+            if(end!=Long.MAX_VALUE&&now>=end){destroyed=true;return;}
+            if(falling){
+                x+=vx*STEP_SECONDS;z+=vz*STEP_SECONDS;
+                if(z<=0){
+                    z=0;falling=false;grounded=true;landed=true;landedAt=now;
+                    if(ground!=null){current=ground;started=now;}
+                    victims.clear();log(owner.name+"  落铁落地");
+                }
+            }
+        }
+    }
     public Battle(String path,String text,ScenePreview.TextLookup lookup,ScenePreview.SpriteLookup sprites,long seed,
                   boolean secondEnemy)throws IOException{
-        this(path,text,lookup,sprites,seed,secondEnemy,path);
+        this(path,text,lookup,sprites,seed,secondEnemy,path,NativePhaseEvents::select);
     }
     public Battle(String path,String text,ScenePreview.TextLookup lookup,ScenePreview.SpriteLookup sprites,long seed,
                   boolean secondEnemy,String opponent)throws IOException{
-        this.lookup=lookup;this.sprites=sprites;random=new Random(seed);
+        this(path,text,lookup,sprites,seed,secondEnemy,opponent,NativePhaseEvents::select);
+    }
+    Battle(String path,String text,ScenePreview.TextLookup lookup,ScenePreview.SpriteLookup sprites,long seed,
+           boolean secondEnemy,String opponent,PhaseSource phaseSource)throws IOException{
+        this.lookup=lookup;this.sprites=sprites;this.phaseSource=phaseSource;random=new Random(seed);
         var m=new Model(path,text);models.put(path,m);
         var foe=m;
         if(!opponent.equals(path)){
@@ -281,10 +497,16 @@ public final class Battle {
             for(var v:layer.volumes(attacks,!attacks)){
                 var b=v.orientedBox();
                 if(p.left)b=b.mirrored();
-                boxes.add(new Box(p.x+(p.left?-v.x():v.x())+b.x(),p.y+v.y()+b.y(),b.z(),b.width(),b.depth(),b.height()));
+                boxes.add(new Box(p.x+(p.left?-v.x():v.x())+b.x(),p.y+v.y()+b.y(),p.z()+b.z(),b.width(),b.depth(),b.height()));
             }
         }
         return boxes;
+    }
+    // ACT1 0x489D80: cap=150 for normal damage; remaining=(2000-recovery); duration=floor(remaining*0.25*coeff).
+    // Local sparring uses coeff 1.0 (the native -1 sentinel), so raw [hit recovery] is never a millisecond value.
+    static int hitStunMillis(int hitRecovery){
+        int remaining=Math.max(0,2000-hitRecovery);
+        return Math.min(150,remaining/4);
     }
     private void spawn(Flight f)throws IOException{
         if(units.size()>=12){warn("场上单位已达预览上限");return;}
@@ -298,6 +520,108 @@ public final class Battle {
         var child=new Unit(model,f.owner.team,f.x,f.y,"召唤 "+(summons+1));
         child.summoned=true;units.add(child);summons++;log(f.owner.name+"  召唤 "+summons);
     }
+    private String passivePath(int id)throws IOException{
+        String list=lookup.read("passiveobject/passiveobject.lst");
+        if(list==null)throw new IOException("找不到 passiveobject/passiveobject.lst");
+        String ref=EntityScript.catalog(list).get(id);
+        if(ref==null)throw new IOException("找不到被动对象 #"+id);
+        return "passiveobject/"+GameScript.normalize(ref);
+    }
+    private Motion externalMotion(String path,String text,CompositionChoice choice)throws IOException{
+        String key=path+"\0"+choice.tag()+"\0"+choice.ordinal()+"\0"+choice.reference();
+        var existing=externalMotions.get(key);if(existing!=null)return existing;
+        var scene=ScenePreview.actor(path,text,choice,lookup,sprites);
+        if(scene.playbackTimeline()==null)throw new IOException("缺少时间轴 "+choice);
+        var result=new Motion(scene,scene.detachEffects(),Math.max(1,scene.playbackTimeline().duration()),choice);
+        externalMotions.put(key,result);return result;
+    }
+    private Motion passiveMotion(String path,String text,String tag,int ordinal)throws IOException{
+        for(var c:CompositionChoice.forSource(path,text))if(c.tag().equals(tag)&&c.ordinal()==ordinal)
+            return externalMotion(path,text,c);
+        throw new IOException("被动对象缺少动作 "+tag+":"+ordinal+" · "+path);
+    }
+    private AttackInfo passiveAttack(String path,String text){
+        try{
+            var fields=GameScript.fields(text);
+            String ref=GameScript.value(fields,"attack info");
+            if(ref.isBlank())return AttackInfo.DEFAULT;
+            String resolved=GameScript.resolve(path,ref,lookup::read);
+            String script=resolved==null?null:lookup.read(resolved);
+            if(script==null){warn("找不到攻击信息 · "+path+" → "+ref);return AttackInfo.DEFAULT;}
+            return AttackInfo.parse(script);
+        }catch(IOException failure){warn(failure.getMessage());return AttackInfo.DEFAULT;}
+    }
+    private FieldObject spawnPassive(Unit owner,int id,double x,double y,double z,double vx,double vy,double vz,
+                                     boolean falling,boolean removeWithOwner,long end)throws IOException{
+        String path=passivePath(id),text=lookup.read(path);
+        if(text==null)throw new IOException("找不到被动对象文件 "+path);
+        Motion basic=passiveMotion(path,text,"basic motion",0);
+        Motion ground=null;
+        if(falling){try{ground=passiveMotion(path,text,"etc motion",0);}catch(IOException ignored){}}
+        var object=new FieldObject(owner,id,basic,ground,passiveAttack(path,text),x,y,z,vx,vy,vz,falling,removeWithOwner,end);
+        fieldObjects.add(object);return object;
+    }
+    private void spawnEffect(Unit owner,int id,double x,double y,double z,boolean left)throws IOException{
+        String path=passivePath(id),text=lookup.read(path);
+        if(text==null){warn("找不到被动对象文件 "+path);return;}
+        var basic=passiveMotion(path,text,"basic motion",0);
+        fieldObjects.add(new FieldObject(owner,id,basic,null,passiveAttack(path,text),x,y,z,0,0,0,false,false,now+basic.duration));
+    }
+    private Picture picture(Unit u)throws IOException{
+        var r=u.pose.body.render(Math.max(0,now-u.started),false);
+        if(u.under==null&&u.over==null)return new Picture(r.draws(),r.combatLayers());
+        var draws=new ArrayList<ScenePreview.Draw>();var layers=new ArrayList<CombatDebug.Layer>();
+        if(u.under!=null){var b=u.under.body.render(Math.max(0,now-u.overlayStarted),false);draws.addAll(b.draws());layers.addAll(b.combatLayers());}
+        draws.addAll(r.draws());layers.addAll(r.combatLayers());
+        if(u.over!=null){var f=u.over.body.render(Math.max(0,now-u.overlayStarted),false);draws.addAll(f.draws());layers.addAll(f.combatLayers());}
+        return new Picture(List.copyOf(draws),List.copyOf(layers));
+    }
+    private Pose pose(Unit u,Picture picture)throws IOException{
+        long elapsed=Math.max(0,now-u.started);
+        int frame=-1;long duration=u.pose.duration;
+        if(u.pose.timeline()!=null&&u.pose.timeline().frameCount()>0){
+            frame=u.pose.timeline().frameAt(elapsed,false);
+            duration=u.pose.timeline().duration();
+        }
+        String target=u.target==null?"":u.target.name;
+        String action=u.pose.choice.tag()+" "+u.pose.choice.reference();
+        if(u.under!=null)action+=" + "+u.under.choice.reference();
+        if(u.over!=null)action+=" + "+u.over.choice.reference();
+        return new Pose(picture,u.x,u.y,u.z,u.left,u.team,u.name,u.flash>now,
+                action,frame,elapsed,duration,u.pushVx,u.vz,u.grounded,target);
+    }
+    private void beginHurt(Unit target,Unit source,AttackInfo info)throws IOException{
+        CompositionChoice choice=target.model.damage;
+        if(choice==null)choice=target.model.find("damage motion 2",0);
+        if(choice==null)return;
+        int duration=hitStunMillis(target.model.hitRecovery);
+        target.phase=Phase.NONE;target.z=0;target.vz=0;target.grounded=true;
+        target.enter(choice);
+        target.phase=Phase.HURT;target.until=now+duration;
+        double dir=Math.signum(target.x-source.x);if(dir==0)dir=source.left?1:-1;
+        target.pushVx=dir*info.pushAside()*0.25;
+        target.left=target.x>source.x;target.target=source;target.nextTarget=now;
+        log(target.name+"  受击 "+duration+" ms");
+    }
+    private static long nonHoldPrefix(Motion motion){
+        var timeline=motion.timeline();
+        if(timeline==null||timeline.frameCount()==0)return 0;
+        for(int i=0;i<timeline.frameCount();i++)if(timeline.frame(i).delay()>=1000)return timeline.frameStart(i);
+        return timeline.duration();
+    }
+    private void beginDown(Unit target,Unit source,AttackInfo info)throws IOException{
+        var choice=target.model.find("down motion",0);
+        if(choice==null){beginHurt(target,source,info);return;}
+        var motion=target.model.motion(choice);
+        long duration=Math.max(300,Math.min(800,nonHoldPrefix(motion)));
+        target.phase=Phase.NONE;
+        target.enter(choice);target.phase=Phase.DOWN;target.until=now+duration;
+        double dir=Math.signum(target.x-source.x);if(dir==0)dir=source.left?1:-1;
+        target.pushVx=dir*info.pushAside()*0.5;
+        target.z=0;target.vz=Math.max(0,info.liftUp())*2.0;target.grounded=target.vz<=0;
+        target.left=target.x>source.x;target.target=source;target.nextTarget=now;
+        log(target.name+"  受击倒地 "+(target.vz>0?"浮空 "+Math.round(target.vz)+" px/s":""));
+    }
     public int summonedAttacks(){return summonedAttacks;}
     public Frame step()throws IOException{
         var poses=new ArrayList<Pose>();
@@ -305,12 +629,24 @@ public final class Battle {
         var hurt=new LinkedHashMap<Unit,List<Box>>();
         for(var u:units){
             u.act();
-            var r=u.pose.body.render(now-u.started,!u.busy());
-            var pose=new Pose(new Picture(r.draws(),r.combatLayers()),u.x,u.y,u.left,u.team,u.name,u.flash>now);
+            var pose=pose(u,picture(u));
             poses.add(pose);hurt.put(u,boxes(pose,false));
             var boxes=boxes(pose,true);
             if(boxes.isEmpty())u.victims.clear();
-            else attacksNow.add(new Contact(u,boxes,u.victims));
+            else attacksNow.add(new Contact(u,u.model.attackInfo(u.pose.choice),boxes,u.victims));
+        }
+        for(var object:fieldObjects){
+            object.update();
+            if(object.destroyed)continue;
+            var r=object.current.body.render(Math.max(0,now-object.started),false);
+            long elapsed=Math.max(0,now-object.started);
+            int fieldFrame=object.current.timeline()==null?-1:object.current.timeline().frameAt(elapsed,false);
+            var pose=new Pose(new Picture(r.draws(),r.combatLayers()),object.x,object.y,object.z,object.owner.left,
+                    object.owner.team,"",false,"field:"+object.id+" "+object.current.choice.reference(),
+                    fieldFrame,elapsed,object.current.duration,object.vx,object.vz,object.grounded,"");
+            poses.add(pose);
+            var boxes=boxes(pose,true);
+            if(!boxes.isEmpty())attacksNow.add(new Contact(object.owner,object.attack,boxes,object.victims));
         }
         for(int i=0;i<flights.size();){
             var f=flights.get(i);
@@ -323,10 +659,11 @@ public final class Battle {
             }
             var pic=e.cloud!=null?f.cloud(e.cloud,age):age>=e.end?null:e.clip.sample.at(age);
             if(pic==null){flights.remove(i);continue;}
-            var pose=new Pose(pic,f.x,f.y-(e.cloud==null?0:e.z),f.left,f.owner.team,"",false);
+            var pose=new Pose(pic,f.x,f.y-(e.cloud==null?0:e.z),0,f.left,f.owner.team,"",false,"",-1,age,0,0,0,true,
+                    f.owner.target==null?"":f.owner.target.name);
             poses.add(pose);
             var boxes=boxes(pose,true);
-            if(!boxes.isEmpty())attacksNow.add(new Contact(f.owner,boxes,f.victims));
+            if(!boxes.isEmpty())attacksNow.add(new Contact(f.owner,AttackInfo.DEFAULT,boxes,f.victims));
             else f.victims.clear();
             i++;
         }
@@ -337,11 +674,11 @@ public final class Battle {
             a.victims.add(u);u.attacker=a.source;u.flash=now+160;hits++;
             if(u.model.onDamage)u.nextTarget=now;
             log(a.source.name+"  命中  "+u.name);
-            if(!u.busy() && u.model.damage!=null && poses.get(units.indexOf(u)).picture.layers.stream()
-                    .noneMatch(l->l.frame().damageType()!=CombatFrame.DamageType.NORMAL)){
-                try{u.enter(u.model.damage);}catch(IOException ex){warn(ex.getMessage());}
-            }
+            if(a.attack.reaction()==Reaction.NONE)continue;
+            if(a.attack.reaction()==Reaction.DOWN)beginDown(u,a.source,a.attack);
+            else beginHurt(u,a.source,a.attack);
         }
+        fieldObjects.removeIf(o->o.destroyed);
         poses.sort(Comparator.comparingDouble(Pose::y));
         if(now==8000&&attacks==0)warn("尚未出招，可能依赖专用逻辑或触发条件");
         var result=new Frame(now,List.copyOf(poses),List.copyOf(messages),attacks,hits,summons,strikes,switches);

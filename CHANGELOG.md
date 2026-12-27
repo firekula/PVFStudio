@@ -2,6 +2,15 @@
 
 本文件记录 PVF Studio 的版本变化。使用方式见 [README](README.md)，格式规则见 [格式说明](docs/pvf-format.md)，实机证据见 [客户端验证记录](docs/client-validation-2026-10-24.md)。
 
+## 未发布 — 2026-12-27（0.15.27 后本地修正）
+
+以下改动位于 `codex/pvf-core` 工作树并完成本地产品验证；版本号仍为 0.15.27，未制作安装器、便携 ZIP 或 GitHub Release。[V2.10 交接](docs/handbook/v210-handoff.md)记录原生依据和验证边界。
+
+- 第一章自动对练新增数据化阶段事件，修正暗影魔起跳后悬停不落地：按原生回调在帧索引 2 起跳，`Z=600` 悬停 3000 ms 并生成落铁，随后下落、落地清理落铁并生成 #30495，再回到普通选招。阶段表由只读审计核对，不按怪物编号或文件名特判。
+- 普通受击按原生 `hit recovery` 公式退出保持帧；支持 ATK 的 `none`/`damage`/`down` 反应及简化的击退、浮空、倒地、起身。连续接触不因目标恢复而重复刷新同一次命中。
+- 自动对练选招与碰撞始终使用合成轨道，包含 MOB 未显式声明但原生装配的隐式 `weapon01`；高度 `Z` 纳入绘制、三维判定和舞台取景，普通 ANI 编辑器保持原始帧长。
+- 扩展桌面自动对练冒烟与独立 `act1_phases.py` 审计；本地产品装配、`verifyProduct` / `verifyCli`、915 项 JVM 单测、14 项 Python 测试及 48,326 条目独立 ACT1 桌面回归通过。真实客户端逐帧录像、完整伤害/异常状态与正式发布不在本轮范围。
+
 ## 0.15.27 — 2026-11-13
 
 Windows x64 安装版和便携版均附有 `PVFStudioCLI.exe` 和 `CLI.md`。[GitHub Release](https://github.com/firekula/PVFStudio/releases/tag/v0.15.27) · [CLI 使用指南](docs/cli.md)
