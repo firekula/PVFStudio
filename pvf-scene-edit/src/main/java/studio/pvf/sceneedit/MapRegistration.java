@@ -31,6 +31,14 @@ public final class MapRegistration {
         if (!paths.contains(source)) throw new IOException("找不到要复制的源 MAP");
         if (paths.stream().anyMatch(p->p.equals(destination)||p.startsWith(destination+"/")||destination.startsWith(p+"/"))) throw new IOException("目标文件已存在或路径冲突");
         var catalog = EntityScript.catalog(request.mapListText); TreeSet<Integer> used = new TreeSet<>(catalog.keySet());
+        var dungeon = DungeonDocument.parse(request.dungeonPath,request.dungeonText);
+        // An unresolved binding is still a reference. Reusing its number would change an unrelated room.
+        for(var entry:dungeon.mazes()){
+            var layout=entry.layout();
+            layout.maps().values().forEach(used::addAll);
+            layout.bossMaps().values().forEach(used::addAll);
+            if(layout.hell().mapId()>0)used.add(layout.hell().mapId());
+        }
         int id;
         if (request.requestedId != null) id = request.requestedId;
         else {
@@ -44,10 +52,20 @@ public final class MapRegistration {
         int at = request.mapListText.length(); String nl = list.newline();
         ScriptEdit listEdit = list.replace("注册 MAP",new SourceDocument.Range(at,at),EditSupport.leadingNewline(request.mapListText,at,nl)
                 +id+"\t"+EditSupport.quote(destination.substring("map/".length()))+nl);
-        var dungeon = DungeonDocument.parse(request.dungeonPath,request.dungeonText);
         ScriptEdit dungeonEdit;
         if(request.hell){var h=dungeon.hell(request.maze);if(!request.room.equals(h.position()))throw new IOException("请在深渊封印坐标克隆替换 MAP");dungeonEdit=dungeon.setHell(request.maze,new DungeonDocument.HellSettings(h.enabled(),h.excluded(),id,h.position(),h.hitCounts(),h.appearRate(),h.coinLimit()));}
-        else dungeonEdit=dungeon.setCandidates(request.maze,request.room,request.boss,List.of(id));
+        else {
+            var layout = dungeon.mazes().get(request.maze).layout();
+            var before = (request.boss ? layout.bossMaps() : layout.maps()).getOrDefault(request.room, List.of());
+            List<Integer> after = List.of(id);
+            if (before.size() > 1) {
+                var index = SceneCatalog.build(paths, path -> path.equals("map/map.lst") ? request.mapListText : null);
+                var matching = before.stream().filter(key -> source.equals(index.maps().get(key))).distinct().toList();
+                if (matching.size() != 1) throw new IOException("无法唯一定位原候选，请核对所选地图与 map.lst");
+                after = before.stream().map(key -> key.equals(matching.get(0)) ? id : key).toList();
+            }
+            dungeonEdit = dungeon.setCandidates(request.maze, request.room, request.boss, after);
+        }
         return new Prepared(id,destination,request.sourceBytes,request.sourceText,listEdit,dungeonEdit);
     }
     private static String parent(String path) { return path.substring(0,path.lastIndexOf('/')+1); }

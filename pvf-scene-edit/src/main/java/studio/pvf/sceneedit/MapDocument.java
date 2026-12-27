@@ -31,6 +31,8 @@ public final class MapDocument {
 
     public ScriptEdit move(EntryId id, double x, double y, double z) throws IOException {
         MapEntry entry = entry(id);
+        if(entry.type()==MapEntry.Type.GATE&&(z!=0||x<0||y<0||x!=Math.rint(x)||y!=Math.rint(y)||x>Integer.MAX_VALUE||y>Integer.MAX_VALUE))
+            throw new IOException("门只支持非负整数 X、Y 坐标");
         if (entry.type() == MapEntry.Type.BACKGROUND) throw new IOException("平铺背景没有单个放置坐标");
         List<ScriptEdit.Replacement> changes = new ArrayList<>();
         coordinate(changes, entry, "x", x); coordinate(changes, entry, "y", y); coordinate(changes, entry, "z", z);
@@ -116,6 +118,7 @@ public final class MapDocument {
         return edit("添加动画", List.of(EditSupport.appendRecord(source, background ? "background animation" : "animation", record)));
     }
     private void structuralSection(String tag) throws IOException {
+        if(tag.equals("pathgate pos"))throw new IOException("出入口只能调整坐标");
         if(records.diagnostics.stream().anyMatch(d -> d.startsWith("["+tag+"]")||tag.equals("background animation")&&d.startsWith("[ani info]")))
             throw new IOException("["+tag+"] 尚未完整解析，请先修正源码再增删记录；已识别坐标仍可调整");
     }
