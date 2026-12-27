@@ -51,6 +51,59 @@ class SceneCanvasTest {
             assertNull(canvas.layerAt(canvas.worldToView(gear.x()+3.5,gear.y()+1.5,1)));
         });
     }
+
+    @Test void theSpriteFollowsTheDragBeforeCommitWithNoChangeToTheRenderedSource()throws Exception{
+        String map="[tile] `a.til` `a.til` `a.til` `a.til` [/tile]\n[passive object] 1 200 120 5 [/passive object]";
+        var files=Map.of("map/a.til","[pass type] "+"0 ".repeat(420),"passiveobject/passiveobject.lst","1 `grass.obj`",
+                "passiveobject/grass.obj","[width] 26 16 [pass type] `[do not pass]` [basic motion] `grass.ani`","passiveobject/grass.ani",
+                "[FRAME000] [IMAGE] `grass.img` 0 [IMAGE POS] -16 -32 [DELAY] 100 [ATTACK BOX] 0 0 0 32 16 10");
+        var sprites=new ScenePreview.SpriteLookup(){
+            public NpkResources.Info info(String p,int i){return new NpkResources.Info(32,32,0,0,32,32);}
+            public NpkResources.Sprite sprite(String p,int i){
+                var image=new java.awt.image.BufferedImage(32,32,2);
+                var g=image.createGraphics();g.setColor(Color.MAGENTA);g.fillRect(0,0,32,32);g.dispose();
+                return new NpkResources.Sprite(image,0,0,32,32,java.nio.file.Path.of("test"),p,i,i);
+            }
+        };
+        var scene=ScenePreview.load("map/a.map",map,files::get,sprites).render(0,false);
+        var model=MapDocument.parse("map/a.map",map);
+        SwingUtilities.invokeAndWait(()->{
+            var canvas=new SceneCanvas();canvas.setSize(900,650);
+            canvas.scene=scene;canvas.world=scene.bounds();canvas.sceneSourcePath=model.path();canvas.sceneSourceText=map;
+            canvas.roomOverlay=g->{};canvas.camera=new SceneCamera(scene.cameraLimits());
+            var controller=new MapCanvasController(canvas,()->1L,id->{},(stamp,id,x,y,z)->fail("No write during drag"));
+            canvas.interaction=controller;controller.install(model,1,true);
+            for(boolean client:List.of(false,true)){
+                canvas.clientViewport=client;canvas.freeZoom=1.1;canvas.panX=53;canvas.panY=-18;
+                var from=canvas.worldToView(200,219,1);var to=canvas.worldToView(300,245,1);
+                assertEquals(Color.MAGENTA.getRGB(),pixel(canvas,from),"fixture covers the test pixel");
+                controller.press(from,false);
+                assertNotNull(controller.selected());
+                controller.drag(to);
+                assertEquals(Color.MAGENTA.getRGB(),pixel(canvas,to),"move the actual sprite");
+                assertNotEquals(Color.MAGENTA.getRGB(),pixel(canvas,from),"no sprite at the old anchor");
+                assertSame(scene,canvas.scene);
+                assertTrue(scene.collisionAt(200,240).contains("grass.obj"));
+                var moved=canvas.displayedScene();
+                assertTrue(moved.collisionAt(300,266).contains("grass.obj"),"Hit testing must follow the ground footprint");
+                assertFalse(moved.collisionAt(200,240).contains("grass.obj"));
+                assertEquals(scene.combatLayers().getFirst().x()+100,moved.combatLayers().getFirst().x());
+                assertEquals(scene.combatLayers().getFirst().y()+26,moved.combatLayers().getFirst().y());
+                controller.cancel();assertEquals(Color.MAGENTA.getRGB(),pixel(canvas,from));
+                canvas.placements.stage(Map.of(controller.selected(),new PlacementPreview.Shift(0,0,15)));
+                var raised=canvas.displayedScene();
+                assertSame(raised.entities().getFirst().info().spawn(),raised.objectCollisions().getFirst().spawn());
+                assertTrue(raised.collisionAt(200,240).contains("grass.obj"),"Raising a sprite must not lift its ground collision");
+                assertEquals(scene.combatLayers().getFirst().y()-15,raised.combatLayers().getFirst().y());
+                canvas.placements.stage(Map.of());
+            }
+        });
+    }
+    private static int pixel(SceneCanvas canvas,Point2D point){
+        var buffer=new java.awt.image.BufferedImage(canvas.getWidth(),canvas.getHeight(),2);
+        var g=buffer.createGraphics();try{canvas.paint(g);}finally{g.dispose();}
+        return buffer.getRGB((int)Math.round(point.getX()),(int)Math.round(point.getY()));
+    }
     @Test void duplicateAnchorCycleDragPreservesZAndEscapeOrStaleVersionNeverWrites() throws Exception {
         SwingUtilities.invokeAndWait(() -> { try {
             SceneCanvas canvas=canvas(); var model=MapDocument.parse("map/a.map",MAP); long[] version={7}; List<EntryId> selected=new ArrayList<>(); List<String> result=new ArrayList<>();

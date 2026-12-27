@@ -39,7 +39,7 @@ final class QuestDesignPanel extends CatalogFieldsPanel<QuestDesignPanel.Quest> 
             return source.replace("修改任务"+field.label(),field.token().range(),NativeField.scalarLiteral(field.token(),value,binary));
         }
     }
-    private static final Set<String> META = Set.of("npc index","complete npc index","level","grow type","job change quest",
+    private static final Set<String> META = Set.of("npc index","complete npc index","level","grow type","job change quest","exposed by npc",
             "grade","job","type","reward type","sub type","creature level","creature kind","difficulty","delete npc index");
     private static final Set<String> DEPENDENCIES = Set.of("pre required quest","collision quest","int data","appear map");
     private static final Set<String> MESSAGES = Set.of("name","depend message","condition message","solve message");
@@ -78,8 +78,9 @@ final class QuestDesignPanel extends CatalogFieldsPanel<QuestDesignPanel.Quest> 
                     String label = switch (tag) {
                         case "pre required quest" -> "前置任务编号";
                         case "collision quest" -> "互斥任务编号";
-                        case "int data" -> type.equals("meet npc") && section.values().size()==1 ? "NPC 编号" : "目标参数 " + (n+1);
-                        default -> "地图条件参数 " + (n+1);
+                        case "int data" -> QuestValues.goal(type,scalar(source,"sub type"),n,section.values().size());
+                        default -> section.values().size()==1?"地图编号":section.values().size()==4
+                                ?List.of("地下城编号","房间限制","替换地图编号","出现概率（%）").get(n):"地图条件参数 "+(n+1);
                     };
                     conditions.add(new Field(tag,label,t,integer(t)));
                 }
@@ -102,6 +103,13 @@ final class QuestDesignPanel extends CatalogFieldsPanel<QuestDesignPanel.Quest> 
                         case "complete npc index" -> "交付 NPC";
                         case "grow type" -> "职业成长类型";
                         case "job" -> "职业";
+                        case "sub type" -> "目标子类型";
+                        case "exposed by npc" -> "由 NPC 展示";
+                        case "job change quest" -> "成长任务类别";
+                        case "delete npc index" -> "移除 NPC";
+                        case "creature level" -> "宠物等级";
+                        case "creature kind" -> "宠物类型";
+                        case "difficulty" -> "难度";
                         case "grade" -> "任务品级";
                         case "reward type" -> "奖励类型";
                         case "type" -> "任务类型";
@@ -162,21 +170,51 @@ final class QuestDesignPanel extends CatalogFieldsPanel<QuestDesignPanel.Quest> 
     }
 
     private final boolean binary;
-    private final JLabel type = new JLabel();
+    private final JButton giver = new JButton(), receiver = new JButton();
+    private final JLabel type = new JLabel(), objective = new JLabel();
+    private StudioThumbnails images;
+    private java.util.function.Consumer<String> open=path->{};
+    private QuestBrief brief;
     private final JTextArea notes = new JTextArea();
     private QuestDesignPanel(Apply apply,boolean binary) {
         super("quest",apply);
         this.binary=binary;
-        type.setBorder(BorderFactory.createEmptyBorder(3,4,3,4));
-        add(type,BorderLayout.NORTH);
+        var header=new JPanel(new BorderLayout(12,0));
+        header.setBackground(EditorStyle.rail());
+        header.setBorder(BorderFactory.createEmptyBorder(10,10,10,10));
+        var task=new JPanel(new BorderLayout(0,3));task.setOpaque(false);
+        type.setForeground(EditorStyle.jade());
+        objective.setName("quest-objective");objective.putClientProperty("html.disable",true);
+        objective.setFont(objective.getFont().deriveFont(java.awt.Font.BOLD,14f));
+        objective.setForeground(EditorStyle.ink());
+        task.add(type,BorderLayout.NORTH);task.add(objective);
+        giver.setName("quest-giver");receiver.setName("quest-receiver");
+        for(var button:List.of(giver,receiver)){
+            EditorStyle.button(button,EditorStyle.Tone.NORMAL);
+            button.setPreferredSize(new java.awt.Dimension(161,52));
+            button.setEnabled(false);
+            button.addActionListener(e->{
+                if(!finishEditing() || brief==null)return;
+                var npc=button==giver?brief.start():brief.end();
+                if(!npc.path().isBlank())open.accept(npc.path());
+            });
+        }
+        header.add(giver,BorderLayout.WEST);header.add(task);header.add(receiver,BorderLayout.EAST);
+        add(header,BorderLayout.NORTH);
         var tabs=new JTabbedPane();
-        var rewards=grid("resource-values",new String[]{"奖励组","物品编号","数量","职业","成长类型"},
+        var rewards=grid("resource-values",new String[]{"奖励组","物品名称与编号","数量","职业","成长类型"},
                 ()->model.rewards().size(),(r,c)->{
                     var row=model.rewards().get(r);
                     if (c==0) return row.kind() + (row.item().raw().equals("0") ? " · 金币":" · 物品");
                     var token=row.token(c);
                     return token==null ? "—" : token.raw();
                 },(r,c)->model.rewards().get(r).token(c)==null ? null : value->model.editReward(r,c,value));
+        ResourceStyle.values(rewards,(r,c)->{
+            String raw=String.valueOf(rewards.getValueAt(r,c));
+            if(c==1&&brief!=null)return brief.names().getOrDefault("item:"+raw,raw);
+            return QuestValues.label(options("resource-values",rewards.convertRowIndexToModel(r),c),raw);
+        });
+        rewards.getColumnModel().getColumn(1).setPreferredWidth(205);
         tabs.addTab("任务奖励",new JScrollPane(rewards));
         tabs.addTab("目标与条件",new JScrollPane(fieldGrid("quest-conditions",()->model.conditions())));
         tabs.addTab("接取与交付",new JScrollPane(fieldGrid("quest-setup",()->model.setup())));
@@ -186,13 +224,78 @@ final class QuestDesignPanel extends CatalogFieldsPanel<QuestDesignPanel.Quest> 
         tabs.addTab("区段说明",new JScrollPane(notes));
         add(tabs,BorderLayout.CENTER);
     }
+    @Override protected List<Option> options(String id,int row,int col){
+        if(id.equals("resource-values")){
+            if(col==4 && brief!=null && model.rewards().get(row).job()!=null)
+                return brief.growth().getOrDefault(model.rewards().get(row).job().value(),QuestValues.GROW);
+            return col==3?QuestValues.JOBS:col==4?QuestValues.GROW:List.of();
+        }
+        if(col!=2||model==null||id.equals("quest-messages"))return List.of();
+        var f=(id.equals("quest-setup")?model.setup():model.conditions()).get(row);
+        if(QuestValues.category(f).equals("npc")&&brief!=null)return brief.people();
+        if(f.label().endsWith("难度"))return QuestValues.DIFFICULTY;
+        if(f.section().equals("sub type"))return model.type().equals("condition under clear")?QuestValues.CLEAR:QuestValues.SUBTYPE;
+        if(f.section().equals("grow type")&&brief!=null)
+            return brief.growth().getOrDefault("["+scalar(model.source(),"job")+"]",QuestValues.GROW);
+        return QuestValues.ENUMS.getOrDefault(f.section(),List.of());
+    }
     private JTable fieldGrid(String id,java.util.function.Supplier<List<Field>> fields) {
-        return grid(id,new String[]{"区段","用途","原生值"},()->fields.get().size(),(r,c)->{
+        var table=grid(id,new String[]{"区段","用途","当前值"},()->fields.get().size(),(r,c)->{
             var field=fields.get().get(r);
             return switch(c) { case 0 -> field.section(); case 1 -> field.label(); default -> displayedField(field.token()); };
         },(r,c)->{
             var field=fields.get().get(r);
             return c==2 && field.editable() ? value->model.editField(field,value) : null;
+        });
+        ResourceStyle.values(table,(row,col)->{
+            String value=String.valueOf(table.getValueAt(row,col));
+            if(col==0)return switch(value){
+                case "pre required quest"->"前置任务";case "collision quest"->"互斥任务";
+                case "int data"->"完成目标";case "clear reward item"->"通关掉落";
+                case "monster reward item"->"怪物掉落";case "depend give item"->"接取发放";
+                case "appear map"->"出现地图";default->id.equals("quest-setup")?"接取与交付":value;};
+            if(col!=2)return value;
+            if(value.equals("-1")&&fields.get().get(table.convertRowIndexToModel(row)).section().equals("appear map"))return "未指定  #-1";
+            String translated=QuestValues.label(options(id,table.convertRowIndexToModel(row),col),value);
+            if(!translated.equals(value)||brief==null)return translated;
+            var field=fields.get().get(table.convertRowIndexToModel(row));
+            return switch(field.section()){
+                case "npc index" -> contact(brief.start(),value);
+                case "complete npc index" -> contact(brief.end(),value);
+                default -> brief.names().getOrDefault(QuestValues.category(field)+":"+value,brief.messages().getOrDefault(value,value));
+            };
+        });
+        return table;
+    }
+    private static String contact(QuestBrief.Person npc,String raw){
+        return npc.path().isBlank()?raw:npc.name()+"   #"+raw;
+    }
+
+    void connect(StudioThumbnails images,java.util.function.Consumer<String> open){
+        this.images=images;this.open=open;
+    }
+    void showBrief(QuestBrief data){
+        brief=data;
+        showContact(giver,"接取",data.start());
+        showContact(receiver,"交付",data.end());
+        if(!data.objective().isBlank()){
+            objective.setText(data.objective().replace('\n',' '));
+            objective.setToolTipText(data.objective());
+        }
+        repaint();
+    }
+    private void showContact(JButton button,String action,QuestBrief.Person person){
+        button.setText(action+"   "+person.name());
+        button.setEnabled(!person.path().isBlank());
+        button.setToolTipText(person.path().isBlank()?person.name():"打开 "+person.name()+"   #"+person.id()+"   "+person.path());
+        var ref=person.portrait();
+        button.setIcon(images==null || ref==null || ref.animation()?null:new Icon(){
+            public int getIconWidth(){return 32;}
+            public int getIconHeight(){return 32;}
+            public void paintIcon(java.awt.Component c,java.awt.Graphics g,int x,int y){
+                var result=images.image(ref.path(),ref.index(),32);
+                if(result.icon()!=null)result.icon().paintIcon(c,g,x,y);
+            }
         });
     }
     private String displayedField(Token token){
@@ -203,7 +306,23 @@ final class QuestDesignPanel extends CatalogFieldsPanel<QuestDesignPanel.Quest> 
     @Override Quest parse(String text) throws IOException { return read(text,binary); }
     @Override protected String statusText() { return "奖励 " + model.rewards().size() + " 条 · 条件字段 " + model.conditions().size() + " 个"; }
     @Override protected void modelChanged() {
-        type.setText(model==null ? "" : "任务类型  "+model.type());
+        brief=null;
+        for(var button:List.of(giver,receiver)){
+            button.setEnabled(false);button.setIcon(null);button.setToolTipText(null);
+            button.setText(button==giver?"接取 NPC":"交付 NPC");
+        }
+        String kind=model==null?"":switch(model.type()){
+            case "meet npc" -> "拜访 NPC";
+            case "hunt monster" -> "击败怪物";
+            case "clear map" -> "通关地图";
+            case "seeking" -> "收集物品";
+            case "condition under clear" -> "按条件通关";
+            case "pvp rank" -> "决斗等级";
+            default -> model.type();
+        };
+        type.setText(kind.isBlank()?"任务目标":kind+"    ·    任务目标");
+        objective.setText(model==null?"":"查看下方「目标与条件」");
+        objective.setToolTipText(null);
         notes.setText(model==null ? "" : String.join("\n",model.notes()));
         notes.setCaretPosition(0);
     }

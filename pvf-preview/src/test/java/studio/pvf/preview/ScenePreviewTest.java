@@ -10,6 +10,21 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ScenePreviewTest {
+    @Test void imageFreeActorFitsAllHitboxesInOneWorldViewEvenDuringEmptyStartup() throws Exception {
+        String source="[basic motion] `attack.ani`";
+        String path="passiveobject/actor.obj";
+        String ani="[FRAME000] [IMAGE] `` 0 [DELAY] 300 "
+                +"[FRAME001] [IMAGE] `` 0 [DELAY] 235 [ATTACK BOX] -100 -50 -100 200 100 200";
+        var scene=ScenePreview.actor(path,source,CompositionChoice.forSource(path,source).get(0),
+                Map.of("passiveobject/attack.ani",ani)::get,new Images());
+        var start=scene.render(10,false);
+        var active=scene.render(320,false);
+        assertTrue(start.draws().isEmpty());
+        assertEquals(start.bounds(),active.bounds());
+        var attack=active.combatLayers().get(0).volumes(true,false).get(0);
+        for(var point:CombatDebug.corners(attack,0,0,1))assertTrue(start.bounds().contains(point),point.toString());
+    }
+
     @Test void combatLayersUseCurrentFrameAndTheObjectAnchorEvenWhenTheFrameHasNoImage() throws Exception {
         Map<String,String> scripts = Map.of("map/a.til",tile("",false,0), "map/strike.ani",
                 "[FRAME000] [IMAGE] `front.img` 0 [IMAGE POS] 91 -47 [DAMAGE BOX] -8 -4 3 16 8 40 [DELAY] 50 "
@@ -77,6 +92,12 @@ class ScenePreviewTest {
             assertEquals(Color.RED.getRGB(), image.getRGB(639, 1)); assertTrue(frame.warnings().isEmpty());
         }
         assertEquals(0, EntityScript.sceneryPeriod(scripts.get("passiveobject/ordinary.obj"), 724));
+    }
+    @Test void remoteSpawnDoesNotShrinkMapOverview()throws Exception{
+        var rendered=ScenePreview.load("map/test.map","[tile] `a.til` [/tile] [animation] `a.ani` `[normal]` 100 100 10000 [/animation]",
+            Map.of("map/a.til",tile("",false,0),"map/a.ani",ani("front.img",false,100))::get,new Images()).render(0,false);
+        assertTrue(rendered.draws().stream().anyMatch(draw->draw.y()<-9000));
+        assertTrue(rendered.overviewBounds().getHeight()<1000);
     }
     @Test void overviewIncludesDecorationOutsideFloorWithoutChangingClientLimits() throws Exception {
         var rendered = ScenePreview.load("map/test.map", "[tile] `a.til` [/tile] [animation] `a.ani` `[normal]` 300 -200 0 [/animation]",

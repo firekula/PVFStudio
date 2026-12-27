@@ -29,8 +29,14 @@ abstract class CatalogFieldsPanel<M> extends ResourceDesignPanel<M> {
         setName("resource-design-" + id);
         setBorder(BorderFactory.createEmptyBorder(6,8,6,8));
         message.setName("resource-status");
+        message.setForeground(EditorStyle.muted());
         add(message, BorderLayout.SOUTH);
     }
+
+    record Option(String value,String label){
+        public String toString(){return label;}
+    }
+    protected List<Option> options(String name,int row,int col){return List.of();}
 
     protected JTable grid(String name, String[] columns, IntSupplier length, Value value, Binding target) {
         return grid(name, () -> List.of(columns), length, value, target);
@@ -55,6 +61,10 @@ abstract class CatalogFieldsPanel<M> extends ResourceDesignPanel<M> {
         table.setFillsViewportHeight(true);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setDefaultEditor(Object.class, new FieldTextEditor() {
+            private JComboBox<Option> select;
+            @Override public Object getCellEditorValue(){
+                return select!=null&&select.getSelectedItem() instanceof Option o?o.value():super.getCellEditorValue();
+            }
             private M source;
             private long version;
             private String initial;
@@ -64,6 +74,16 @@ abstract class CatalogFieldsPanel<M> extends ResourceDesignPanel<M> {
                 version = stamp;
                 initial = String.valueOf(old);
                 change = target.at(host.convertRowIndexToModel(r),host.convertColumnIndexToModel(c));
+                select=null;
+                var choices=options(name,host.convertRowIndexToModel(r),host.convertColumnIndexToModel(c));
+                if(!choices.isEmpty()){
+                    select=new JComboBox<>(choices.toArray(Option[]::new));
+                    var current=choices.stream().filter(o->o.value().equals(initial)).findFirst();
+                    if(current.isEmpty())select.insertItemAt(new Option(initial,"原值  "+initial),0);
+                    select.setSelectedItem(current.orElse(select.getItemAt(0)));
+                    select.addActionListener(e->{if(select==e.getSource()&&host.isEditing())stopCellEditing();});
+                    return select;
+                }
                 return super.getTableCellEditorComponent(host,old,selected,r,c);
             }
             @Override public boolean stopCellEditing() {
@@ -82,6 +102,8 @@ abstract class CatalogFieldsPanel<M> extends ResourceDesignPanel<M> {
                 } finally { committing = false; }
             }
         });
+        ResourceStyle.values(table,(row,col)->String.valueOf(table.getValueAt(row,col)));
+        if(table.getDefaultEditor(Object.class) instanceof DefaultCellEditor editor)editor.setClickCountToStart(1);
         grids.add(table);
         return table;
     }

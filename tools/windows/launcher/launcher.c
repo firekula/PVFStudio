@@ -73,7 +73,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
     if (FAILED(SHGetKnownFolderPath(&FOLDERID_Profile, 0, NULL, &profile))) {
         fail(L"无法读取当前用户目录。");
     }
-    wchar_t *config = append(profile, L"\\.pvf-studio\\platform\\product\\config");
+    wchar_t *config = append(profile, L"\\.pvf-studio\\platform\\editor-v2.9\\config");
     CoTaskMemFree(profile);
     int created = SHCreateDirectoryExW(NULL, config, NULL);
     free(config);

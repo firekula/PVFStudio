@@ -13,13 +13,29 @@ final class SkillDesignPanel extends PropertySheetPanel {
     private final Curve curve = new Curve();
     private final JSlider level = new JSlider(1,1,1);
     private final JLabel value = new JLabel();
+    private java.util.function.IntConsumer levelChanged=n->{};
+    private boolean syncing;
+    private int requested=1;
     private ScriptPropertyDocument current;
     SkillDesignPanel(String path,Apply apply,boolean binaryScript) {
         super("skill",apply,binaryScript);
-        curve.setName("skill-cost-curve"); curve.setPreferredSize(new Dimension(180,42));
+        curve.setName("skill-cost-curve"); curve.setPreferredSize(new Dimension(180,58));
         level.setName("skill-preview-level");
+        EditorStyle.slider(level);
         level.setToolTipText("按技能等级预览 MP 消耗");
-        level.addChangeListener(e->updatePreview());
+        level.addChangeListener(e->{
+            updatePreview();
+            if(!syncing&&!level.getValueIsAdjusting()){
+                requested=level.getValue();levelChanged.accept(requested);
+            }
+        });
+        var heading=new JPanel(new BorderLayout());
+        var title=new JLabel("消耗试算");title.setFont(title.getFont().deriveFont(Font.BOLD));
+        heading.add(title);heading.add(new JLabel("仅预览"),BorderLayout.EAST);
+        overview.add(heading,BorderLayout.NORTH);
+        value.setFont(value.getFont().deriveFont(Font.BOLD,14f));value.setName("skill-cost-at-level");
+        value.setForeground(EditorStyle.jade());
+        overview.setBorder(BorderFactory.createEmptyBorder(8,0,4,0));
         var control=new JPanel(new BorderLayout(6,0));control.add(level,BorderLayout.CENTER);control.add(value,BorderLayout.EAST);
         overview.add(curve,BorderLayout.CENTER); overview.add(control,BorderLayout.SOUTH);
     }
@@ -106,11 +122,20 @@ final class SkillDesignPanel extends PropertySheetPanel {
         int bounded=Math.min(max,Math.max(1,level));
         return (int)Math.round(first+((double)last-first)*(bounded-1)/(max-1));
     }
+    void onPreviewLevel(java.util.function.IntConsumer listener){levelChanged=listener;}
+    void previewLevel(int next){
+        requested=next;syncing=true;
+        try{level.setValue(Math.min(next,level.getMaximum()));}
+        finally{syncing=false;}
+        updatePreview();
+    }
     @Override void refreshOverview(ScriptPropertyDocument model) {
         current=model;
-        level.setMaximum(number(model,"等级上限",1));
+        syncing=true;
+        try{level.setMaximum(Math.max(1,number(model,"等级上限",1)));}
+        finally{syncing=false;}
         overview.setVisible(mpAt(model,1)>=0);
-        updatePreview();
+        previewLevel(requested);
     }
     private void updatePreview() {
         if(current!=null) {
@@ -132,9 +157,13 @@ final class SkillDesignPanel extends PropertySheetPanel {
                 int y2=height+5-(int)Math.round((hi-top)*(double)height/range);
                 int x=8+(int)Math.round(width*(level.getValue()-1.0)/Math.max(1.0,max-1.0));
                 int y=height+5-(int)Math.round((mpAt(current,level.getValue())-top)*(double)height/range);
+                gg.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+                gg.setPaint(new GradientPaint(0,0,new Color(66,193,158,90),0,height+5,new Color(66,193,158,5)));
+                gg.fillPolygon(new int[]{8,8+width,8+width,8},new int[]{y1,y2,height+5,height+5},4);
                 gg.setColor(new Color(122,136,141,110));gg.drawLine(8,height+5,width+8,height+5);
-                gg.setColor(new Color(62,165,147));gg.setStroke(new BasicStroke(2));
-                gg.drawLine(8,y1,width+8,y2);gg.fillOval(x-3,y-3,7,7);
+                gg.drawLine(x,y,x,height+5);
+                gg.setColor(new Color(45,177,140));gg.setStroke(new BasicStroke(2));
+                gg.drawLine(8,y1,width+8,y2);gg.fillOval(x-4,y-4,9,9);
             } finally {gg.dispose();}
         }
     }

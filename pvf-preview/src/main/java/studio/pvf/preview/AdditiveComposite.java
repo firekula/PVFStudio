@@ -80,7 +80,7 @@ final class AdditiveComposite implements Composite {
         return result;
     }
 
-    private static int blendOpaque(int source, int destination, int alpha) {
+    static int blendOpaque(int source, int destination, int alpha) {
         int r = Math.min(255, (destination >>> 16 & 255) + (source >>> 16 & 255) * alpha / 255);
         int g = Math.min(255, (destination >>> 8 & 255) + (source >>> 8 & 255) * alpha / 255);
         int b = Math.min(255, (destination & 255) + (source & 255) * alpha / 255);

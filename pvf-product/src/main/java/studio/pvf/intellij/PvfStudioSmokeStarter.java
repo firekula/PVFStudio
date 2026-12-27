@@ -55,6 +55,18 @@ public final class PvfStudioSmokeStarter implements ApplicationStarter {
     private static void run(Path archivePath, Path output) {
         try {
             Files.createDirectory(output);
+            if(Boolean.getBoolean("pvf.smoke.contentLibrary")){
+                ContentLibrarySmoke.run(archivePath,output);
+                System.out.println("PVF_STUDIO_CONTENT_OK");
+                ApplicationManager.getApplication().invokeLater(()->((ApplicationEx)ApplicationManager.getApplication()).exit(ApplicationEx.EXIT_CONFIRMED));
+                return;
+            }
+            if(Boolean.getBoolean("pvf.smoke.editorV2")){
+                EditorV2Smoke.run(archivePath,output);
+                System.out.println("PVF_STUDIO_EDITOR_V2_OK");
+                ApplicationManager.getApplication().invokeLater(()->((ApplicationEx)ApplicationManager.getApplication()).exit(ApplicationEx.EXIT_CONFIRMED));
+                return;
+            }
             if (Boolean.getBoolean("pvf.smoke.layerEdit")) {
                 LayerEditSmoke.run(archivePath,output);
                 System.out.println("PVF_STUDIO_LAYER_EDIT_OK");

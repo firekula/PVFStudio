@@ -33,6 +33,25 @@ public record ParticleScript(Vec position, List<Axis> axes, double term, String 
                 random,inOrder,passive,layer,objects,warnings);
     }
 
+    ParticleScript withPitch(double pitch) {
+        return emission(new Vec(angles.x, pitch, angles.z), life, maximum, warnings);
+    }
+
+    ParticleScript withLifetimeCap(long limit) {
+        return emission(angles, life > 0 ? Math.min(life, limit) : limit, maximum, warnings);
+    }
+
+    ParticleScript singleObject() {
+        var notes = warnings.stream().filter(w -> !w.equals("瞬时无限粒子按预览上限显示")).toList();
+        return emission(angles, life, 1, notes);
+    }
+
+    private ParticleScript emission(Vec direction, long lifetime, int count, List<String> notes) {
+        return new ParticleScript(position, axes, term, changing, gravity, direction, lifetime, landing, alphaStart, alphaEnd,
+                frequency, count, createTime, area, areaAngles, rangeType, horizontalRange, verticalRange,
+                random, inOrder, passive, layer, objects, notes);
+    }
+
     ParticleScript scaleMovement(double rate) {
         if(rate==1)return this;
         var scaled=axes.stream().map(axis -> new Axis(axis.type(),axis.start()*rate,axis.end()*rate,

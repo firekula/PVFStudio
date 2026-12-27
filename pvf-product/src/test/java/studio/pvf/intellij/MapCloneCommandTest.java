@@ -9,6 +9,18 @@ import java.io.IOException;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MapCloneCommandTest {
+    @Test void copyingOneCandidateKeepsEveryOtherMapInOrderAndPreservesTheOtherRoom() throws Exception {
+        var source = request();
+        String dgn = "[maze info] [size] 2 1 [greed] `BBEE` [start map] 0 0 [/start map]\n"
+                + "[map specification] 0 0 3 1 5 [/map specification]\n"
+                + "[map specification] 1 0 1 [/map specification]";
+        var request = new MapRegistration.Request(source.paths(), source.sourcePath(), source.destinationPath(),
+                source.sourceBytes(), source.sourceText(), "1 `foo/source.map` 3 `a.map` 5 `z.map`",
+                source.dungeonPath(), dgn, 0, source.room(), false, null, 65535);
+        var result = MapCloneCommand.prepare(request, StandardCharsets.UTF_8, new byte[]{1}, new byte[]{2});
+        assertEquals(dgn.replace("0 0 3 1 5", "0 0 3 2 5"), result.documentTexts().get(request.dungeonPath()));
+    }
+
     private static MapRegistration.Request request() {
         return new MapRegistration.Request(Set.of("map/foo/source.map","map/map.lst","dungeon/a.dgn"),"map/foo/source.map","map/foo/copy.map",
                 "original".getBytes(StandardCharsets.US_ASCII),"unsaved source", "1 `foo/source.map`", "dungeon/a.dgn",

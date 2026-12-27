@@ -5,6 +5,21 @@ import java.io.IOException;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class ShopAndQuestDesignTest {
+    @Test void questNamesAndChoicesPreserveNativeValues() throws Exception {
+        String text="[grade] `[epic]` [type] `[hunt monster]` [int data] 5 2 17 3 [/int data] "
+                +"[reward int data] 33 2 [/reward int data]";
+        var q=QuestDesignPanel.read(text,false);
+        var data=java.util.Map.of("npc/npc.lst","","stackable/stackable.lst","33 `red.stk`",
+                "stackable/red.stk","[name] `红药`","monster/monster.lst","17 `test.mob`",
+                "monster/test.mob","[name] `测试怪物`","dungeon/dungeon.lst","5 `room.dgn`",
+                "dungeon/room.dgn","[name] `洞穴`");
+        var brief=QuestBrief.read(q,data::get);
+        assertEquals("红药  #33",brief.names().get("item:33"));
+        assertEquals("测试怪物  #17",brief.names().get("monster:17"));
+        assertEquals("洞穴  #5",brief.names().get("dungeon:5"));
+        assertEquals("勇士",QuestValues.label(QuestValues.DIFFICULTY,"2"));
+        assertEquals(text.replace("[epic]","[achievement]"),q.editField(q.setup().getFirst(),"[achievement]").applyTo(text));
+    }
     @Test void editsEmptySlotAndKeepsOtherTabsAndComments() throws Exception {
         String s = "[NPC] 25\r\n[type] `[weapon shop]`\r\n[sell item]\r\n27664  -1 // empty\r\n[/sell item]\r\n"
                 + "[sell info] [tab] `Consumables` [item list] 123 -1 [/item list] [/tab]";

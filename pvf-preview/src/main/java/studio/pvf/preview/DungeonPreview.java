@@ -22,12 +22,15 @@ public final class DungeonPreview {
     private final Map<Integer, MapChoice> maps;
     private final Map<Integer, List<MapChoice>> pools = new HashMap<>();
     private final List<String> warnings;
-    private DungeonPreview(Definition definition, List<MapChoice> maps, List<String> warnings, Set<Integer> hellOnly) {
+    private DungeonPreview(Definition definition, List<MapChoice> maps, List<String> warnings, int dungeonId) {
         this.definition = definition; this.warnings = warnings; Map<Integer, MapChoice> indexed = new HashMap<>();
         maps.forEach(m -> indexed.put(m.id(), m)); this.maps = Map.copyOf(indexed);
         for (int mask = 0; mask < 16; mask++) for (boolean boss : new boolean[]{false, true}) {
             int shape = mask; String type = boss ? "boss" : "normal";
-            pools.put(mask + (boss ? 16 : 0), maps.stream().filter(m -> !hellOnly.contains(m.id()) && m.info().type().equals(type) && m.info().supports(shape)).toList());
+            // A direct binding makes a map addressable, not a member of every room's random pool.
+            pools.put(mask + (boss ? 16 : 0), maps.stream()
+                    .filter(m -> dungeonId >= 0 && m.info().dungeons().contains(dungeonId))
+                    .filter(m -> m.info().type().equals(type) && m.info().supports(shape)).toList());
         }
     }
     public Definition definition() { return definition; }
@@ -41,9 +44,8 @@ public final class DungeonPreview {
             if (resolvePath("dungeon/", entry.getValue()).equals(path.toLowerCase(Locale.ROOT))) { id = entry.getKey(); break; }
         Set<Integer> explicit = new HashSet<>();
         for (var maze : definition.mazes()) { maze.maps().values().forEach(explicit::addAll); maze.bossMaps().values().forEach(explicit::addAll); }
-        Set<Integer> ordinaryExplicit = Set.copyOf(explicit), hellMaps = new HashSet<>();
         for (var maze : definition.mazes()) {
-            if (definition.hellEnabled() && maze.hell().configured()) { explicit.add(maze.hell().mapId()); hellMaps.add(maze.hell().mapId()); }
+            if (definition.hellEnabled() && maze.hell().configured()) explicit.add(maze.hell().mapId());
         }
         List<MapChoice> maps = new ArrayList<>(); List<String> warnings = new ArrayList<>();
         if (id < 0) warnings.add("DGN 未注册于 dungeon/dungeon.lst，只使用明确指定的 MAP");
@@ -61,10 +63,7 @@ public final class DungeonPreview {
         }
         if (maps.isEmpty() && id >= 0 && explicit.isEmpty())
             warnings.add("DGN 没有指定 MAP；map/map.lst 中的地图也未声明 [dungeon] " + id + " 关联，仅显示副本布局");
-        Set<Integer> hellOnly = new HashSet<>(); int dungeonId = id;
-        for (MapChoice map : maps) if (hellMaps.contains(map.id()) && !ordinaryExplicit.contains(map.id())
-                && (dungeonId < 0 || !map.info().dungeons().contains(dungeonId))) hellOnly.add(map.id());
-        return new DungeonPreview(definition, List.copyOf(maps), List.copyOf(warnings), Set.copyOf(hellOnly));
+        return new DungeonPreview(definition, List.copyOf(maps), List.copyOf(warnings), id);
     }
     private static String resolvePath(String root, String reference) {
         String value = reference.replace('\\', '/').toLowerCase(Locale.ROOT); return value.startsWith(root) ? value : root + value;

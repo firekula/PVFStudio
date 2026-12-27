@@ -64,6 +64,12 @@ final class RegionDesignPanel extends CatalogFieldsPanel<RegionDesignPanel.Regio
     private final JTable table;
     final WdmReferenceCells wdmCells;
     private final JComboBox<String> plane = new JComboBox<>();
+    static Rectangle fitRoom(int iw,int ih,int x,int y,int width,int height){
+        double scale=Math.min((double)width/iw,(double)height/ih);
+        int w=Math.max(1,(int)Math.round(iw*scale)),h=Math.max(1,(int)Math.round(ih*scale));
+        return new Rectangle(x+(width-w)/2,y+(height-h)/2,w,h);
+    }
+
     private record Hit(Shape shape,Rectangle bounds,double scale) {}
     private final List<Hit> hits=new ArrayList<>();
     private final java.util.Map<String,java.awt.image.BufferedImage> roomImages=new java.util.HashMap<>();
@@ -100,7 +106,10 @@ final class RegionDesignPanel extends CatalogFieldsPanel<RegionDesignPanel.Regio
                     var room=roomImages.get(roomPaths.get(s.caption()));
                     if(room!=null){
                         Color border=g.getColor();
-                        g.drawImage(room,x,y,Math.max(1,right-x),Math.max(1,bottom-y),null);
+                        var fit=fitRoom(room.getWidth(),room.getHeight(),x,y,Math.max(1,right-x),Math.max(1,bottom-y));
+                        g.setColor(new Color(12,20,30));
+                        g.fillRect(x,y,right-x,bottom-y);
+                        g.drawImage(room,fit.x,fit.y,fit.width,fit.height,null);
                         g.setColor(new Color(0,0,0,160));
                         int labelWidth=Math.min(Math.max(0,right-x),g.getFontMetrics().stringWidth(s.caption())+7);
                         g.fillRect(x,y,labelWidth,Math.min(15,Math.max(0,bottom-y)));

@@ -13,7 +13,7 @@ import java.util.function.Consumer;
 /** Catalog filtering stays cheap; only the selected asset requests real pixels. */
 final class SceneResourceBrowser extends JPanel {
     enum Category {
-        TILE("同目录 TIL"), ANIMATION("同目录 ANI"), NPC("全局 NPC"), MONSTER("全局怪物"), PASSIVE("全局被动对象"), EFFECT("特效候选（被动对象）");
+        TILE("地块"), ANIMATION("动画"), NPC("NPC"), MONSTER("怪物"), PASSIVE("被动对象"), EFFECT("特效");
         final String label; Category(String label){this.label=label;} public String toString(){return label;}
     }
     record Asset(Category category,Integer id,String path) { public String toString(){return (id==null?"":id+" · ")+path;} }
@@ -34,10 +34,25 @@ final class SceneResourceBrowser extends JPanel {
     SceneResourceBrowser(String source) {
         super(new BorderLayout(4,4)); this.source=source;
         category.setName("map-asset-category"); filter.setName("map-asset-filter"); list.setName("map-asset-list");
-        JPanel header=new JPanel(new GridLayout(2,1,0,4)); header.add(category); header.add(filter); add(header,BorderLayout.NORTH);
-        list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION); list.setFixedCellHeight(25); list.setFixedCellWidth(420); add(new JScrollPane(list));
+        JPanel header=new JPanel(new GridLayout(2,1,0,4)); header.add(category);
+        var search=new JPanel(new BorderLayout(5,0));search.add(new JLabel(EditorStyle.symbol("search")),BorderLayout.WEST);
+        search.add(filter);header.add(search);add(header,BorderLayout.NORTH);
+        filter.setToolTipText("搜索文件名、编号或路径");
+        list.setBackground(EditorStyle.rail());list.setSelectionBackground(EditorStyle.selected());list.setSelectionForeground(EditorStyle.jade());
+        list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);list.setFixedCellHeight(35);list.setFixedCellWidth(220);
+        list.setCellRenderer(new DefaultListCellRenderer(){
+            @Override public Component getListCellRendererComponent(JList<?> owner,Object item,int at,boolean selected,boolean focus){
+                super.getListCellRendererComponent(owner,item,at,selected,focus);
+                var asset=(Asset)item;String path=asset.path();putClientProperty("html.disable",true);
+                setText((asset.id()==null?"":"#"+asset.id()+"   ")+path.substring(path.lastIndexOf('/')+1));setToolTipText(path);
+                setBorder(BorderFactory.createEmptyBorder(4,8,4,4));
+                return this;
+            }
+        });
+        var scroll=new JScrollPane(list);scroll.setBorder(null);scroll.getViewport().setBackground(EditorStyle.rail());add(scroll);
         image.setPreferredSize(new Dimension(120,100)); detail.setEditable(false); detail.setLineWrap(true); detail.setWrapStyleWord(true); detail.setOpaque(false);
         JPanel footer=new JPanel(new BorderLayout()); footer.add(image); footer.add(detail,BorderLayout.SOUTH); add(footer,BorderLayout.SOUTH);
+        EditorStyle.surfacePanels(this);detail.setForeground(EditorStyle.muted());
         category.addActionListener(e -> rebuild());
         filter.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){rebuild();}public void removeUpdate(DocumentEvent e){rebuild();}public void changedUpdate(DocumentEvent e){rebuild();}});
         list.addListSelectionListener(e -> { if(!e.getValueIsAdjusting())thumbnail(); });
@@ -52,6 +67,10 @@ final class SceneResourceBrowser extends JPanel {
     void select(Category type,String path) {
         category.setSelectedItem(type); filter.setText("");
         for(int i=0;i<items.size();i++)if(items.get(i).path().equals(SceneCatalog.canonical(path))) { list.setSelectedIndex(i); list.ensureIndexIsVisible(i); break; }
+    }
+    void onCategory(Consumer<Category> update){
+        category.addActionListener(e->update.accept((Category)category.getSelectedItem()));
+        update.accept((Category)category.getSelectedItem());
     }
     private void rebuild() {
         Asset previous=selected(); items.clear(); if(catalog==null)return;

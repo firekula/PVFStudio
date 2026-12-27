@@ -4,6 +4,8 @@
 
 # PVF Studio
 
+本工作树提供 **PVF Studio V2.9**。要打开本地修正版，请启动 `pvf-product\build\product\PVFStudio-0.15.27-EditorV2.9\PVFStudio.exe`。窗口左上角显示绿色标志和「PVF Studio V2.9」，默认打开「内容」页。地图与副本左侧增加场景对象列表，可移动门和边墙、切换远景与地面。待确认的房间修改可以逐项撤销和重做。编辑副本时，松开鼠标即可看到物件的新位置，确认范围前可继续选择、查看详情和移动其他物件。旧版发布下载与本次构建分开存放。详见[地图、房间和动画编辑指南](docs/handbook/room-and-animation-editing.md)。
+
 开发工作树已接入按用途编辑的桌面资源面板，包括 ETC 规则。各类实际可编辑字段、已验证的格式和重开方法见[桌面资源面板](docs/desktop-resource-panels.md)。
 
 **0.15.26** 为 ACT1 提供游戏样式的宋体说明框和自动技能预览。左侧列表悬停可查看图标和说明。预览按原始优先级叠加角色穿戴层。技能预览会为五个职业选择默认武器，选择武器分支时会试用同类型最低装备等级的武器。中央预览支持代码分屏、穿戴搭配和未保存依赖联动。[效果预览说明](docs/game-effect-preview.md)
@@ -103,7 +105,7 @@ DGN 会按房间连接加入普通门、Boss 门和墙体，并合并门的通�
 默认用户数据位于 `%USERPROFILE%\.pvf-studio\`：
 
 - `workspaces/`：按源包绑定的草稿、标签会话、编码和编辑位置。
-- `platform/product/`：平台配置、缓存及日志。
+- `platform/editor-v2.9/` 保存 V2.9 的平台配置、缓存和日志。V2.4 的配置保留在 `platform/editor-v2.4/`，V2.3 的平台目录为 `platform/editor-v2.3/`，V2.2 的配置保留在 `platform/editor-v2.2/`，V2.1 的平台目录仍为 `platform/editor-v2/`，原版沿用自己的 `platform/product/` 目录。
 
 升级前关闭旧版。便携版解压到新目录，安装版运行新版安装器；已有草稿、资源目录关联和标签会话继续保留。卸载程序保留用户目录中的草稿与设置。
 

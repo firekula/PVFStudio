@@ -255,6 +255,10 @@ final class ResourceDesignSmoke {
         PvfStudioFrame frame = edt(() -> {
             var window = new PvfStudioFrame(drafts, false);
             window.setSize(1100, 780);
+            if(Boolean.getBoolean("pvf.smoke.offscreen")){
+                window.setAutoRequestFocus(false);
+                window.setLocation(-4800,0);
+            }
             window.setVisible(true);
             window.openArchive(path);
             return window;

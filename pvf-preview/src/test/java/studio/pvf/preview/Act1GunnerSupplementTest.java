@@ -100,13 +100,25 @@ class Act1GunnerSupplementTest {
     }
     @Test void bbqBulletsEndAtNativeTargetContactAndPointAlongUpwardFlight()throws Exception{
         var p=ParticleScript.parse(fixture().get(ROOT+"particle/subweapon/gatlingaerial.ptl"));
-        assertEquals(50,Act1GunnerSupplement.particleScript(ROOT+"particle/subweapon/gatlingaerial.ptl",p).life());
-        assertSame(p,Act1GunnerSupplement.particleScript(ROOT+"particle/subweapon/gatlingup.ptl",p));
+        var files=fixture();
+        var fired=load(Act1GunnerSupplement.BBQ,"",files).emitters().stream()
+                .filter(e->e.path().endsWith("gatlingaerial.ptl")).findFirst().orElseThrow();
+        assertEquals(50,fired.script(files::get).life());
+        assertEquals(1000,p.life());
+        var independent=new SkillParticleEmitter(fired.path(),"custom",0,1,0,0,0);
+        assertEquals(1000,independent.script(files::get).life());
+        assertEquals(50,fired.withoutAttack().script(files::get).life());
         var unlimited=ParticleScript.parse(fixture().get(ROOT+"particle/subweapon/gatlingaerial.ptl").replace("[life time] 1000","[life time] 0"));
-        assertEquals(50,Act1GunnerSupplement.particleScript(ROOT+"particle/subweapon/gatlingaerial.ptl",unlimited).life());
+        assertEquals(50,unlimited.withLifetimeCap(50).life());
         var a=ResourceScript.animation("[FRAME000] [IMAGE] `Character/Gunner/Effect/Bullet/Gatling.img` 0 [IMAGE ROTATE] 0.785398 [DELAY] 100");
-        assertEquals(-.785398,Act1GunnerSupplement.particleVisual("passiveobject/character/gunner/subweaponbulletgatlingaerial.obj","passiveobject/character/gunner/animation/subweaponbulletgatlingup.ani",a).frames().get(0).rotation(),.000001);
-        assertSame(a,Act1GunnerSupplement.particleVisual("passiveobject/other.obj","passiveobject/character/gunner/animation/subweaponbulletgatlingup.ani",a));
+        var shot=ParticleScript.parse("[x axis] [move type] `[straight line]` [move variable 1] 800 800 "
+                + "[rotation angle] 0 45 0 [creation frequency] -1 [maximum create number] 1 "
+                + "[object type] `[passive object]` [object] `` 22217 [/object]");
+        var timeline=ParticleOrientation.of(shot).timeline(shot,a);
+        var pt=new ParticleTimeline(shot,1,0).sample(50,0,0,0,false).particles().get(0);
+        assertEquals(-.785398,pt.orient(timeline.sample(50,false),false).rotation(),.000001);
+        assertEquals(.785398,pt.orient(timeline.sample(50,false),true).rotation(),.000001);
+        assertEquals(.785398,a.frames().get(0).rotation(),.000001);
     }
     @Test void windmillRestartsPairedDustPerTurnAndAddsLastTurnTail()throws Exception{
         var f=fixture();f.put("skill/gunnerskill.lst","3 `gunner/windmill.skl`");

@@ -8,7 +8,10 @@ import java.util.*;
 /** Immutable actor tracks plus bounded worker-confined pixel preparation. Time is absolute. */
 public final class GamePreview {
     static final int WORLD_BEHIND_ACTOR = 450, WORLD_IN_FRONT_OF_ACTOR = 3600;
-    public record Options(String job,String action,Map<String,String> outfit,int level,boolean act1,String effect,boolean chapterTwo) {
+    public record Options(String job,String action,Map<String,String> outfit,int level,boolean act1,String effect,boolean chapterTwo,boolean bodyOnly) {
+        public Options(String job,String action,Map<String,String> outfit,int level,boolean act1,String effect,boolean chapterTwo) {
+            this(job,action,outfit,level,act1,effect,chapterTwo,false);
+        }
         public Options(String job,String action,Map<String,String> outfit,int level,boolean act1,String effect) {
             this(job,action,outfit,level,act1,effect,false);
         }
@@ -19,7 +22,7 @@ public final class GamePreview {
             level=Math.max(1,Math.min(1000,level));
         }
         public static Options defaults(){return new Options("gunner","waiting motion",Map.of(),1,true,"");}
-        public Options withEffect(String selected){return new Options(job,action,outfit,level,act1,selected,chapterTwo);}
+        public Options withEffect(String selected){return new Options(job,action,outfit,level,act1,selected,chapterTwo,bodyOnly);}
     }
     public record Draw(PreviewRenderer.Prepared prepared,double x,double y,boolean mirrored,String label,double opacity,double clipX,
                        boolean armorOutline,AnimationLayer layer) {
@@ -87,12 +90,25 @@ public final class GamePreview {
                                  String label,long start,long end,double x,double y,double z,double clipX,boolean reverseFacing,
                                  SkillMotion sourceMotion) {}
     private record ParticleImage(String path,int index) {}
-    private record ParticleImageBounds(int width,int height,int trimX,int trimY,Rectangle2D visible) {}
+    private record ParticleImageBounds(int trimX,int trimY,Rectangle2D visible) {
+        Rectangle2D measure(ResourceScript.Frame pose, ParticleTimeline.Particle particle) {
+            var forward=PreviewRenderer.transform(particle.orient(pose,false),trimX,trimY,false)
+                    .createTransformedShape(visible).getBounds2D();
+            if (pose.rotation()==0) return forward;
+            // Flight changes sign when facing left, while authored ANI spin stays local.
+            // Include that pose in the common right-facing viewport too.
+            var reverse=PreviewRenderer.transform(particle.orient(pose,true),trimX,trimY,true)
+                    .createTransformedShape(visible).getBounds2D();
+            forward.add(new Rectangle2D.Double(-reverse.getMaxX(),reverse.getY(),reverse.getWidth(),reverse.getHeight()));
+            return forward;
+        }
+    }
     private record PaintedSprite(String path, int index, int rgba, String effect) {}
     private record CachedSprite(ResourceScript.Frame frame, PreviewRenderer.Prepared prepared) {}
     private record OutlineGroup(int drawIndex, List<Draw> outlines) {}
     private final Set<String> particleAnimationSources=new LinkedHashSet<>();
     private final List<Track> tracks=new ArrayList<>();
+    private final Map<String,CharacterAppearance.Part> trackedParts=new LinkedHashMap<>();
     private final List<ParticleTrack> particles=new ArrayList<>();
     private List<Act1SkillSequence.AttackArea> attackAreas=List.of();
     private Rectangle2D attackAreaBounds;
@@ -140,7 +156,8 @@ public final class GamePreview {
         boolean skill=path.endsWith(".skl");
         String job=CharacterAppearance.inferJob(path,text,requested.job(),paths);
         var weaponLookup=GameScript.boundedLookup(raw,512,12L*1024*1024);
-        var equipped=requested.chapterTwo()
+        boolean bodyOnly=path.endsWith(".chr")&&requested.bodyOnly();
+        var equipped=bodyOnly?Map.<String,String>of():requested.chapterTwo()
                 ? ChapterTwoPlayer.outfit(job,lookup,paths,requested.outfit())
                 : Act1PreviewWeapon.outfit(path,job,requested.effect(),requested.act1(),paths,weaponLookup,requested.outfit());
         if(requested.chapterTwo() && path.endsWith(".equ")){
@@ -150,7 +167,7 @@ public final class GamePreview {
                 equipped.put(slot,path);
             }
         }
-        var options=new Options(job,requested.action(),equipped,requested.level(),requested.act1(),requested.effect(),requested.chapterTwo());
+        var options=new Options(job,requested.action(),equipped,requested.level(),requested.act1(),requested.effect(),requested.chapterTwo(),bodyOnly);
         String recipeChoice=Act1PreviewWeapon.recipeChoice(path,job,options.effect(),options.act1());
         boolean actorOnly=options.effect().equals("actor");
         boolean chargeSkill=options.act1()&&path.equals(GameEffectRecipes.LASER_CHARGE)
@@ -190,7 +207,7 @@ public final class GamePreview {
         else if(attached!=null)action=attached.action();
         else if(sequence!=null)action=sequence.poses().get(0).action();
         else if(!matched.isEmpty())action=matched;
-        var appearance=CharacterAppearance.load(path,text,lookup,paths,job,action,options.outfit(),options.chapterTwo());
+        var appearance=CharacterAppearance.load(path,text,lookup,paths,job,action,options.outfit(),options.chapterTwo(),bodyOnly);
         var choices=new ArrayList<>(GameEffectRecipes.skillClips(path,text,lookup,paths,options.act1()));
         var grabMiss=Act1SkillSequence.grabMissChoice(path,lookup,options.act1());
         if(grabMiss!=null)choices.add(grabMiss);
@@ -358,16 +375,21 @@ public final class GamePreview {
             int layer=wearableLayer(part.layer());
             if(secondary)layer=-100+Math.max(-100,Math.min(100,part.layer()/10));
             String label=secondary?"附加角色 · "+part.slot():part.slot();
+            int before=tracks.size();
             var partBounds=add(part.animation(),lookup,part.variation(),layer,label,start,end,0,0,false,style,
                     new CombatSource(pose,part.slot().equals("body"),true,0));
+            if(tracks.size()>before)trackedParts.put(tracks.get(before).key(),part);
             if(partBounds!=null)top=Math.min(top,partBounds.getMinY());
         }
         if(title){
             var titleStyle=new TrackStyle(0,List.of(),null,null,1,true,0,Integer.MAX_VALUE,
                     Act1SkillSequence.VisualStyle.DEFAULT);
             for(var part:actor.parts()){
-                if(part.slot().equals("title name"))add(part.animation(),lookup,part.variation(),part.layer(),part.slot(),
+                if(!part.slot().equals("title name"))continue;
+                int before=tracks.size();
+                add(part.animation(),lookup,part.variation(),part.layer(),part.slot(),
                         start,Long.MAX_VALUE,0,Double.isFinite(top)?top:-140,false,titleStyle);
+                if(tracks.size()>before)trackedParts.put(tracks.get(before).key(),part);
             }
         }
     }
@@ -701,18 +723,12 @@ public final class GamePreview {
     private void addParticles(SkillParticleEmitter emitter,GameScript.Lookup lookup) {
         try {
             if(particles.size()>=particleTrackLimit)throw new IOException("技能粒子源超过 "+particleTrackLimit+" 个");
-            String text=lookup.read(emitter.path());
-            if(text==null)throw new IOException("找不到 PTL："+emitter.path());
-            var script=ParticleScript.parse(text);
-            if(act1){
-                script=Act1GunnerSupplement.particleScript(emitter.path(),script);
-                script=Act1GunnerAdvancedFire.particleScript(emitter.path(),script);
-                script=Act1FlameBullet.particleScript(emitter.path(),script);
-            }
+            var script=emitter.script(lookup);
             if(script.objects().size()>32)throw new IOException("技能粒子对象超过 32 个");
             long emitFor=emitter.emitFor()>0?emitter.emitFor():script.createTime()>0?Math.min(5000,script.createTime()):1000;
             long tail=SkillParticleEmitter.tail(script);
             script=script.previewEmission(emitFor,emitter.frequency()).scaleMovement(emitter.movementScale());
+            var orientation=ParticleOrientation.of(script);
             var animations=new ArrayList<ParticleAnimation>();
             var visualBounds=new HashMap<ParticleImage,ParticleImageBounds>();
             ParticleAsset override=null;
@@ -741,10 +757,9 @@ public final class GamePreview {
                         if(visualBounds.containsKey(key))continue;
                         var sprite=sprites.sprite(frame.image(),frame.index());
                         var visible=visibleBounds(sprite.image());
-                        if(visible!=null)visualBounds.put(key,new ParticleImageBounds(sprite.canvasWidth(),sprite.canvasHeight(),
-                                sprite.x(),sprite.y(),visible));
+                        if(visible!=null)visualBounds.put(key,new ParticleImageBounds(sprite.x(),sprite.y(),visible));
                     }
-                    animations.add(new ParticleAnimation(asset.path(),new AnimationTimeline(animation)));
+                    animations.add(new ParticleAnimation(asset.path(),orientation.timeline(script,animation)));
                 }catch(IOException|IllegalArgumentException failure){
                     warn(emitter.label()+"："+failure.getMessage());
                     animations.add(new ParticleAnimation("",new AnimationTimeline(new ResourceScript.Animation(false,List.of(),List.of()))));
@@ -753,10 +768,12 @@ public final class GamePreview {
             if(visualBounds.isEmpty()&&animations.stream().noneMatch(a->a.timeline().hasAttackBoxes()))
                 throw new IOException("PTL 没有可绘制的对象");
             var pos=emitter.overridePosition()?new ParticleScript.Vec(0,0,0):script.position();
-            var simulation=new ParticleTimeline(script,emitter.path().hashCode(),0);
             long active=Math.min(emitFor+tail,emitter.maxDuration());
             boolean reverse=emitter.reverseFacing();
             double x=emitter.x()+(reverse?-pos.x():pos.x()),y=emitter.y()+pos.y(),z=emitter.z()+pos.z();
+            // A clipped spray is attached at the clipping plane, behind the emission origin.
+            double nozzleOffset = (x-emitter.clipX()) * (reverse ? -1 : 1);
+            var simulation=new ParticleTimeline(script,emitter.path().hashCode(),0,nozzleOffset);
             particles.add(new ParticleTrack(emitter.path(),emitter.path()+"@"+particles.size(),simulation,List.copyOf(animations),emitter.label(),
                     emitter.start(),emitter.start()+active,x,y,z,emitter.clipX(),reverse,emitter.sourceMotion()));
             duration=Math.max(duration,emitter.start()+active);
@@ -768,8 +785,7 @@ public final class GamePreview {
                     if(!visibleParticle(frame)||particle.alpha()<=0)continue;
                     var image=visualBounds.get(new ParticleImage(frame.image(),frame.index()));
                     if(image==null)continue;
-                    var transform=PreviewRenderer.transform(frame,image.width(),image.height(),image.trimX(),image.trimY());
-                    var measured=transform.createTransformedShape(image.visible()).getBounds2D();
+                    var measured=image.measure(frame,particle);
                     var source=emitter.sourceMotion();
                     long birth=emitter.start()+local-particle.age();
                     double particleX=particle.x()+(source==null?0:source.offsetAt(birth));
@@ -803,8 +819,7 @@ public final class GamePreview {
         if(path==null||!path.endsWith(".ani"))throw new IOException("找不到粒子动画："+reference);
         var animation=ResourceScript.animation(lookup.read(path));
         particleAnimationSources.add(path);
-        return new ParticleAsset(path,act1?Act1GunnerAdvancedFire.particleVisual(path,
-                Act1GunnerSupplement.particleVisual(owner,path,Act1GunnerCast.particleVisual(owner,path,animation))):animation);
+        return new ParticleAsset(path,act1?Act1GunnerAdvancedFire.particleTint(path,animation):animation);
     }
 
     private PreviewRenderer.Prepared prepare(ResourceScript.Frame frame) throws IOException {
@@ -953,7 +968,7 @@ public final class GamePreview {
                 local%=length;
             }
             if(local>=length)continue;
-            long variation=act1&&track.path().equals(Act1GunnerCast.ORDINARY_FLAME)?cycle:0;
+            long variation=track.timeline().variesByCast()?cycle:0;
             boolean faceLeft=mirrored!=track.reverseFacing();
             var sample=track.timeline().sample(local,mirrored?-track.x():track.x(),track.y(),track.z(),faceLeft,variation);
             if(sample.limited())warn(track.path()+"：活动粒子超出预览上限");
@@ -961,7 +976,7 @@ public final class GamePreview {
                 if(draws.size()>=512){warn("当前帧的粒子绘制超过 512 层");break;}
                 if(particle.alpha()<=0&&!attacks)continue;
                 var animation=track.animations().get(particle.object());
-                var frame=animation.timeline().sample(particle.age(),false);
+                var frame=particle.orient(animation.timeline().sample(particle.age(),false),faceLeft);
                 boolean spriteVisible=particle.alpha()>0&&visibleParticle(frame);
                 if(!spriteVisible&&(!attacks||frame==null||frame.combat().attack().isEmpty()))continue;
                 try {
@@ -990,7 +1005,8 @@ public final class GamePreview {
                 volumes==null?List.of():List.copyOf(volumes));
     }
 
-    private static String layerLabel(String label) {
+    /** The desktop resource browser uses the same slot captions for inactive parts as for rendered layers. */
+    public static String layerLabel(String label) {
         String extra="附加角色 · ";
         if(label.startsWith(extra))return extra+layerLabel(label.substring(extra.length()));
         return switch(label){
@@ -1072,6 +1088,8 @@ public final class GamePreview {
         return ordered;
     }
     private void warn(String warning){if(warnings.size()<256&&!warnings.contains(warning))warnings.add(warning);}
+    /** Original owner and variations for each actor track, including poses after the initial action. */
+    public Map<String,CharacterAppearance.Part> trackedParts(){return Collections.unmodifiableMap(trackedParts);}
     /** ANI files used by the selected branch, including independently timed particle clips. */
     public List<String> animationSources(){
         var paths=new LinkedHashSet<String>();

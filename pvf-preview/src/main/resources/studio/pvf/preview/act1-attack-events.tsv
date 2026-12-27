@@ -1,0 +1,54 @@
+EVENT	600	monster/spirit/waterspirit.mob	1	WaterAnimation/Casting.ani	1	obj	30094	240	0	0	1		0x6b7faf	-1	1
+EVENT	900	monster/goblin/goblinhodor.mob	2	Animation_Hodor/Throw.ani	2	obj	30372	20	0	60	4	particle/throwstone.ptl	0x6d8261	-1	0
+EVENT	900	monster/goblin/goblinhodor.mob	3	Animation_Hodor/TripleThrow.ani	2	obj	30372	20	0	60	4	particle/throwstone.ptl	0x6d82e3	-1	0
+EVENT	900	monster/goblin/goblinhodor.mob	3	Animation_Hodor/TripleThrow.ani	6	obj	30372	20	0	60	4	particle/throwstone.ptl	0x6d82e3	-1	0
+EVENT	900	monster/goblin/goblinhodor.mob	3	Animation_Hodor/TripleThrow.ani	10	obj	30372	20	0	60	4	particle/throwstone.ptl	0x6d82e3	-1	0
+EVENT	902	monster/soceress/luis.mob	2	Animation_Luis/Cast.ani	3	obj	30360	70	0	63	1	particle/energyball.ptl	0x6cacd7	-1	0
+EVENT	903	monster/monsterflower/auxo.mob	2	Animation/Attack3.ani	3	obj	48021	100	1	0	4		0x672480	-1	0
+EVENT	903	monster/monsterflower/auxo.mob	2	Animation/Attack3.ani	4	obj	30350	0	0	50	1	particle/poisonbug.ptl	0x672505	3	0
+EVENT	905	monster/monsterflower/overgrowthauxo.mob	2	Animation/Attack3.ani	3	obj	48021	100	1	0	4		0x672480	-1	0
+EVENT	905	monster/monsterflower/overgrowthauxo.mob	2	Animation/Attack3.ani	4	obj	30349	0	0	50	1	particle/poisonbug.ptl	0x672505	3	0
+EVENT	1022	monster/spirit/snowmountain-waterspirit.mob	1	WaterAnimation/Casting.ani	1	obj	30094	240	0	0	1		0x6b7faf	-1	1
+EVENT	1050	monster/cosmofiend/braze.mob	3	Animation_Braze/Attack_Fireball.ani	2	ani	0	50	0	0	1	monster/cosmofiend/animation_braze/ef_fireballcasting.ani	0x6fe165	-1	0
+EVENT	1050	monster/cosmofiend/braze.mob	3	Animation_Braze/Attack_Fireball.ani	2	obj	30502	60	0	110	4	particle/fireball.ptl	0x6fdf3c	-1	0
+EVENT	1050	monster/cosmofiend/braze.mob	3	Animation_Braze/Attack_Fireball.ani	3	ani	0	50	0	0	1	monster/cosmofiend/animation_braze/ef_fireballcasting.ani	0x6fe165	-1	0
+EVENT	1050	monster/cosmofiend/braze.mob	3	Animation_Braze/Attack_Fireball.ani	3	obj	30502	60	0	110	4	particle/fireball.ptl	0x6fdf3c	-1	0
+EVENT	1050	monster/cosmofiend/braze.mob	3	Animation_Braze/Attack_Fireball.ani	4	ani	0	50	0	0	1	monster/cosmofiend/animation_braze/ef_fireballcasting.ani	0x6fe165	-1	0
+EVENT	1050	monster/cosmofiend/braze.mob	3	Animation_Braze/Attack_Fireball.ani	4	obj	30502	60	0	110	4	particle/fireball.ptl	0x6fdf3c	-1	0
+EVENT	1050	monster/cosmofiend/braze.mob	3	Animation_Braze/Attack_Fireball.ani	5	ani	0	50	0	0	1	monster/cosmofiend/animation_braze/ef_fireballcasting.ani	0x6fe165	-1	0
+EVENT	1050	monster/cosmofiend/braze.mob	3	Animation_Braze/Attack_Fireball.ani	5	obj	30502	60	0	110	4	particle/fireball.ptl	0x6fdf3c	-1	0
+EVENT	1050	monster/cosmofiend/braze.mob	3	Animation_Braze/Attack_Fireball.ani	6	ani	0	50	0	0	1	monster/cosmofiend/animation_braze/ef_fireballcasting.ani	0x6fe165	-1	0
+EVENT	1050	monster/cosmofiend/braze.mob	3	Animation_Braze/Attack_Fireball.ani	6	obj	30502	60	0	110	4	particle/fireball.ptl	0x6fdf3c	-1	0
+EVENT	1051	monster/cosmofiend/vapor.mob	2	Animation_Vapor/Attack_Steam.ani	2	obj	30514	60	0	60	4		0x6fc55d	5	0
+EVENT	1051	monster/cosmofiend/vapor.mob	3	Animation_Vapor/Attack_Bubble.ani	2	obj	30513	60	0	0	4	particle/bubble.ptl	0x6fc55d	4	0
+EVENT	1051	monster/cosmofiend/vapor.mob	4	Animation_Vapor/Attack_Cloud.ani	5	obj	30515	0	0	0	4		0x6fc5f8	6	0
+EVENT	1052	monster/cosmofiend/overgrowth.mob	1	Animation_Overgrowth/SummonMonsterFlower.ani	2	ani	0	45	0	0	1	monster/cosmofiend/animation_overgrowth/ef_castingsummonmonsterflower.ani	0x6fe32f	-1	0
+EVENT	1052	monster/cosmofiend/overgrowth.mob	1	Animation_Overgrowth/SummonMonsterFlower.ani	2	obj	30520	240	0	0	1		0x6fe3d0	-1	1
+EVENT	1052	monster/cosmofiend/overgrowth.mob	4	Animation_Overgrowth/SummonEntangle.ani	2	obj	30525	240	0	0	4		0x6fe624	-1	1
+EVENT	1052	monster/cosmofiend/overgrowth.mob	5	Animation_Overgrowth/ThrowBug.ani	2	obj	30527	60	0	90	4	particle/throwbug.ptl	0x6fe679	-1	0
+EVENT	1053	monster/cosmofiend/darksteel.mob	1	Animation_DarkSteel/Attack2.ani	3	obj	30499	160	0	0	4		0x6fc92d	-1	0
+EVENT	1053	monster/cosmofiend/darksteel.mob	1	Animation_DarkSteel/Attack2.ani	4	obj	30499	240	0	0	4		0x6fc92d	-1	0
+EVENT	1053	monster/cosmofiend/darksteel.mob	1	Animation_DarkSteel/Attack2.ani	5	obj	30499	320	0	0	4		0x6fc92d	-1	0
+EVENT	1053	monster/cosmofiend/darksteel.mob	3	Animation_DarkSteel/Attack_Shout_DarkCloud.ani	1	obj	30497	0	0	0	4		0x6fce0d	-1	0
+EVENT	1061	monster/succubus/azuriness.mob	0	Animation_Azuriness/Attack_Throw.ani	3	obj	30516	60	0	50	4		0x6fec0c	0	0
+EVENT	60006	monster/spirit/magewaterspirit.mob	1	WaterAnimation/Casting.ani	1	obj	30094	240	0	0	1		0x6b7faf	-1	1
+EVENT	60103	monster/spirit/summon_waterspirit.mob	1	WaterAnimation/Casting.ani	1	obj	30094	240	0	0	1		0x6b7faf	-1	1
+EVENT	50076	monster/skeleton/culadskeleton.mob	4	Animation_CuladSkeleton/ThrowToothFish.ani	3	obj	30410	0	0	50	1	particle/gravel.ptl	0x6774c1	-1	0
+EVENT	50076	monster/skeleton/culadskeleton.mob	5	Animation_CuladSkeleton/ThrowBoomerang.ani	3	obj	30411	0	0	50	1	particle/boomerang.ptl	0x6774c1	-1	0
+EVENT	50076	monster/skeleton/culadskeleton.mob	6	Animation_CuladSkeleton/ThrowDisk.ani	3	obj	30412	0	0	50	1	particle/bouncer.ptl	0x6774c1	-1	0
+EVENT	50076	monster/skeleton/culadskeleton.mob	7	Animation_CuladSkeleton/Throw5Disk.ani	3	obj	30425	0	0	50	1	particle/bouncer.ptl	0x6774c1	-1	0
+EVENT	50077	monster/wraith/wraithlilith.mob	4	WraithLilithAni/AttackSajahu.ani	2	obj	21005	0	0	0	4		0x692917	-1	0
+EVENT	50078	monster/spirit/waterspiritshisuke.mob	1	ShisukeAnimation/Casting.ani	1	obj	30094	240	0	0	1		0x6b7faf	-1	1
+EVENT	50092	monster/thief/mouseheadsue.mob	3	MouseHeadSueAnimation/PoisonSpit.ani	2	obj	51321	80	0	65	4	particle/suespittle.ptl	0x704834	-1	0
+CHILD	30497	passiveobject/monster/cosmofiend/darksteelcloud.obj	-1	Animation/Cloud_Create.ani	0	lift	0	0	0	250	1		0x5cd6cf	-1	0	0x5cd690
+CHILD	30497	passiveobject/monster/cosmofiend/darksteelcloud.obj	-1	Animation/Cloud_Create.ani	5	swap	2	0	0	0	1		0x5cc05b	-1	0	0x5cd690
+CHILD	30497	passiveobject/monster/cosmofiend/darksteelcloud.obj	-1	Animation/Cloud_Create.ani	5	add	3	0	0	0	1		0x5cc088	-1	0	0x5cd690
+CHILD	30498	passiveobject/monster/cosmofiend/darksteellightning.obj	-1	Animation/DarkSteelLightning.ani	6	end	-1	0	0	0	1		0x5ca05a	-1	0	0x5ca030
+CHILD	30499	passiveobject/monster/cosmofiend/darksteelshockwave.obj	-1	Animation/DarkSteelShockWave.ani	4	end	-1	0	0	0	1		0x5ca012	-1	0	0x5c9fe0
+CHILD	30502	passiveobject/monster/cosmofiend/fireball.obj	-1	Animation/FireballStart.ani	1	swap	0	0	0	0	1		0x5cac4c	-1	0	0x5cabf0
+CHILD	30513	passiveobject/monster/cosmofiend/bubble.obj	-1	Animation/Bubble_Bullet.ani	2	swap	1	0	0	0	1		0x5cb4ad	-1	0	0x5cb400
+CHILD	30515	passiveobject/monster/cosmofiend/cloud.obj	-1	Animation/Cloud_Create.ani	0	lift	0	0	0	250	1		0x5cc72f	-1	0	0x5cc6f0
+CHILD	30515	passiveobject/monster/cosmofiend/cloud.obj	-1	Animation/Cloud_Create.ani	5	swap	2	0	0	0	1		0x5cb9fb	-1	0	0x5cc6f0
+CHILD	30515	passiveobject/monster/cosmofiend/cloud.obj	-1	Animation/Cloud_Create.ani	5	add	3	0	0	0	1		0x5cba28	-1	0	0x5cc6f0
+CHILD	30520	passiveobject/monster/cosmofiend/monsterflowersummoner.obj	-1	Animation/MonsterFlowerSummoner.ani	6	mob	905	0	0	0	4		0x5c9bff	-1	0	0x5c9b30
+CHILD	30520	passiveobject/monster/cosmofiend/monsterflowersummoner.obj	-1	Animation/MonsterFlowerSummoner.ani	6	end	-1	0	0	0	1		0x5c9c0c	-1	0	0x5c9b30

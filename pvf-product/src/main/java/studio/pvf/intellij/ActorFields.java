@@ -94,7 +94,7 @@ final class ActorFields {
             switch(tag){
                 case "small face","big face","popup face" -> {
                     group="面像";
-                    String face=tag.equals("small face")?"小头像":tag.equals("big face")?"大头像":"交谈立绘";
+                    String face=tag.equals("small face")?"小头像":tag.equals("big face")?"大头像":"弹窗头像";
                     specs.add(field(face+" · 路径",PATH));specs.add(field(face+" · 帧号",NONNEG));
                 }
                 case "field animation" -> {group="场景表现";specs.add(field("场景动画",PATH));}

@@ -17,8 +17,12 @@ final class MapCloneCommand {
         }
     }
     static Prepared prepare(MapRegistration.Request request, Charset charset, byte[] expectedList, byte[] expectedDungeon) throws IOException {
+        return prepare(request,charset,expectedList,expectedDungeon,null);
+    }
+    static Prepared prepare(MapRegistration.Request request, Charset charset, byte[] expectedList, byte[] expectedDungeon,
+                            RoomMapEdit edit) throws IOException {
         if(expectedList==null||expectedDungeon==null)throw new IOException("缺少现有索引/副本文档的工作区快照");
-        var registration=MapRegistration.prepare(request);
+        var registration=edit==null?MapRegistration.prepare(request):edit.preparePrivate(request);
         String list=registration.listEdit().applyTo(request.mapListText());
         String dungeon=registration.dungeonEdit().applyTo(request.dungeonText());
         var changes=List.of(new PvfWorkspace.TextChange("map/map.lst",list,charset,expectedList),

@@ -4,12 +4,12 @@ package studio.pvf.preview;
 record SkillParticleEmitter(String path,String label,long start,long emitFor,double frequency,
                             double x,double y,double z,double clipX,double scale,boolean overridePosition,double movementScale,
                             boolean reverseFacing,SkillMotion sourceMotion,String animationOverride,long maxDuration,
-                            boolean decorative) {
+                            boolean decorative, ParticleScript attachedScript) {
     SkillParticleEmitter(String path,String label,long start,long emitFor,double frequency,
                          double x,double y,double z,double clipX,double scale,boolean overridePosition,double movementScale,
                          boolean reverseFacing,SkillMotion sourceMotion,String animationOverride,long maxDuration){
         this(path,label,start,emitFor,frequency,x,y,z,clipX,scale,overridePosition,movementScale,reverseFacing,
-                sourceMotion,animationOverride,maxDuration,false);
+                sourceMotion,animationOverride,maxDuration,false,null);
     }
     SkillParticleEmitter(String path,String label,long start,long emitFor,double frequency,
                          double x,double y,double z,double clipX,double scale,boolean overridePosition,double movementScale,
@@ -46,9 +46,22 @@ record SkillParticleEmitter(String path,String label,long start,long emitFor,dou
         return script.life()==0?800:Math.min(7000,(long)Math.ceil(script.life()*(1+script.random()/200)));
     }
 
+    /** A caster can override launch parameters without changing other users of the same PTL. */
+    SkillParticleEmitter withScript(ParticleScript script) {
+        return new SkillParticleEmitter(path,label,start,emitFor,frequency,x,y,z,clipX,scale,overridePosition,
+                movementScale,reverseFacing,sourceMotion,animationOverride,maxDuration,decorative,script);
+    }
+
+    ParticleScript script(GameScript.Lookup lookup) throws java.io.IOException {
+        if (attachedScript != null) return attachedScript;
+        String text = lookup.read(path);
+        if (text == null) throw new java.io.IOException("找不到 PTL："+path);
+        return ParticleScript.parse(text);
+    }
+
     SkillParticleEmitter withoutAttack(){
         return new SkillParticleEmitter(path,label,start,emitFor,frequency,x,y,z,clipX,scale,overridePosition,
-                movementScale,reverseFacing,sourceMotion,animationOverride,maxDuration,true);
+                movementScale,reverseFacing,sourceMotion,animationOverride,maxDuration,true,attachedScript);
     }
 
     SkillParticleEmitter(String path,String label,long start,long emitFor,double frequency,double x,double z) {

@@ -14,12 +14,14 @@ final class ActorDesignPanel extends PropertySheetPanel {
             "cre","creature","pet","pet","obj","object","aic","ai-character");
     private final String path, family;
     private final JComboBox<String> view=new JComboBox<>(new String[]{"角色定义","职业成长"});
-    private final JPanel portraits=new JPanel(new FlowLayout(FlowLayout.LEADING,4,1));
+    private final NpcProfile profile;
     private final DefaultListModel<Jump> links=new DefaultListModel<>();
     private final JList<Jump> linkList=new JList<>(links);
     private final Metrics metrics=new Metrics();
     private final JCheckBox invisible=new JCheckBox("处理时隐藏 NPC");
     private ScriptPropertyDocument snapshot;
+    ActorStrings strings=ActorStrings.EMPTY;
+    private ActorText text=ActorText.EMPTY;
     private record Jump(int row,String title) {
         @Override public String toString(){return title;}
     }
@@ -33,6 +35,7 @@ final class ActorDesignPanel extends PropertySheetPanel {
     ActorDesignPanel(String path,Apply apply,boolean binaryScript) {
         super(kind(path),apply,binaryScript);
         this.path=path;family=kind(path);
+        profile=family.equals("npc")?new NpcProfile(this,invisible):null;
         if (family.equals("character")) {
             view.setName("actor-role-view");
             view.addActionListener(e->{
@@ -43,7 +46,6 @@ final class ActorDesignPanel extends PropertySheetPanel {
         }
         switch(family) {
             case "npc" -> {
-                overview.add(portraits,BorderLayout.CENTER);overview.add(invisible,BorderLayout.NORTH);
                 invisible.setName("npc-invisible-on-proc");invisible.setToolTipText("[set invisible on proc]");
                 invisible.addActionListener(e->{
                     if(snapshot==null || !finishEditing())return;
@@ -62,12 +64,20 @@ final class ActorDesignPanel extends PropertySheetPanel {
                 linkList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
                 linkList.addListSelectionListener(e->{
                     var jump=linkList.getSelectedValue();
-                    if(!e.getValueIsAdjusting()&&jump!=null)reveal(jump.row());
+                    if(!e.getValueIsAdjusting()&&jump!=null)revealProperty(jump.row());
                 });
                 overview.add(new JScrollPane(linkList),BorderLayout.CENTER);
             }
         }
     }
+    NpcProfile profile(){return profile;}
+    ScriptPropertyDocument snapshot(){return snapshot;}
+    void showText(ActorText data){
+        text=data;
+        if(profile!=null)profile.show(data);
+        values().repaint();
+    }
+    @Override String displayValue(String raw){return strings.labels().getOrDefault(raw,text.label(raw));}
     JComboBox<String> roleView() { return view; }
     @Override boolean showsGroup(String group) {
         return !"character".equals(family) || group.startsWith("成长 · ")=="职业成长".equals(view.getSelectedItem());
@@ -90,34 +100,27 @@ final class ActorDesignPanel extends PropertySheetPanel {
         return source.replace("添加隐藏标记",new studio.pvf.sceneedit.SourceDocument.Range(end,end),prefix+"[set invisible on proc]"+newline);
     }
     @Override void install(ScriptPropertyDocument model,long version,boolean writable,String error){
+        if(model!=snapshot){text=ActorText.EMPTY;strings=ActorStrings.EMPTY;}
         super.install(model,version,writable,error);
+        if(model==null && profile==null)snapshot=null;
         if(family.equals("npc")){
+            if(model==null&&snapshot!=null){snapshot=null;profile.reset();profile.show(ActorText.EMPTY);}
             var flags=model==null?List.<studio.pvf.sceneedit.SourceDocument.Section>of():model.source().sections("set invisible on proc");
             invisible.setSelected(!flags.isEmpty());
             invisible.setEnabled(writable && model!=null && (flags.isEmpty() || flags.size()==1 && flags.getFirst().values().isEmpty()));
         }
     }
 
-    private void reveal(int row) {
-        if(!finishEditing())return;
-        int visible=values().convertRowIndexToView(row);
-        if(visible<0)return;
-        values().setRowSelectionInterval(visible,visible);
-        values().scrollRectToVisible(values().getCellRect(visible,2,true));
-    }
     @Override void refreshOverview(ScriptPropertyDocument model) {
         snapshot=model;
-        links.clear(); portraits.removeAll();
+        links.clear(); if(profile!=null)profile.reset();
         var cells=model.cells();var measured=new ArrayList<Measure>();
         for(int i=0;i<cells.size();i++) {
             var c=cells.get(i);
             switch(family) {
                 case "npc" -> {
                     if(c.group().equals("面像")&&c.label().endsWith("路径")&&i+1<cells.size()) {
-                        String raw=c.value().replace('\\','/');
-                        var jump=new JButton(c.label().split(" · ")[0]+"  "+raw.substring(raw.lastIndexOf('/')+1)+"  #"+cells.get(i+1).value());
-                        jump.setToolTipText(c.value());int row=i;jump.addActionListener(e->reveal(row));
-                        portraits.add(jump);
+                        profile.add(c.label().split(" · ")[0],c.value(),cells.get(i+1).value(),i);
                     }
                 }
                 case "monster","creature","pet" -> {
@@ -143,7 +146,7 @@ final class ActorDesignPanel extends PropertySheetPanel {
         metrics.setMeasures(measured);
         linkList.setVisible(!links.isEmpty());
         if(linkList.getParent()!=null && linkList.getParent().getParent() instanceof JScrollPane pane) pane.setVisible(!links.isEmpty());
-        portraits.revalidate(); portraits.repaint();
+        overview.revalidate();overview.repaint();
     }
 
     private record Measure(String label,int value,int row){}
@@ -152,7 +155,7 @@ final class ActorDesignPanel extends PropertySheetPanel {
         Metrics() {
             addMouseListener(new java.awt.event.MouseAdapter(){
                 @Override public void mousePressed(java.awt.event.MouseEvent event){
-                    if(!measures.isEmpty())reveal(measures.get(Math.min(measures.size()-1,event.getX()*measures.size()/Math.max(1,getWidth()))).row());
+                    if(!measures.isEmpty())revealProperty(measures.get(Math.min(measures.size()-1,event.getX()*measures.size()/Math.max(1,getWidth()))).row());
                 }
             });
         }

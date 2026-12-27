@@ -17,10 +17,16 @@ public final class GamePreviewPainter {
     private boolean hasAdditiveLight;
     private View lastView;
 
-    private record View(int width, int height, double x, double y, double zoom, Color background) {}
+    private record View(int width, int height, double x, double y, double zoom, Color background, boolean studioBackdrop) {}
 
     public void paint(Graphics2D graphics, GamePreview.Rendered frame, int width, int height,
                       double x, double y, double zoom, Color background) {
+        paint(graphics,frame,width,height,x,y,zoom,background,false);
+    }
+
+    /** Select the editor's neutral stage or the original transparent-grid inspection view. */
+    public void paint(Graphics2D graphics, GamePreview.Rendered frame, int width, int height,
+                      double x, double y, double zoom, Color background, boolean studioBackdrop) {
         if (width <= 0 || height <= 0) return;
         boolean newFrame = frame != inspectedFrame;
         if (newFrame) {
@@ -33,18 +39,18 @@ public final class GamePreviewPainter {
         int columns = (int) Math.ceil(width / magnification);
         int rows = (int) Math.ceil(height / magnification);
         if (!hasAdditiveLight || !ensureBuffer(columns, rows)) {
-            paintCheckerboard(graphics, width, height, 1, background);
+            paintBackground(graphics, width, height, 1, background, studioBackdrop, x, y, zoom);
             if (frame != null) paintDraws(graphics, frame.draws(), width, height, x, y, zoom);
             return;
         }
-        var view = new View(width, height, x, y, zoom, background);
+        var view = new View(width, height, x, y, zoom, background,studioBackdrop);
         if (!view.equals(lastView)) {
             // The checkerboard belongs to the opaque destination, so light uses the same
             // blend with the background and with sprites that precede it in draw order.
             Graphics2D layer = buffer.createGraphics();
             try {
                 layer.clipRect(0, 0, columns, rows);
-                paintCheckerboard(layer, width, height, magnification, background);
+                paintBackground(layer, width, height, magnification, background, studioBackdrop, x, y, zoom);
                 paintDraws(layer, frame.draws(), columns, rows, x / magnification, y / magnification,
                         zoom / magnification);
             } finally {
@@ -89,7 +95,13 @@ public final class GamePreviewPainter {
         }
     }
 
-    private static void paintCheckerboard(Graphics2D g, int width, int height, double scale, Color background) {
+    private static void paintBackground(Graphics2D g,int width,int height,double scale,Color background,boolean stage,
+                                        double originX,double originY,double zoom) {
+        if(stage){
+            int w=(int)Math.ceil(width/scale),h=(int)Math.ceil(height/scale);
+            paintStage(g,w,h,originX/scale,originY/scale,zoom/scale);
+            return;
+        }
         g.setColor(background);
         g.fillRect(0, 0, (int) Math.ceil(width / scale), (int) Math.ceil(height / scale));
         g.setColor(new Color(Math.max(0, background.getRed() - 8), Math.max(0, background.getGreen() - 8),
@@ -100,6 +112,37 @@ public final class GamePreviewPainter {
                 int left = (int) Math.round(x / scale), right = (int) Math.round((x + CELL) / scale);
                 g.fillRect(left, top, right - left, bottom - top);
             }
+        }
+    }
+
+    /** The ground plane is in actor coordinates, including when lighting is composited at native size. */
+    public static void paintStage(Graphics2D g,int width,int height,double x,double y,double zoom){
+        double unit=Math.max(0.1,zoom);
+        int horizon=(int)Math.round(y-18*unit);
+        g.setPaint(new java.awt.RadialGradientPaint((float)x,(float)(y-65*unit),(float)(200*unit),
+                new float[]{0,.63f,1},new Color[]{new Color(38,73,96),new Color(20,37,57),new Color(13,23,39)}));
+        g.fillRect(0,0,width,height);
+        if(horizon>=height)return;
+        g.setPaint(new java.awt.GradientPaint(0,horizon,new Color(10,20,34,55),
+                0,horizon+(float)(100*unit),new Color(9,16,29,194)));
+        g.fillRect(0,Math.max(0,horizon),width,height-Math.max(0,horizon));
+        g.setColor(new Color(123,188,210,34));
+        g.drawLine(0,horizon,width,horizon);
+        g.setColor(new Color(114,181,203,23));
+        // Draw only rays that can cross the visible part of the floor, even after a long drag.
+        double step=22*unit,depth=90*unit;
+        double near=step*(1+Math.max(0,-(double)horizon)/depth);
+        double far=step*(1+(height-(double)horizon)/depth);
+        int left=(int)Math.floor(Math.min(-x/near,-x/far));
+        int right=(int)Math.ceil(Math.max((width-x)/near,(width-x)/far));
+        // End each ray at a whole perspective step so pixel rounding is independent of viewport clipping.
+        double units=Math.ceil((height-(double)horizon)/depth);
+        for(long i=left;i<=right && i-left<=width+2L;i++){
+            g.draw(new java.awt.geom.Line2D.Double(x+i*step,horizon,x+i*step*(1+units),horizon+units*depth));
+        }
+        // Row zero is the actor's standing point. Perspective increases spacing towards the viewer.
+        for(double row=y,pitch=14*unit;row<height;row+=pitch,pitch*=1.38){
+            if(row>=0)g.drawLine(0,(int)Math.round(row),width,(int)Math.round(row));
         }
     }
 }

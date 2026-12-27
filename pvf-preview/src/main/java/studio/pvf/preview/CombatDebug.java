@@ -98,7 +98,10 @@ public final class CombatDebug {
 
     /** One sampled ANI, at its ACT attachment or world origin. IMG trim, rotation and image rate are visual only. */
     public record Layer(CombatFrame frame, Kind hurtKind, String path, double x, double y, boolean mirrored,
-                        double scroll) {
+                        double scroll, SceneSource source) {
+        public Layer(CombatFrame frame, Kind hurtKind, String path, double x, double y, boolean mirrored, double scroll) {
+            this(frame,hurtKind,path,x,y,mirrored,scroll,null);
+        }
         public List<Volume> volumes(boolean attacks, boolean hurts) {
             var volumes = new ArrayList<Volume>();
             if (hurts) append(volumes, frame.hurt(), hurtKind);
@@ -110,6 +113,20 @@ public final class CombatDebug {
             for (var box : boxes) if (box.width() > 0 && box.depth() > 0 && box.height() > 0)
                 result.add(new Volume(kind, box, x, y, mirrored, path));
         }
+    }
+
+    /** Fixed bounds for a collision-only animation, including its origin. Textured motions retain their ink fit. */
+    public static Rectangle2D collisionOnlyBounds(ResourceScript.Animation animation,double x,double y,boolean mirrored) {
+        if(animation.frames().stream().anyMatch(frame->!frame.image().isEmpty()))return null;
+        Rectangle2D result=null;
+        for(var frame:animation.frames()){
+            var layer=new Layer(frame.combat(),Kind.PLAYER_HURT,"",x,y,mirrored,1);
+            for(var box:layer.volumes(true,true)){
+                if(result==null)result=new Rectangle2D.Double(x,y,0,0);
+                for(var corner:corners(box,0,0,1))result.add(corner);
+            }
+        }
+        return result;
     }
 
     public static List<Volume> visible(List<Volume> volumes, boolean attacks, boolean hurts) {

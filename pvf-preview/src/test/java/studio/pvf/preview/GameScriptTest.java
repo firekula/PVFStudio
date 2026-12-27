@@ -5,6 +5,12 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GameScriptTest {
+    @Test void localizedSkillCommandUsesOneLabelAndPreservesTheActualKeys() throws Exception {
+        for(String prefix:List.of("操作指令 : ", "커맨드 : ", "操作指令：", "")){
+            var info=GameItemInfo.read("sample/test.skl","[name] `示例` [command key explain] `"+prefix+"→ ← ⓩ`",p->null,1);
+            assertEquals("操作指令：→ ← ⓩ",info.tooltip().lines().get(0).left());
+        }
+    }
     @Test void gameTooltipPairsCastWithMpAndUsesSecondsAndOneDescription() throws Exception {
         var info=GameItemInfo.read("skill/gunner/test.skl","""
                 [name] `激光炮`

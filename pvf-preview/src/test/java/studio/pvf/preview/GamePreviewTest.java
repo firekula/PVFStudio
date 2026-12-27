@@ -378,7 +378,8 @@ class GamePreviewTest {
                 [object] `muzzle.img` 0 [/object]
                 """;
         files.put("character/gunner/particle/subweapon/gatlingfront.ptl",particle);
-        files.put("character/gunner/effect/particle/flamethrower.ptl",particle);
+        files.put("character/gunner/effect/particle/flamethrower.ptl",particle+
+                "[x axis] [move type] `[straight line]` [move variable 1] 400 400 [rotation angle] 0 20 0");
         for(String skill:List.of("gatling","flamethrower")){
             boolean gatling=skill.equals("gatling");
             var preview=GamePreview.load("skill/gunner/"+skill+".skl",
@@ -393,6 +394,14 @@ class GamePreviewTest {
                     .filter(d->d.prepared().source().img().equals("muzzle.img")).findFirst().orElseThrow();
             assertEquals(-shot.x(),left.x());
             assertEquals(-shot.clipX(),left.clipX());
+            if (!gatling) for (boolean facingLeft : List.of(false, true)) {
+                var beam=preview.render(570,facingLeft).draws().stream()
+                        .filter(d->d.prepared().source().img().equals("muzzle.img")).findFirst().orElseThrow();
+                var m=facingLeft ? beam.prepared().mirroredTransform() : beam.prepared().transform();
+                // Follow the ray through the actual muzzle rather than the displaced emission origin.
+                double muzzleY=beam.y()+(beam.clipX()-beam.x())*m.getShearY()/m.getScaleX();
+                assertEquals(-88,muzzleY,1e-6);
+            }
         }
     }
 
@@ -546,7 +555,18 @@ class GamePreviewTest {
                 files::get,files.keySet(),new Pixels(),GamePreview.Options.defaults());
         var first=preview.render(250,false,true).draws();
         assertTrue(first.size()>3);
-        assertTrue(first.stream().allMatch(d->Math.abs(d.prepared().transform().getShearY())<.01));
+        // Preserve the forward cone, including the sampled yaw/pitch of each strip.
+        // The zero-duration size key must not turn every strip across the cone as it widens.
+        var following=preview.render(251,false,true).draws();
+        assertEquals(first.size(),following.size());
+        for (int i=0;i<first.size();i++) {
+            var a=first.get(i); var b=following.get(i);
+            double dx=b.x()-a.x(), dy=b.y()-a.y();
+            var m=a.prepared().transform();
+            assertTrue(m.getScaleX()>.9);
+            assertEquals(1,(m.getScaleX()*dx+m.getShearY()*dy)/Math.hypot(dx,dy),1e-6);
+        }
+        assertTrue(first.stream().map(d->d.prepared().transform().getShearY()).distinct().count()>3);
         var positions=first.stream().map(d->List.of(d.x(),d.y())).toList();
         assertTrue(positions.stream().map(pos->pos.get(1)).distinct().count()>3);
         long next=preview.duration()+250;

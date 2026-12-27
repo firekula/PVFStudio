@@ -61,16 +61,17 @@ final class EditorTabs extends JTabbedPane {
     }
     private static final class ScrollUI extends BasicTabbedPaneUI {
         @Override protected void installDefaults() {
-            super.installDefaults(); tabInsets = new Insets(5, 6, 5, 6); selectedTabPadInsets = new Insets(0, 0, 0, 0);
+            super.installDefaults(); tabInsets = new Insets(7, 8, 7, 8); selectedTabPadInsets = new Insets(0, 0, 0, 0);
+            tabPane.setBackground(EditorStyle.chrome());tabPane.setOpaque(true);
             tabAreaInsets = new Insets(0, 0, 0, 0); contentBorderInsets = new Insets(0, 0, 0, 0);
         }
         private Color color(String key, Color fallback) { Color color = UIManager.getColor(key); return color == null ? fallback : color; }
         @Override protected void paintTabBackground(Graphics g, int placement, int index, int x, int y, int width, int height, boolean selected) {
-            g.setColor(color(selected ? "EditorPane.background" : "Panel.background", tabPane.getBackground())); g.fillRect(x, y, width, height);
-            if (selected) { g.setColor(color("Component.focusColor", new Color(53, 116, 240))); g.fillRect(x, y + height - 2, width, 2); }
+            g.setColor(selected?EditorStyle.raised():EditorStyle.chrome());g.fillRect(x,y,width,height);
+            if (selected) { g.setColor(EditorStyle.jade()); g.fillRect(x, y + height - 2, width, 2); }
         }
         @Override protected void paintTabBorder(Graphics g, int placement, int index, int x, int y, int width, int height, boolean selected) {
-            g.setColor(color("Separator.foreground", tabPane.getBackground().darker())); g.drawLine(x + width - 1, y + 4, x + width - 1, y + height - 4);
+            g.setColor(EditorStyle.border()); g.drawLine(x + width - 1, y + 7, x + width - 1, y + height - 7);
         }
         @Override protected void paintFocusIndicator(Graphics g, int placement, Rectangle[] rects, int index, Rectangle icon, Rectangle text, boolean selected) {}
         @Override protected void paintContentBorder(Graphics g, int placement, int selected) {}

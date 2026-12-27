@@ -36,15 +36,6 @@ final class Act1FlameBullet {
 
     private Act1FlameBullet() {}
 
-    static ParticleScript particleScript(String path,ParticleScript script){
-        if(!path.equals(SILVER_TRAIL)||script.passive())return script;
-        var angles=new ParticleScript.Vec(script.angles().x(),-30,script.angles().z());
-        return new ParticleScript(script.position(),script.axes(),script.term(),script.changing(),script.gravity(),
-                angles,script.life(),script.landing(),script.alphaStart(),script.alphaEnd(),script.frequency(),script.maximum(),
-                script.createTime(),script.area(),script.areaAngles(),script.rangeType(),script.horizontalRange(),
-                script.verticalRange(),script.random(),script.inOrder(),script.passive(),script.layer(),script.objects(),script.warnings());
-    }
-
     static boolean selected(String path, String choice) {
         var element=element(path);
         return element!=null&&(choice.equals(element.choice)||element==Element.FIRE&&choice.equals(WALL));
@@ -133,9 +124,11 @@ final class Act1FlameBullet {
         long trailEnd=contact;
         if(element==Element.LIGHT&&lookup.read(SILVER_TRAIL)!=null){
             // Downward pistol branch in 0x5A7B30 applies -30 pitch to the silver particle emitter.
+            var trail=ParticleScript.parse(lookup.read(SILVER_TRAIL));
             emitters.add(new SkillParticleEmitter(SILVER_TRAIL,label+" · 光粒拖尾",fire,CONTACT_AGE,0,
-                    origin.x(),origin.y(),0,Double.NaN,1,true,1,false,motion));
-            trailEnd=contact+SkillParticleEmitter.tail(ParticleScript.parse(lookup.read(SILVER_TRAIL)));
+                    origin.x(),origin.y(),0,Double.NaN,1,true,1,false,motion)
+                    .withScript(trail.passive()?trail:trail.withPitch(-30)));
+            trailEnd=contact+SkillParticleEmitter.tail(trail);
         }
         var muzzle = particle.position();
         long muzzleEnd = addClip(visuals, lookup, Act1GunnerPrecisionCast.muzzle(subtype, true), label+" · 左轮枪口",

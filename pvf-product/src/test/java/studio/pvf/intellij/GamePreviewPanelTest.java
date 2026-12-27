@@ -10,6 +10,132 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class GamePreviewPanelTest {
     @org.junit.jupiter.api.io.TempDir Path temporary;
+    @Test void theOriginalValueAndRestoreActionFollowTheTypedFieldAfterReordering()throws Exception{
+        SwingUtilities.invokeAndWait(()->{
+            try{
+                String changed="[price] 42 [minimum level] 20 [unknown] @9(7)";
+                var output=new java.util.concurrent.atomic.AtomicReference<String>();
+                var sheet=new EquipmentDesignPanel("equipment/weapon.equ",(stamp,edit)->{
+                    assertEquals(7,stamp);output.set(edit.applyTo(changed));
+                },false);
+                sheet.install(sheet.parse(changed),7,true,"");
+                sheet.original(sheet.parse("[minimum level] 25 [price] 42"));
+                var table=sheet.values();int i=0;
+                while(i<table.getRowCount()&&!"20".equals(table.getValueAt(i,2)))i++;
+                assertTrue(i<table.getRowCount());
+                var row=table.convertRowIndexToModel(i);
+                assertEquals("25",sheet.originalValue(row));assertTrue(sheet.canRestore(row));
+                sheet.restoreRow(i);
+                assertEquals("[price] 42 [minimum level] 25 [unknown] @9(7)",output.get());
+                sheet.install(sheet.parse(changed),8,false,"");
+                assertFalse(sheet.canRestore(row));
+            }catch(Exception error){throw new AssertionError(error);}
+        });
+    }
+    @Test void duplicateOriginalFieldsCannotOfferAnAmbiguousReset()throws Exception{
+        SwingUtilities.invokeAndWait(()->{
+            try{
+                var sheet=new EquipmentDesignPanel("equipment/a.equ",(stamp,edit)->fail("unexpected edit"),false);
+                sheet.install(sheet.parse("[minimum level] 25"),1,true,"");
+                sheet.original(sheet.parse("[minimum level] 14 [minimum level] 21"));
+                assertFalse(sheet.canRestore(0));
+                assertNull(sheet.originalValue(0));
+            }catch(Exception error){throw new AssertionError(error);}
+        });
+    }
+    @Test void aPlayerIsOfferedForTheSupportedChapterTwoEquipmentOnly() {
+        var uuid=studio.pvf.core.PvfFormat.UUID;
+        assertTrue(GamePreviewPanel.supports("equipment/a.equ",uuid,true));
+        assertFalse(GamePreviewPanel.supports("equipment/a.equ",uuid,false));
+        assertFalse(GamePreviewPanel.supports("sample.stk",uuid,true));
+        assertTrue(GamePreviewPanel.supports("equipment/a.equ",studio.pvf.core.PvfFormat.ACT1,false));
+        assertTrue(GamePreviewPanel.supports("skill/a.skl",uuid,false));
+    }
+    @Test void commonPropertiesComeFirstAndEveryNativeFieldRemainsAccessible()throws Exception{
+        SwingUtilities.invokeAndWait(()->{
+            var panel=new EquipmentDesignPanel("equipment/a.equ",(stamp,edit)->fail("Filtering wrote to the script"),false);
+            try{panel.install(panel.parse("[minimum level] 25 [layer] 800"),1,true,"");}
+            catch(Exception failure){throw new AssertionError(failure);}
+            var group=find(panel,"resource-field-group",JComboBox.class);
+            assertEquals("常用属性",group.getSelectedItem());
+            assertEquals(1,panel.values().getRowCount());
+            group.setSelectedItem("全部字段");
+            assertEquals(2,panel.values().getRowCount());
+            assertEquals("800",panel.values().getValueAt(1,2));
+            group.setSelectedItem("原生字段");
+            assertEquals(1,panel.values().getRowCount());
+            assertEquals("800",panel.values().getValueAt(0,2));
+        });
+    }
+    @Test void equipmentTrialOnlyEvaluatesTheMinimumLevelAndNeverChangesTheDocument()throws Exception{
+        SwingUtilities.invokeAndWait(()->{
+            var panel=new EquipmentDesignPanel("equipment/a.equ",(stamp,edit)->fail("Trial wrote to PVF"),false);
+            try{panel.install(panel.parse("[minimum level] 25 [equipment physical attack] 108 [physical attack] 12"),1,true,"");}
+            catch(Exception failure){throw new AssertionError(failure);}
+            var test=find(panel,"game-trial-level",JSlider.class);
+            var result=find(panel,"game-trial-result",JLabel.class);
+            test.setValue(24);assertTrue(result.getText().contains("还差 1 级"));
+            test.setValue(25);assertTrue(result.getText().contains("已满足等级条件"));
+            assertEquals("25",panel.values().getValueAt(0,2));
+        });
+    }
+    @Test void editorComesFirstAndMissingArtworkOffersACompactResourceChooser() throws Exception {
+        var held=new GamePreviewPanel[1];var picks=new java.util.concurrent.atomic.AtomicInteger();
+        SwingUtilities.invokeAndWait(()->{
+            var panel=held[0]=new GamePreviewPanel(()->null,picks::incrementAndGet);
+            String path="equipment/fixture.equ";
+            var sheet=new EquipmentDesignPanel(path,(stamp,edit)->fail("Preview must not edit the equipment"),false);
+            panel.setResourceEditor(sheet);panel.setSize(810,610);
+            panel.setSource(new ResourcePreviewPanel.Source(path,"[name] `Fixture` [minimum level] 19",p->null),Set.of(),true);
+            panel.doLayout();
+        });
+        try{
+            drainWorker(held[0]);
+            SwingUtilities.invokeAndWait(()->{
+                var p=held[0];var split=(JSplitPane)((BorderLayout)p.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+                split.doLayout();
+                assertTrue(SwingUtilities.isDescendingFrom(find(p,"resource-values",JTable.class),split.getLeftComponent()));
+                assertTrue(split.getLeftComponent().getWidth()>split.getRightComponent().getWidth());
+                assertFalse(find(p,"game-canvas",JPanel.class).isVisible(),"No blank, full-height canvas");
+                layoutTree(p);
+                var notice=find(p,"game-preview-notice",JTextArea.class);
+                assertTrue(SwingUtilities.convertPoint(notice,0,0,p).y<145,"Keep the explanation beside the resource action");
+                assertFalse(find(p,"game-play",JButton.class).isEnabled());
+                find(p,"game-choose-resources",JButton.class).doClick();
+                assertEquals(1,picks.get());
+                assertTrue(infoText(p).contains("Fixture"));
+            });
+        }finally{SwingUtilities.invokeAndWait(held[0]::close);}
+    }
+    @Test void skillCostAndAnimationShareOneLevelAndDetachFromThePreviousSkill() throws Exception {
+        var held=new GamePreviewPanel[1];var oldSlider=new JSlider[1];
+        String text="[name] `Sample` [maximum level] 12 [consume mp] 10 32";
+        SwingUtilities.invokeAndWait(()->{
+            var panel=held[0]=new GamePreviewPanel(()->null,()->{});
+            String path="skill/gunner/test.skl";
+            var sheet=new SkillDesignPanel(path,(stamp,change)->fail("Preview must not edit the skill"),false);
+            try{sheet.install(sheet.parse(text),42,true,"");}catch(Exception e){throw new AssertionError(e);}
+            panel.setResourceEditor(sheet);
+            panel.setSource(new ResourcePreviewPanel.Source(path,text,p->null),Set.of(),true);
+        });
+        try{
+            drainWorker(held[0]);
+            SwingUtilities.invokeAndWait(()->{
+                var p=held[0];var slider=oldSlider[0]=find(p,"skill-preview-level",JSlider.class);
+                var spinner=find(p,"game-level",JSpinner.class);
+                slider.setValue(6);assertEquals(6,spinner.getValue());
+                spinner.setValue(11);assertEquals(11,slider.getValue());
+                p.setResourceEditor(null);slider.setValue(1);
+                assertEquals(11,spinner.getValue(),"Detached editors must not control the active preview");
+            });
+        }finally{SwingUtilities.invokeAndWait(held[0]::close);}
+    }
+    private static void drainWorker(GamePreviewPanel panel)throws Exception{
+        var field=GamePreviewPanel.class.getDeclaredField("worker");field.setAccessible(true);
+        ((ExecutorService)field.get(panel)).submit(()->{}).get(5,TimeUnit.SECONDS);
+        SwingUtilities.invokeAndWait(()->{});
+    }
+    private static void layoutTree(Container c){c.doLayout();for(Component child:c.getComponents())if(child instanceof Container nested)layoutTree(nested);}
     @Test void equipmentEditorHasRoomForThreeColumnsAtOrdinaryWindowWidth() throws Exception {
         var holder = new GamePreviewPanel[1];
         SwingUtilities.invokeAndWait(() -> {
@@ -25,7 +151,8 @@ class GamePreviewPanelTest {
             try {
                 var split = (JSplitPane) ((BorderLayout) panel.getLayout()).getLayoutComponent(BorderLayout.CENTER);
                 split.doLayout();
-                assertTrue(split.getRightComponent().getWidth() >= 355, "Field and value columns need a usable initial width");
+                assertTrue(split.getLeftComponent().getWidth() >= 400, "Attribute, current and original values need enough space");
+                assertTrue(split.getRightComponent().getWidth() >= 355, "The animation player needs room for transport controls");
             } finally {
                 panel.close();
             }

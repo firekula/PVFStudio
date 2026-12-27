@@ -18,6 +18,18 @@ import java.util.function.BooleanSupplier;
 /** Actual workbench, actual editors and confirmation dialogs; all drafts stay under the smoke output. */
 final class TabWorkbenchSmoke {
     private TabWorkbenchSmoke() {}
+    static java.awt.Point point(SceneCanvas canvas,double x,double y){
+        var p=canvas.worldToView(x,studio.pvf.preview.SceneCoordinates.screenY(y,0),1);
+        return new java.awt.Point((int)Math.round(p.getX()),(int)Math.round(p.getY()));
+    }
+    static void gesture(SceneCanvas canvas,java.awt.Point from,int dx,int dy){
+        canvas.dispatchEvent(new MouseEvent(canvas,MouseEvent.MOUSE_PRESSED,System.currentTimeMillis(),
+                MouseEvent.BUTTON1_DOWN_MASK,from.x,from.y,1,false,MouseEvent.BUTTON1));
+        if(dx!=0||dy!=0)canvas.dispatchEvent(new MouseEvent(canvas,MouseEvent.MOUSE_DRAGGED,System.currentTimeMillis(),
+                MouseEvent.BUTTON1_DOWN_MASK,from.x+dx,from.y+dy,0,false,MouseEvent.NOBUTTON));
+        canvas.dispatchEvent(new MouseEvent(canvas,MouseEvent.MOUSE_RELEASED,System.currentTimeMillis(),
+                0,from.x+dx,from.y+dy,1,false,MouseEvent.BUTTON1));
+    }
     static void run(Path archive, Path output) throws Exception {
         PvfStudioFrame frame = edt(() -> {
             var f = new PvfStudioFrame(output.resolve("tab-workspaces"), false);

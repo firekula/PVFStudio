@@ -5,7 +5,37 @@ import java.math.BigDecimal;
 import java.util.*;
 
 /** Configuration values only: a PVF entry is not an equipped runtime item instance. */
-public record GameItemInfo(String name,String english,String type,int rarity,List<Row> rows,String explanation,List<String> warnings,Tooltip tooltip) {
+public record GameItemInfo(String name,String english,String type,int rarity,List<Row> rows,String explanation,List<String> warnings,Tooltip tooltip,int nameRgb) {
+    public GameItemInfo(String name,String english,String type,int rarity,List<Row> rows,String explanation,List<String> warnings,Tooltip tooltip){
+        this(name,english,type,rarity,rows,explanation,warnings,tooltip,nameRgb(rarity,tooltip.setItem(),false));
+    }
+
+    /** The set master lists members. The other pieces point back to the master, even without a set name. */
+    private static boolean setItem(List<GameScript.Field> fields) {
+        if(GameScript.integer(GameScript.value(fields,"set item master"),-1)!=-1)return true;
+        for(var field:fields)if(field.tag().equals("set item"))
+            for(String member:field.values())if(GameScript.integer(member,-1)>=0)return true;
+        return false;
+    }
+
+    /** Shared by the background name index and the complete item description. */
+    public static int itemNameRgb(List<GameScript.Field> fields) {
+        String slot=GameScript.flag(GameScript.value(fields,"equipment type"));
+        boolean cosmetic=slot.endsWith(" avatar")||slot.equals("creature");
+        return nameRgb(GameScript.integer(GameScript.value(fields,"rarity"),0),setItem(fields),cosmetic);
+    }
+    private static int nameRgb(int rarity,boolean set,boolean cosmetic) {
+        if(cosmetic)return rarity==2?0xb36bff:0xffb100;
+        if(set)return 0x78ff1e;
+        return switch(rarity){
+            case 1 -> 0x68d5ed;
+            case 2 -> 0xb36bff;
+            case 3 -> 0xff00f0;
+            case 4 -> 0xffb100;
+            case 5 -> 0xff6666;
+            default -> 0xffffff;
+        };
+    }
     public record Row(String label,String value) {}
     public enum Ink { NORMAL, BONUS, FLAVOR }
     public record TooltipLine(String left,String right,Ink ink) {}
@@ -31,7 +61,14 @@ public record GameItemInfo(String name,String english,String type,int rarity,Lis
     public static GameItemInfo read(String path,String text,GameScript.Lookup lookup,int level) throws IOException {
         var fields=GameScript.fields(text);var warnings=new ArrayList<String>();var strings=new GameScript.Strings(lookup,warnings);var rows=new ArrayList<Row>();
         String name=strings.resolve(GameScript.value(fields,"name"));if(name.isBlank())name=path.substring(path.lastIndexOf('/')+1);
+        if(path.endsWith(".chr")){
+            String job=strings.resolve(GameScript.value(fields,"growtype name"));
+            if(!job.isBlank()&&!job.startsWith("<"))name=job;
+            return new GameItemInfo(name,"","角色",0,List.of(),"",List.copyOf(warnings),new Tooltip(name,false,false,List.of()));
+        }
         String type=GameScript.flag(GameScript.value(fields,"equipment type"));type=switch(type){case "weapon"->"武器";case "coat avatar"->"上衣装扮";case "pants avatar"->"下装装扮";case "skin avatar"->"皮肤装扮";case "hair avatar"->"头发装扮";case "shoes avatar"->"鞋子装扮";case "cap avatar"->"帽子装扮";case "face avatar"->"脸部装扮";case "belt avatar"->"腰部装扮";case "neck avatar"->"胸部装扮";case "title name"->"称号";case ""->path.endsWith(".skl")?"技能":"物品";default->type;};
+        if(path.endsWith(".stk"))type=switch(GameScript.flag(GameScript.value(fields,"stackable type"))){
+            case "material"->"普通材料";case "waste"->"消耗品";case "throw"->"投掷道具";case "quest"->"任务道具";default->"道具";};
         int maximum=Math.max(1,GameScript.integer(GameScript.value(fields,"maximum level"),1));int chosen=Math.max(1,Math.min(level,maximum));
         boolean skill=path.endsWith(".skl");
         var values=new LinkedHashMap<String,String>();
@@ -51,7 +88,10 @@ public record GameItemInfo(String name,String english,String type,int rarity,Lis
                 }) {
                     double a=Double.parseDouble(f.values().get(0)),b=Double.parseDouble(f.values().get(1));
                     value=String.format(Locale.ROOT,"%.0f",maximum==1?a:a+(b-a)*(chosen-1)/(maximum-1));
-                }else if(!f.values().get(0).equals(f.values().get(1)))value+="（配置范围）";
+                }else{
+                    String first=f.values().get(0),last=f.values().get(1);
+                    value=first.equals(last)?first:first+" ～ "+last+"（配置范围）";
+                }
             }
             rows.add(new Row(label,value));
             values.putIfAbsent(f.tag(),value);
@@ -66,9 +106,9 @@ public record GameItemInfo(String name,String english,String type,int rarity,Lis
         boolean condition=false;var conditions=new StringJoiner("\n");
         for(var f:fields){if(f.tag().equals("if")||f.tag().equals("then")){condition=true;conditions.add("["+f.tag()+"]");}else if(f.tag().equals("/then")){condition=false;}else if(condition&&!f.tag().startsWith("/"))conditions.add("["+f.tag()+"] "+strings.resolve(f.text()));}
         if(conditions.length()>0)explanation.add("配置触发条件\n"+conditions);
-        boolean setItem=!GameScript.value(fields,"set name").isBlank();
+        boolean setItem=setItem(fields);
         var tooltip=skill?skillTooltip(name,chosen,fields,values,descriptions):itemTooltip(path,name,type,values,descriptions,setItem);
-        return new GameItemInfo(name,strings.resolve(GameScript.value(fields,"name2")),type,GameScript.integer(GameScript.value(fields,"rarity"),0),List.copyOf(rows),explanation.toString(),List.copyOf(new LinkedHashSet<>(warnings)),tooltip);
+        return new GameItemInfo(name,strings.resolve(GameScript.value(fields,"name2")),type,GameScript.integer(GameScript.value(fields,"rarity"),0),List.copyOf(rows),explanation.toString(),List.copyOf(new LinkedHashSet<>(warnings)),tooltip,itemNameRgb(fields));
     }
 
     private static Tooltip skillTooltip(String name,int level,List<GameScript.Field> fields,Map<String,String> values,Map<String,String> descriptions) {
@@ -82,7 +122,8 @@ public record GameItemInfo(String name,String english,String type,int rarity,Lis
         if(!castLabel.isEmpty()||!mp.isEmpty())lines.add(new TooltipLine(castLabel,mp.isEmpty()?"":"MP "+mp,Ink.NORMAL));
         String cooldown=values.getOrDefault("cool time","");
         if(!cooldown.isEmpty())lines.add(new TooltipLine("冷却时间："+seconds(cooldown),"",Ink.NORMAL));
-        String command=descriptions.getOrDefault("command key explain","");
+        String command=descriptions.getOrDefault("command key explain","")
+                .replaceFirst("^(?:操作指令|操作命令|커맨드|Command)\\h*[:：]\\h*","").strip();
         if(!command.isEmpty()){
             if(!command.startsWith("操作指令"))command="操作指令："+command;
             lines.add(new TooltipLine(command,"",Ink.NORMAL));
@@ -100,7 +141,11 @@ public record GameItemInfo(String name,String english,String type,int rarity,Lis
             lines.add(new TooltipLine(weight.isEmpty()?"":scaled(weight,3,"kg"),price.isEmpty()?"":gold(price),Ink.NORMAL));
         }
         String subtype=itemSubtype(path);
-        String slot=switch(type){case "coat" -> "上衣";case "pants" -> "下装";case "shoulder" -> "护肩";case "belt" -> "腰带";case "shoes" -> "鞋";default -> type;};
+        String slot=switch(type){
+            case "coat","jacket" -> "上衣";case "pants" -> "下装";case "shoulder" -> "护肩";
+            case "belt" -> "腰带";case "shoes" -> "鞋";case "amulet" -> "项链";case "ring" -> "戒指";
+            case "wrist" -> "手镯";default -> type;
+        };
         lines.add(new TooltipLine(subtype,slot,Ink.NORMAL));
         String durability=values.getOrDefault("durability","");
         if(!durability.isEmpty())lines.add(new TooltipLine("耐久度 "+durability,"",Ink.NORMAL));

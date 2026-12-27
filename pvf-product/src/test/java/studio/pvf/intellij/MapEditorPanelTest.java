@@ -9,6 +9,66 @@ import static org.junit.jupiter.api.Assertions.*;
 import static studio.pvf.intellij.DungeonEditorPanelTest.find;
 
 class MapEditorPanelTest {
+    @Test void aDirectMapStartsInTheSceneAndToolsOpenOnDemandWithoutTouchingTheSource()throws Exception{
+        SwingUtilities.invokeAndWait(()->{
+            try{
+                var h=new Harness();String source=h.text;
+                var scene=new SceneCanvas();h.panel.attach(scene);
+                var shelf=find(h.panel,"map-quick-edit",JPanel.class);
+                var library=find(h.panel,"map-library",JPanel.class);
+                var inspector=find(h.panel,"map-inspector",JScrollPane.class);
+                assertTrue(shelf.isVisible());assertFalse(library.isVisible());assertFalse(inspector.isVisible());
+                assertNotNull(scene.roomOverlay,"Standalone MAP uses the same selection treatment as DGN");
+                assertNotNull(scene.world,"No NPK still allows working at the MAP coordinates");
+                assertNotNull(h.panel.selection());
+                h.click("map-show-assets");assertTrue(library.isVisible());
+                h.click("map-show-properties");assertTrue(inspector.isVisible());assertFalse(library.isVisible());
+                h.click("map-scene");assertFalse(inspector.isVisible());
+                h.click("map-preview");
+                assertNull(scene.interaction);assertFalse(shelf.isVisible());
+                h.click("map-preview");assertNotNull(scene.interaction);
+                h.click("map-grid");
+                assertEquals(source,h.text);
+                find(h.panel,"map-prop-x",JTextField.class).setText("144");
+                assertFalse(h.panel.finishEditing());
+                h.click("map-preview");assertFalse(find(h.panel,"map-preview",JToggleButton.class).isSelected());
+                assertTrue(shelf.isVisible());assertNull(scene.interaction,"pending text blocks dragging another object");
+                h.click("map-revert-properties");assertTrue(h.panel.finishEditing());
+                assertNotNull(scene.interaction);
+                assertEquals("100",find(h.panel,"map-prop-x",JTextField.class).getText());
+                assertEquals(source,h.text);
+            }catch(Exception e){throw new AssertionError(e);}
+        });
+    }
+    @Test void editingTheMapShelfUsesTheNativeDocumentAndFollowsTheNewCopy()throws Exception{
+        SwingUtilities.invokeAndWait(()->{
+            try{
+                var h=new Harness();
+                var original=h.panel.selection();assertNotNull(original);
+                h.click("map-clone-entry");
+                assertEquals(1,h.panel.selection().recordOrdinal());
+                find(h.panel,"map-prop-x",JTextField.class).setText("261");
+                h.click("map-apply-properties");
+                var entries=MapDocument.parse("map/a.map",h.text).entries();
+                assertEquals(100,entries.getFirst().x());assertEquals(261,entries.getLast().x());
+                assertTrue(h.text.contains("[unknown] @9(77) // preserve"));
+            }catch(Exception e){throw new AssertionError(e);}
+        });
+    }
+    @Test void mapAttributesUseConstrainedOptionsAndKeepRawTokensUntilCommit()throws Exception{
+        SwingUtilities.invokeAndWait(()->{try{
+            var h=new Harness();
+            h.text="[NPC] 4 `[right]` 166 220 0 [/NPC]\n[unknown] @9(50) // preserve\n";
+            h.install();h.panel.selectEntry(MapDocument.parse("map/a.map",h.text).entries().getFirst().id());
+            h.click("map-show-properties");
+            var choices=find(h.panel,"map-prop-facing",JComboBox.class);
+            assertEquals(2,choices.getItemCount());assertEquals("right",choices.getSelectedItem());
+            choices.setSelectedItem("left");assertTrue(h.text.contains("`[right]`"));assertFalse(h.panel.finishEditing());
+            h.click("map-apply-properties");
+            assertTrue(h.text.contains("`[left]` 166 220 0"));assertTrue(h.text.contains("[unknown] @9(50) // preserve"));
+            assertTrue(h.panel.finishEditing());
+        }catch(Exception error){throw new AssertionError(error);}});
+    }
     static class Harness {
         String text="[tile] `a.til` [/tile]\n[passive object] 1 100 120 5 [/passive object]\n[unknown] @9(77) // preserve\n";
         MapEditorPanel panel; List<String> opened=new ArrayList<>(); long version=1;
@@ -124,6 +184,16 @@ class MapEditorPanelTest {
             h.panel.selectEntry(null);h.panel.restoreState(state);assertNotNull(h.panel.selection());
             h.text=h.text.replace("100","200");h.install();h.panel.restoreState(state);assertNull(h.panel.selection());
         }catch(Exception e){throw new RuntimeException(e);}});
+    }
+    @Test void openingAMapFirstUsedByADungeonSelectsANewDefaultButDoesNotReuseInvalidRestores()throws Exception{
+        SwingUtilities.invokeAndWait(()->{try{
+            var h=new Harness();var saved=h.panel.captureState();
+            h.text=h.text.replace("100","201");h.install();
+            assertNull(h.panel.selection());h.panel.attach(new SceneCanvas());
+            assertNotNull(h.panel.selection());
+            var restored=new Harness();restored.text=h.text;restored.install();restored.panel.restoreState(saved);
+            restored.panel.attach(new SceneCanvas());assertNull(restored.panel.selection());
+        }catch(Exception e){throw new AssertionError(e);}});
     }
     @Test void deletingAnIdenticalRecordInCodeCannotReuseItsOldSelection()throws Exception{
         SwingUtilities.invokeAndWait(() -> {try{var h=new Harness();h.text="[passive object] 1 100 120 0 1 100 120 0 [/passive object]";h.install();h.panel.selectSourceOffset(h.text.indexOf("100"));h.text=h.text.replaceFirst("1 100 120 0 ","");h.install();assertNull(h.panel.selection());}catch(Exception e){throw new RuntimeException(e);}});

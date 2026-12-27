@@ -35,6 +35,8 @@ tasks.jar {
 }
 
 val assembler = sourceSets.create("assembler")
+// The assembler also generates main resources, so depend only on the compiled classes for the icon.
+assembler.compileClasspath += files(tasks.compileJava.flatMap { it.destinationDirectory })
 dependencies.add(assembler.compileOnlyConfigurationName, files(sdkDirectory.map {
     listOf(file("$it/lib/platform-loader.jar"), file("$it/lib/annotations.jar"))
 }))
@@ -60,7 +62,17 @@ tasks.processResources {
 }
 
 val nativeDirectory = layout.buildDirectory.dir("native-launcher")
+val nativeIcon = nativeDirectory.map { it.file("PVFStudioV2.ico") }
+val renderLauncherIcon = tasks.register<JavaExec>("renderLauncherIcon") {
+    classpath = assembler.output + sourceSets.main.get().runtimeClasspath
+    mainClass.set("studio.pvf.intellij.LauncherIcon")
+    jvmArgs("-Djava.awt.headless=true")
+    args(nativeIcon.get().asFile.absolutePath)
+    outputs.file(nativeIcon)
+}
 val nativeLauncher = tasks.register<Exec>("buildWindowsLauncher") {
+    dependsOn(renderLauncherIcon)
+    inputs.file(nativeIcon)
     inputs.dir(rootProject.file("tools/windows/launcher"))
     inputs.file(rootProject.file("tools/build-launcher.ps1"))
     inputs.property("version", project.version.toString())

@@ -16,16 +16,6 @@ final class Act1GunnerAdvancedFire {
             PO+"animation/napalmbombarea1.ani",PO+"animation/napalmbombarea2.ani",
             PO+"animation/napalmbombareafire1.ani",PO+"animation/napalmbombareafire2.ani");
     private Act1GunnerAdvancedFire(){}
-    /** 0x5AB040 propagates the Napalm projectile's pitch to its two tail creators. */
-    static ParticleScript particleScript(String path,ParticleScript s){
-        boolean trail=path.equals(PO+"particle/napalmbombfire.ptl")||path.equals(PO+"particle/napalmbombfirelight.ptl");
-        boolean ground=path.equals(PO+"particle/napalmbombareafirelight.ptl");
-        if((!trail&&!ground)||s.passive())return s;
-        var angles=trail?new ParticleScript.Vec(s.angles().x(),-30,s.angles().z()):s.angles();
-        var warnings=ground?s.warnings().stream().filter(w->!w.equals("瞬时无限粒子按预览上限显示")).toList():s.warnings();
-        return new ParticleScript(s.position(),s.axes(),s.term(),s.changing(),s.gravity(),angles,s.life(),s.landing(),s.alphaStart(),s.alphaEnd(),s.frequency(),ground?1:s.maximum(),s.createTime(),s.area(),s.areaAngles(),s.rangeType(),s.horizontalRange(),s.verticalRange(),s.random(),s.inOrder(),s.passive(),s.layer(),s.objects(),warnings);
-    }
-
     /** Display the original fire IMG colors for the stock Napalm tint, retaining alpha and blend. */
     static ResourceScript.Frame napalmFrame(String path,ResourceScript.Frame frame){
         boolean napalm=NAPALM_TRACKS.contains(path)||NAPALM_PARTICLES.contains(path);
@@ -33,7 +23,7 @@ final class Act1GunnerAdvancedFire {
         return frame.withRgb(255,255,255);
     }
 
-    static ResourceScript.Animation particleVisual(String path,ResourceScript.Animation animation){
+    static ResourceScript.Animation particleTint(String path,ResourceScript.Animation animation){
         if(!NAPALM_PARTICLES.contains(path))return animation;
         return new ResourceScript.Animation(animation.loop(),animation.frames().stream().map(frame->napalmFrame(path,frame)).toList(),
                 animation.warnings());
@@ -101,8 +91,9 @@ final class Act1GunnerAdvancedFire {
         long life=Act1SkillSequence.levelValue(f,level,6,0,1000,20000);double explosion=Act1SkillSequence.levelValue(f,level,1,0,1,1000)/300.0,diameter=Act1SkillSequence.levelValue(f,level,2,0,1,1500);
         if(life<1000||explosion<=0||diameter<=0){b.valid=false;return;}long end=impact+life;var motion=new SkillMotion(fire,flight,vx,0,vz,0,height);double ground=x+motion.offsetAt(impact);
         b.visuals.add(muzzle);
-        b.emitter(PO+"particle/napalmbombfire.ptl","地狱烈炎 · 火球尾焰",fire,flight,20,x,0,0,explosion,motion);
-        b.emitter(PO+"particle/napalmbombfirelight.ptl","地狱烈炎 · 火球光",fire,flight,20,x,0,0,explosion,motion);
+        // The projectile passes its actual pitch (including edits) to both flight attachments.
+        b.emitter(PO+"particle/napalmbombfire.ptl","地狱烈炎 · 火球尾焰",fire,flight,20,x,0,0,explosion,motion,tail -> tail.withPitch(p.angles().y()));
+        b.emitter(PO+"particle/napalmbombfirelight.ptl","地狱烈炎 · 火球光",fire,flight,20,x,0,0,explosion,motion,tail -> tail.withPitch(p.angles().y()));
         for(String suffix:List.of("","dodge"))b.visual(PO+"animation/napalmbombexplosion"+suffix+".ani","地狱烈炎 · 落地爆炸"+suffix,3501,impact,impact+400,ground,0,null,explosion);
         var fade=new Act1SkillSequence.VisualStyle(null,0,List.of(new Act1SkillSequence.VisualKeyframe(0,1,0),new Act1SkillSequence.VisualKeyframe(1000,1,1),new Act1SkillSequence.VisualKeyframe(life-1000,1,1),new Act1SkillSequence.VisualKeyframe(life,1,0)));
         for(int i=1;i<=2;i++)b.visual(PO+"animation/napalmbombarea"+i+".ani","地狱烈炎 · 燃烧地面 "+i,i-1,impact,end,ground,0,null,diameter/450,fade,List.of());
@@ -111,7 +102,7 @@ final class Act1GunnerAdvancedFire {
             double dx=(i%3-1)*diameter*.25,dy=(i/3-1)*diameter*.06;long delay=Math.round(2*Math.hypot(dx,dy/.29));
             // 0x5AAC40 creates paired AreaFire animations once, delayed by twice the radial distance.
             for(int layer=1;layer<=2;layer++)b.visual(PO+"animation/napalmbombareafire"+layer+".ani","地狱烈炎 · 扩散火焰 "+i+"/"+layer,3502+layer,impact+delay,impact+delay+640,ground+dx,dy,null,.85);
-            b.emitter(PO+"particle/napalmbombareafirelight.ptl","地狱烈炎 · 地面火星 "+i,impact,life-1500,2,ground+dx,dy,0,1,null);
+            b.emitter(PO+"particle/napalmbombareafirelight.ptl","地狱烈炎 · 地面火星 "+i,impact,life-1500,2,ground+dx,dy,0,1,null,ParticleScript::singleObject);
         }
         // 0x5AA450 halves the configured ground diameter. 0x5AA390 admits grounded targets only;
         // 0x5AA8D0 applies the next ground hit after the configured delay.
@@ -224,7 +215,20 @@ final class Act1GunnerAdvancedFire {
         long pose(String key,long start,Long stop,SkillMotion motion)throws IOException{var frames=frames(key);if(frames.isEmpty())valid=false;long finish=stop==null?start+frames.stream().mapToLong(ResourceScript.Frame::delay).sum():stop;poses.add(new Act1SkillSequence.Pose(key,start,finish,null,false,motion));end=Math.max(end,finish);return finish;}
         void visual(String path,String label,int layer,long start,long stop,double x,double y,SkillMotion motion,double scale)throws IOException{visual(path,label,layer,start,stop,x,y,motion,scale,Act1SkillSequence.VisualStyle.DEFAULT,List.of());}
         void visual(String path,String label,int layer,long start,long stop,double x,double y,SkillMotion motion,double scale,Act1SkillSequence.VisualStyle style,List<Integer> variations)throws IOException{String text=lookup.read(path);if(text==null||ResourceScript.animation(text).frames().isEmpty())valid=false;visuals.add(new Act1SkillSequence.Visual(path,label,layer,start,stop,x,y,motion,scale,true,style,variations));end=Math.max(end,stop);}
-        void emitter(String path,String label,long start,long duration,double frequency,double x,double y,double z,double scale,SkillMotion motion)throws IOException{String text=lookup.read(path);if(text==null){valid=false;return;}var p=ParticleScript.parse(text);emitters.add(new SkillParticleEmitter(path,label,start,duration,frequency,x,y,z,Double.NaN,scale,true,1,false,motion));end=Math.max(end,start+duration+SkillParticleEmitter.tail(p));}
+        void emitter(String path,String label,long start,long duration,double frequency,double x,double y,double z,
+                     double scale,SkillMotion motion)throws IOException {
+            emitter(path,label,start,duration,frequency,x,y,z,scale,motion,java.util.function.UnaryOperator.identity());
+        }
+        void emitter(String path,String label,long start,long duration,double frequency,double x,double y,double z,
+                     double scale,SkillMotion motion,java.util.function.UnaryOperator<ParticleScript> launch)throws IOException {
+            String text=lookup.read(path);
+            if(text==null){valid=false;return;}
+            var script=ParticleScript.parse(text);
+            if(!script.passive())script=launch.apply(script);
+            emitters.add(new SkillParticleEmitter(path,label,start,duration,frequency,x,y,z,Double.NaN,scale,true,1,false,motion)
+                    .withScript(script));
+            end=Math.max(end,start+duration+SkillParticleEmitter.tail(script));
+        }
         Act1SkillSequence finish(){if(!valid||poses.isEmpty()||end>60000)return null;long actorEnd=poses.get(poses.size()-1).end();if(actorEnd<end){SkillMotion m=poses.get(poses.size()-1).motion();if(m!=null)m=new SkillMotion(end,0,0,0,m.offsetAt(actorEnd));poses.add(new Act1SkillSequence.Pose("waiting motion",actorEnd,end,null,false,m));}return new Act1SkillSequence(List.copyOf(poses),List.copyOf(visuals),List.copyOf(emitters),note,List.copyOf(areas));}
     }
 }

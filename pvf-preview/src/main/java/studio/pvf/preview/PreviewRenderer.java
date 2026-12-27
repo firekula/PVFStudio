@@ -84,7 +84,7 @@ public final class PreviewRenderer {
     public static AffineTransform transform(ResourceScript.Frame frame, int width, int height, int trimX, int trimY) {
         return transform(frame, trimX, trimY, false);
     }
-    private static AffineTransform transform(ResourceScript.Frame frame, int trimX, int trimY, boolean mirrored) {
+    static AffineTransform transform(ResourceScript.Frame frame, int trimX, int trimY, boolean mirrored) {
         AffineTransform transform = new AffineTransform();
         // 0x82C160 supplies -IMAGE_POS as pivot: rotate/scale around the actor's origin, including trim.
         transform.rotate(frame.rotation());

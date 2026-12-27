@@ -13,19 +13,6 @@ final class Act1GunnerSupplement {
     private static final String ROOT="character/gunner/",EFFECT=ROOT+"effect/animation/";
     private record Weapon(int type,int attackSpeed,List<GameScript.Field> fields){}
     private Act1GunnerSupplement(){}
-    /** CNGunnerBullet::update 0x5A8F80 removes a BBQ bullet after its 50ms target-contact event. */
-    static ParticleScript particleScript(String path,ParticleScript s){
-        if(!path.equals(ROOT+"particle/subweapon/gatlingaerial.ptl")||!s.passive()||s.objects().size()!=1||s.objects().get(0).index()!=22217)return s;
-        return new ParticleScript(s.position(),s.axes(),s.term(),s.changing(),s.gravity(),s.angles(),s.life()>0?Math.min(50,s.life()):50,s.landing(),s.alphaStart(),s.alphaEnd(),s.frequency(),s.maximum(),s.createTime(),s.area(),s.areaAngles(),s.rangeType(),s.horizontalRange(),s.verticalRange(),s.random(),s.inOrder(),s.passive(),s.layer(),s.objects(),s.warnings());
-    }
-    /** This stock projectile's +45-degree game rotation faces up; Java2D's screen angle has the opposite sign. */
-    static ResourceScript.Animation particleVisual(String owner,String path,ResourceScript.Animation animation){
-        if(!owner.equals("passiveobject/character/gunner/subweaponbulletgatlingaerial.obj")||!path.equals("passiveobject/character/gunner/animation/subweaponbulletgatlingup.ani")||animation.frames().size()!=1)return animation;
-        var frame=animation.frames().get(0);
-        if(!frame.image().equalsIgnoreCase("Character/Gunner/Effect/Bullet/Gatling.img")||Math.abs(frame.rotation()-Math.PI/4)>.00001)return animation;
-        return new ResourceScript.Animation(animation.loop(),List.of(frame.withRotation(-frame.rotation())),animation.warnings());
-    }
-
     static Act1SkillSequence find(String path,String text,GameScript.Lookup lookup,Map<String,String> actions,int level,String choice,String weaponPath)throws IOException{
         return find(path,text,lookup,actions,level,choice,weaponPath,Act1BuffCast::stockHeight);
     }
@@ -191,7 +178,9 @@ final class Act1GunnerSupplement {
         var parsed=ParticleScript.parse(ptl);
         if(!parsed.passive()||parsed.frequency()!=-1||parsed.maximum()!=1||parsed.objects().size()!=1||parsed.objects().get(0).index()!=22217
                 ||Act1SkillSequence.objectMotions(lookup,22217).isEmpty())return null;
-        emitters.add(new SkillParticleEmitter(bullet,"BBQ · 斜向弹道",fire,100L*count,10,148,0,155,Double.NaN,1,true));
+        // The target absorbs this shot after 50 ms. The standalone projectile has its own lifetime.
+        emitters.add(new SkillParticleEmitter(bullet,"BBQ · 斜向弹道",fire,100L*count,10,148,0,155,Double.NaN,1,true)
+                .withScript(parsed.withLifetimeCap(50)));
         // The shell PTL keeps its native five-per-second cadence until the last shot.
         emitters.add(new SkillParticleEmitter(shell,"BBQ · 弹壳",fire,Math.max(1,100L*(count-1)+1),0,79,0,86,Double.NaN,1,true));
         return finish(poses,visuals,emitters,lookup,actions,end,note+"命中分支假设首个攻击帧抓到可抓取且存活的目标，等待 200ms 后向上射击；枪口随机变体固定交替，随机偏移取中心，目标受击与伤害不在无目标预览中执行");
@@ -237,7 +226,7 @@ final class Act1GunnerSupplement {
 
     private static Act1SkillSequence finish(ArrayList<Act1SkillSequence.Pose> poses,ArrayList<Act1SkillSequence.Visual> visuals,ArrayList<SkillParticleEmitter> emitters,GameScript.Lookup lookup,Map<String,String> actions,long end,String note)throws IOException{
         long finish=end;for(var v:visuals)finish=Math.max(finish,v.end());
-        for(var e:emitters)finish=Math.max(finish,e.start()+e.emitFor()+SkillParticleEmitter.tail(particleScript(e.path(),ParticleScript.parse(lookup.read(e.path())))));
+        for(var e:emitters)finish=Math.max(finish,e.start()+e.emitFor()+SkillParticleEmitter.tail(e.script(lookup)));
         if(finish>end&&actions.containsKey("waiting motion"))poses.add(new Act1SkillSequence.Pose("waiting motion",end,finish));
         return new Act1SkillSequence(List.copyOf(poses),List.copyOf(visuals),List.copyOf(emitters),note);
     }

@@ -21,7 +21,9 @@ public final class ScenePreview {
     public List<MonsterAppearance> appearanceChoices(){return appearanceChoices;}
     public boolean hasPartStages(){return appearanceChoices.size() > 1;}
     private final List<LaunchedObject> projectiles = new ArrayList<>();
-    private record LaunchedObject(Emitter emitter, long release, long cycle) {}
+    private record LaunchedObject(Emitter emitter,long release,long cycle,long from,long until){
+        LaunchedObject(Emitter emitter,long release,long cycle){this(emitter,release,cycle,0,Long.MAX_VALUE);}
+    }
     private final SpriteInkBounds ink=new SpriteInkBounds();
     private final Map<String,NpkResources.Sprite> interfaceLabels=new HashMap<>();
     private final Map<Integer,MonsterArmor.State> armorStates = new HashMap<>();
@@ -61,6 +63,7 @@ public final class ScenePreview {
     private long cacheBytes;
     private int tileCount;
     private int particleDefinitions;
+    private ParticleScript sourceEmitter;
 
     private ScenePreview(TextLookup lookup, SpriteLookup sprites, int[] variants, Rectangle2D bounds,
                          List<Rectangle2D.Double> movable, boolean expandBounds) {
@@ -83,6 +86,7 @@ public final class ScenePreview {
             scene.chapterTwo=chapterTwo;
             scene.scripts.put(path + "\0" + path, new Resolved(path, text));
             EmitterVisual visual = scene.loadEmitter(new Resolved(path, text), 0, false, new HashSet<>());
+            scene.sourceEmitter=visual.script();
             scene.emitters.add(new Emitter(visual, p.x(), p.y(), p.z(), false, -1, path.hashCode()));
             return scene;
         }
@@ -208,36 +212,236 @@ public final class ScenePreview {
         try{
             scene.actionInfo=ActorActionInfo.read(path,text,motion,scene.entities.get(0).animations(),
                     body==null?"":body.path(),lookup);
-            if(body!=null && motion.tag().equals("attack motion"))
+            if(body!=null && motion.tag().equals("attack motion")){
+                if(!chapterTwo && kind==EntityScript.Kind.MONSTER && registrations.size()==1)
+                    scene.loadNativeAttack(id,path,motion,body,GameScript.values(GameScript.fields(text),"int data"));
                 scene.loadAttackProjectiles(path,text,motion.ordinal(),body);
+            }
         }catch(IOException failure){scene.warn("动作资料："+failure.getMessage());}
         scene.fitActor(kind);
         return scene;
     }
 
+    private int nativeEvents;
+    private final Map<LaunchedObject,NativeAttackEvents.Event> origins=new java.util.IdentityHashMap<>();
+    private final Map<NativeAttackEvents.Event,String> periodic=new HashMap<>();
+
+    public int nativeEventCount(){return nativeEvents;}
+
+    private void loadNativeAttack(int id,String owner,CompositionChoice motion,Track body,List<String> parameters) {
+        for(var source:NativeAttackEvents.select(id,owner,motion.ordinal(),motion.reference())){
+            try{
+                var event=source.bind(parameters);
+                if(event.frame()>=body.timeline().frameCount())throw new IOException("触发帧超出动作");
+                long release=body.timeline().frameStart(event.frame());
+                var spawn=entities.get(0).spawn();
+                double x=spawn.x()+event.x(),y=spawn.y()+event.y(),z=spawn.z()+event.z();
+                long cycle=body.timeline().duration();
+                var links=new ArrayList<ActorActionInfo.Link>();
+                String title;
+                if(event.type().equals("ani")){
+                    var parts=new ArrayList<IdlePart>();
+                    addIdlePart(parts,"",event.resource(),0);
+                    var visual=phaseVisual(ParticleScript.parse("").thrownObject(0),parts);
+                    schedule(visual,x,y,z,event,release,cycle,0,visualDuration(visual),links);
+                    title="施放特效";
+                }else{
+                    boolean mob=event.type().equals("mob");
+                    var definition=eventDefinition(event,mob,links);
+                    var ptl=event.resource().isEmpty()?new Resolved(owner,""):resolve(owner,event.resource());
+                    if(!event.resource().isEmpty())links.add(new ActorActionInfo.Link("客户端弹道",ptl.path()));
+                    var visual=mob?summon(definition):loadEmitter(ptl,0,false,new HashSet<>(),event.id());
+                    title=(mob?"召唤 #":"生成对象 #")+event.id();
+                    var script=GameScript.fields(definition.text());
+                    var primary=visual.visuals().get(0);
+                    if(primary.bodyIndex()<0)throw new IOException("对象没有可用的基础动作");
+                    var timeline=primary.timelines().get(primary.bodyIndex());
+                    long stop=Long.MAX_VALUE;
+                    var extra=GameScript.values(script,"etc motion");
+                    for(var child:NativeAttackEvents.select(event.id(),definition.path(),-1,GameScript.value(script,"basic motion"))){
+                        if(child.frame()>timeline.frameCount())continue;
+                        long at=child.frame()==timeline.frameCount()?timeline.duration():timeline.frameStart(child.frame());
+                        switch(child.type()){
+                            case "lift" -> {
+                                z+=GameScript.integer(GameScript.value(script,"floating height"),child.z());
+                                if(child.callback().equals("0x5cd690")||child.callback().equals("0x5cc6f0"))
+                                    periodic.put(event,child.callback());
+                            }
+                            case "end" -> stop=Math.min(stop,at);
+                            case "swap","add" -> {
+                                if(child.id()>=extra.size()){warn("缺少对象动作槽 "+child.id());continue;}
+                                var parts=new ArrayList<IdlePart>();
+                                String ref=extra.get(child.id()).replace('\\','/');
+                                addIdlePart(parts,definition.path(),ref.startsWith("/")?ref.substring(1):ref,0);
+                                schedule(phaseVisual(visual.script(),parts),x,y,z,event,release,cycle,at,Long.MAX_VALUE,links);
+                                if(child.type().equals("swap"))stop=Math.min(stop,at);
+                            }
+                            case "mob" -> {
+                                var actor=eventDefinition(child,true,links);
+                                var spawnEvent=new NativeAttackEvents.Event(child.frame(),child.type(),child.id(),child.x(),child.y(),
+                                        child.z(),child.face(),child.resource(),child.site(),child.parameter(),event.targeted(),child.callback());
+                                schedule(summon(actor),x+child.x(),y+child.y(),z+child.z(),spawnEvent,release,cycle,at,Long.MAX_VALUE,links);
+                                title+=" → 对象第 "+child.frame()+" 帧（+"+at+" ms）召唤 #"+child.id();
+                            }
+                        }
+                    }
+                    schedule(visual,x,y,z,event,release,cycle,0,stop,links);
+                }
+                nativeEvents++;
+                actionInfo=actionInfo.withProjectile(links,"客户端回调 "+event.site()+" · 动作帧索引 "+event.frame()
+                        +" · "+release+" ms · "+title+" · 相对位置 ("+(int)(x-spawn.x())+", "+(int)(y-spawn.y())+", "+(int)(z-spawn.z())+")\n");
+            }catch(IOException failure){warn("客户端事件 "+source.site()+"："+failure.getMessage());}
+        }
+        if(nativeEvents>0)actionInfo=actionInfo.withProjectile(List.of(),
+                "离线攻击分支 · 静止朝右，目标在前方 240。仅回放已核对事件，不模拟自主决策、命中和网络响应。\n");
+    }
+
+    private Resolved eventDefinition(NativeAttackEvents.Event event,boolean mob,List<ActorActionInfo.Link> links)throws IOException{
+        var kind=mob?EntityScript.Kind.MONSTER:EntityScript.Kind.PASSIVE;
+        var result=definitionFor(new EntityScript.Spawn(kind,event.id(),0,0,0,false,false,false,0));
+        links.add(new ActorActionInfo.Link((mob?"召唤怪物 #":"客户端对象 #")+event.id(),result.path()));
+        return result;
+    }
+
+    private EmitterVisual summon(Resolved definition)throws IOException{
+        var actor=EntityScript.definition(definition.text(),EntityScript.Kind.MONSTER);
+        var parts=new ArrayList<IdlePart>();
+        if(!actor.idle().isEmpty())addIdlePart(parts,definition.path(),actor.idle(),0);
+        else if(!actor.action().isEmpty())addActionParts(parts,definition.path(),actor.action());
+        return phaseVisual(ParticleScript.parse("").thrownObject(0),parts);
+    }
+
+    private EmitterVisual phaseVisual(ParticleScript script,List<IdlePart> parts)throws IOException{
+        if(parts.isEmpty())throw new IOException("没有可播放的事件动画");
+        var timelines=parts.stream().map(p->new AnimationTimeline(p.animation())).toList();
+        return new EmitterVisual(parts.get(0).path(),script,0,List.of(new ParticleVisual(
+                List.copyOf(parts),timelines,0,0,1,null)));
+    }
+
+    private static long visualDuration(EmitterVisual visual){
+        return visual.visuals().stream().flatMap(v->v.timelines().stream()).mapToLong(AnimationTimeline::duration).max().orElse(0);
+    }
+
+    private void schedule(EmitterVisual visual,double x,double y,double z,NativeAttackEvents.Event event,long release,
+                          long cycle,long from,long until,List<ActorActionInfo.Link> links){
+        for(var v:visual.visuals())for(var part:v.parts())links.add(new ActorActionInfo.Link("事件动画",part.path()));
+        var emitter=new Emitter(visual,x,y,z,event.face()==0,0,event.site().hashCode());
+        var shot=new LaunchedObject(emitter,release,cycle,from,until);
+        projectiles.add(shot);
+        origins.put(shot,event);
+    }
+
+    // A battle owns a private actor instance. Transfer its events once, so released
+    // objects keep their own transforms and clocks even after a change of pose.
+    void expandRanges(List<String> data,int slot){
+        for(var track:tracks)if(track.entity()==0)
+            for(var frame:track.animation().frames())for(var box:frame.combat().attack())
+                AttackDecision.expand(data,slot,box);
+    }
+
+    List<Battle.Effect> detachEffects()throws IOException{
+        var effects=new ArrayList<Battle.Effect>();
+        for(var shot:projectiles){
+            var e=shot.emitter();
+            var origin=origins.get(shot);
+            boolean targeted=origin!=null && origin.targeted();
+            String summon="";
+            Battle.Cloud cloud=null;
+            if(origin!=null && origin.type().equals("mob")){
+                summon=eventDefinition(origin,true,new ArrayList<>()).path();
+            }else if(origin!=null && periodic.containsKey(origin)){
+                if(shot.from()!=0)continue;
+                var definition=eventDefinition(origin,false,new ArrayList<>());
+                var fields=GameScript.fields(definition.text());
+                var data=GameScript.values(fields,"int data").stream().mapToInt(t->GameScript.integer(t,-1)).toArray();
+                var refs=GameScript.values(fields,"etc motion");
+                if(data.length<7||data[4]<=0||data[6]<=0||refs.size()<8)throw new IOException("周期对象参数不完整");
+                var phases=new ArrayList<Battle.Clip>();
+                for(int i=0;i<8;i+=2){
+                    var parts=new ArrayList<IdlePart>();
+                    for(int j=i;j<i+2;j++)addIdlePart(parts,definition.path(),refs.get(j).replaceFirst("^/",""),0);
+                    phases.add(battleClip(phaseVisual(ParticleScript.parse("").thrownObject(0),parts),0,false,e.seed(),0));
+                }
+                var bolt=loadEmitter(new Resolved(definition.path(),""),0,false,new HashSet<>(),data[0]);
+                var boltClip=battleClip(bolt,0,false,e.seed(),0);
+                var boltDef=definitionFor(new EntityScript.Spawn(EntityScript.Kind.PASSIVE,data[0],0,0,0,false,false,false,0));
+                String basic=GameScript.value(GameScript.fields(boltDef.text()),"basic motion");
+                for(var event:NativeAttackEvents.select(data[0],boltDef.path(),-1,basic)){
+                    var sprite=bolt.visuals().get(0);
+                    if(!event.type().equals("end")||sprite.bodyIndex()<0)continue;
+                    var frames=sprite.timelines().get(sprite.bodyIndex());
+                    if(event.frame()<frames.frameCount())
+                        boltClip=new Battle.Clip(frames.frameStart(event.frame()),boltClip.sample());
+                }
+                cloud=new Battle.Cloud(periodic.get(origin).equals("0x5cd690"),data[1],data[2],data[3],data[4],data[6],phases,boltClip);
+            }
+            var clip=battleClip(e.visual(),e.z(),e.mirrored(),e.seed(),shot.from());
+            long end=Math.min(shot.until(),clip.duration());
+            effects.add(new Battle.Effect(shot.release(),shot.from(),end,e.x(),e.y()+SceneCoordinates.ORIGIN_Y,e.z(),targeted,summon,cloud,clip));
+        }
+        effects.sort(Comparator.comparingLong(Battle.Effect::release));
+        projectiles.clear();origins.clear();periodic.clear();
+        return List.copyOf(effects);
+    }
+
+    private Battle.Clip battleClip(EmitterVisual visual,double height,boolean mirror,long seed,long from){
+        long duration=visual.script().life();
+        if(duration<=0)duration=from+Math.max(1,visualDuration(visual));
+        return new Battle.Clip(duration,time->{
+            var state=new ParticleRender(new ArrayList<>(),new HashMap<>(),new HashSet<>(),0,new ArrayList<>());
+            state.battle=true;
+            drawEmitter(visual,time,0,0,height,mirror,0,seed,1,false,state,"battle",from);
+            return new Battle.Picture(state.draws,state.combatLayers);
+        });
+    }
+
     private void loadAttackProjectiles(String path,String text,int ordinal,Track body) throws IOException {
-        for(var shot:EntityScript.projectiles(text,ordinal)){
+        var shots=EntityScript.projectiles(text,ordinal);
+        if(shots.isEmpty() && nativeEvents==0)warn("仅预览动作，未找到可验证的客户端事件或脚本发射记录。");
+        for(var shot:shots){
             try {
                 var frames=body.animation().frames();
-                if(shot.frame()>=frames.size())throw new IOException("释放帧超出身体 ANI：" + shot.frame());
+                // ACT1 4B6230 tests current ANI index > throw frame, not >=.
+                int first=shot.firstFrame(chapterTwo);
+                if(first>=frames.size())throw new IOException("释放帧超出身体 ANI：" + shot.frame());
                 long release=0;
-                for(int i=0;i<shot.frame();i++)release+=Math.max(0,frames.get(i).delay());
-                var trajectory=resolve(path,shot.trajectory());
+                for(int i=0;i<first;i++)release+=Math.max(0,frames.get(i).delay());
+                boolean placed=shot.trajectory().isEmpty();
+                if(chapterTwo&&(placed||shot.global()))throw new IOException("该章节的对象初始化方式未核实");
+                var trajectory=placed?new Resolved(path,""):resolve(shot.global()?"":path,shot.trajectory());
+                if(shot.repeats()>1)warn("重复攻击取决于客户端状态切换，仅展示本次释放");
+                if(placed)warn("无 PTL，展示被动对象初始位置和基础动作，未执行对象专属逻辑");
                 var visual=loadEmitter(trajectory,0,false,new HashSet<>(),shot.object());
                 var spawn=entities.get(0).spawn();
-                var emitter=new Emitter(visual,spawn.x()+shot.x(),spawn.y()+shot.y(),spawn.z()+shot.z(),false,0,path.hashCode());
+                var emitter=new Emitter(visual,spawn.x()+shot.x(),spawn.y()+shot.y(),spawn.z()+shot.z(),shot.reverse(),0,path.hashCode());
                 projectiles.add(new LaunchedObject(emitter,release,body.timeline().duration()));
                 var links=new ArrayList<ActorActionInfo.Link>();
-                links.add(new ActorActionInfo.Link("弹道 PTL",trajectory.path()));
+                if(!placed)links.add(new ActorActionInfo.Link("弹道 PTL",trajectory.path()));
                 var obj=definitionFor(new EntityScript.Spawn(EntityScript.Kind.PASSIVE,shot.object(),0,0,0,false,false,false,0));
-                links.add(new ActorActionInfo.Link("投射物 #"+shot.object(),obj.path()));
+                links.add(new ActorActionInfo.Link((placed?"放置物 #":"投射物 #")+shot.object(),obj.path()));
                 for(var segment:visual.visuals())for(var part:segment.parts())
                     links.add(new ActorActionInfo.Link("投射物 ANI",part.path()));
-                actionInfo=actionInfo.withProjectile(links,"释放帧 "+shot.frame()+" · "+release+" ms · 投射物 #"+shot.object()+"\n");
+                actionInfo=actionInfo.withProjectile(links,"释放帧索引 "+first+" · "+release+" ms · "+(placed?"放置物 #":"投射物 #")+shot.object()+"\n");
             } catch(IOException failure) {warn("投射物 #"+shot.object()+"："+failure.getMessage());}
         }
     }
 
+    /** Standalone PTL only. Embedded particle effects do not determine their host scene's clock. */
+    public ParticleScript sourceEmitter(){return sourceEmitter;}
+
+    /** Only the body animation is speed-scaled. A released PTL owns its own clock. */
+    public long lastProjectileTime(int percent){
+        long end=0;
+        for(var shot:projectiles){
+            var script=shot.emitter().visual().script();
+            long life=script.life();
+            if(life==0)life=shot.from()+visualDuration(shot.emitter().visual());
+            life=Math.min(life,shot.until());
+            long start=Math.round(shot.release()*100.0/Math.max(1,percent));
+            if(life>0)end=Math.max(end,life>Long.MAX_VALUE-start?Long.MAX_VALUE:start+life);
+        }
+        return end;
+    }
     public ActorActionInfo actionInfo(){return actionInfo;}
     /** An actor pose has a master ANI. A room or particle scene has independent tracks. */
     public boolean isActionPreview(){return actionPreview;}
@@ -289,6 +493,12 @@ public final class ScenePreview {
                 }catch(IOException e){warn(track.path()+"："+e.getMessage());}
             }
         }
+        if(extent==null){
+            for(var track:tracks){
+                var boxes=CombatDebug.collisionOnlyBounds(track.animation(),track.x(),track.y(),track.mirrored());
+                if(boxes!=null)extent=extent==null?boxes:extent.createUnion(boxes);
+            }
+        }
         if(extent==null)return;
         double envelope=kind==EntityScript.Kind.MONSTER?1.5:1;
         double left=Math.min(-8,extent.getMinX())*envelope-2,top=Math.min(-8,extent.getMinY())*envelope-2;
@@ -298,12 +508,14 @@ public final class ScenePreview {
         for(var shot:projectiles){
             var e=shot.emitter();
             long span=e.visual().script().life();
-            if(span<=0)span=Math.max(1,shot.cycle());
+            if(span<=0)span=Math.max(1,Math.max(shot.cycle(),visualDuration(e.visual())));
+            span=Math.min(span+shot.from(),shot.until());
+            if(span<=shot.from())continue;
             for(int step=0;step<=8;step++){
-                long age=(long)((span-1)*(step/8.0));
+                long age=shot.from()+(long)((span-shot.from()-1)*(step/8.0));
                 var state=new ParticleRender(new ArrayList<>(),new HashMap<>(),new HashSet<>(),0,new ArrayList<>());
                 try{
-                    drawEmitter(e.visual(),age,e.x(),e.y(),e.z(),e.mirrored(),e.entity(),e.seed(),1,false,state,"");
+                    drawEmitter(e.visual(),age,e.x(),e.y(),e.z(),e.mirrored(),e.entity(),e.seed(),1,false,state,"",shot.from());
                     for(var draw:state.draws){
                         var rect=ink.of(draw.prepared(),draw.mirrored());
                         if(!rect.isEmpty())bounds=bounds.createUnion(new Rectangle2D.Double(draw.x()+rect.getX()-2,
@@ -334,7 +546,8 @@ public final class ScenePreview {
 
     private void addGate(DungeonPreview.Gate gate) {
         int index = entities.size(); String path = "", problem = ""; List<String> animations = new ArrayList<>();
-        var spawn = new EntityScript.Spawn(EntityScript.Kind.PASSIVE, gate.objectId(), gate.position().x(), gate.position().y(), 0, false, false, false, 0);
+        var source=new SceneSource("pathgate pos",0,gate.direction().ordinal());
+        var spawn = new EntityScript.Spawn(EntityScript.Kind.PASSIVE, gate.objectId(), gate.position().x(), gate.position().y(), 0, false, false, false, 0,source);
         try {
             var catalog = catalogs.get(EntityScript.Kind.PASSIVE);
             if (catalog == null) {
@@ -359,7 +572,7 @@ public final class ScenePreview {
                     for (var animation : parts) {
                         animations.add(animation.path());
                         addTrack(animation.path(), animation.animation(), spawn.x(), SceneCoordinates.screenY(spawn.y(), 0),
-                                stage, spawn.y(), scroll, false, false, index, 0);
+                                stage, spawn.y(), scroll, false, false, index, 0,source);
                     }
                 } catch (IOException failure) { warn(path + " " + part.path() + "：" + failure.getMessage()); problem = "部分门动画未加载"; }
             }
@@ -567,6 +780,7 @@ public final class ScenePreview {
             }
             parts.sort(Comparator.comparingInt(IdlePart::layer));
             int stage = SceneScript.stage(new SceneScript.Placement("", definition.layer(), false, false, 0, 0, 0));
+            int cycle=kind==EntityScript.Kind.PASSIVE?EntityScript.sceneryCycle(resolved.text()):0;
             int period = kind == EntityScript.Kind.PASSIVE ? EntityScript.sceneryPeriod(resolved.text(), spawn.id()) : 0;
             double scroll = scrolls.getOrDefault(definition.layer(), 1.0);
             // Native creates translated animation copies at int data[0] intervals. Tile at paint time
@@ -584,6 +798,11 @@ public final class ScenePreview {
                 int loopStartFrame=part==body && bodyPhases!=null ? bodyPhases.loopStartFrame() : 0;
                 if (!actionPreview && part==body && bodyPhases!=null && bodyPhases.repeatsLastStage())
                     posed=new ResourceScript.Animation(true,posed.frames(),posed.warnings());
+                if(cycle>0&&!posed.frames().isEmpty()){
+                    double y=SceneCoordinates.screenY(spawn.y(),spawn.z())+posed.frames().get(0).y();
+                    double shift=y>=cycle?-cycle*Math.floor(y/cycle):0;
+                    if(shift!=0)posed=new ResourceScript.Animation(posed.loop(),posed.frames().stream().map(f->f.translated(0,(int)shift)).toList(),posed.warnings());
+                }
                 addTrack(part.path(), posed, spawn.x() + (spawn.mirrored() ? -part.x() : part.x()),
                     SceneCoordinates.screenY(spawn.y() + part.y(), spawn.z() + part.z()), stage, spawn.y(), scroll, false, spawn.mirrored(), index, period, spawn.source(),loopStartFrame);
                 if(tracks.size()>previous){
@@ -676,10 +895,11 @@ public final class ScenePreview {
     private EmitterVisual loadEmitter(Resolved ptl, long initial, boolean fillMap, Set<String> ancestors, int thrownId) throws IOException {
         if (ancestors.size() >= 4 || !ancestors.add(ptl.path())) throw new IOException("粒子生成器循环引用或嵌套超过 4 层：" + ptl.path());
         if (++particleDefinitions > 512) throw new IOException("粒子生成器配置超过 512 个");
-        ParticleScript script = ParticleScript.parse(ptl.text());
-        if(thrownId>=0) script=script.thrownObject(thrownId);
-        if (fillMap) script = script.fillWidth(bounds.getWidth());
+        var definitionScript = ParticleScript.parse(ptl.text());
+        if (thrownId >= 0) definitionScript = definitionScript.thrownObject(thrownId);
+        var script = fillMap ? definitionScript.fillWidth(bounds.getWidth()) : definitionScript;
         script.warnings().forEach(message -> warn(ptl.path() + "：" + message));
+        var orientation = ParticleOrientation.of(script);
         List<ParticleVisual> visuals = new ArrayList<>();
         for (var object : script.objects()) {
             List<IdlePart> parts = new ArrayList<>(); String layer = script.layer(); EmitterVisual child = null;
@@ -714,7 +934,7 @@ public final class ScenePreview {
             IdlePart actionBody=parts.isEmpty()?null:parts.get(0);
             parts.sort(Comparator.comparingInt(IdlePart::layer));
             for (var part : parts) part.animation().warnings().forEach(message -> warn(part.path() + "：" + message));
-            visuals.add(new ParticleVisual(List.copyOf(parts), parts.stream().map(part -> new AnimationTimeline(part.animation())).toList(),parts.indexOf(actionBody),
+            visuals.add(new ParticleVisual(List.copyOf(parts), parts.stream().map(part -> orientation.timeline(script, part.animation())).toList(),parts.indexOf(actionBody),
                     SceneScript.stage(new SceneScript.Placement("", layer, false, false, 0, 0, 0)), scrolls.getOrDefault(layer, 1.0), child));
         }
         if (script.objects().isEmpty()) warn(ptl.path() + "：没有粒子对象");
@@ -788,6 +1008,11 @@ public final class ScenePreview {
     /** A scrubbed frame may have DELAY 0, sharing its timestamp with the next pose. */
     public Rendered render(long milliseconds,boolean forceLoop,boolean includeConditional,ArmorMode mode,long triggeredAt,
                            int motionPercent,long hitAt,int selectedFrame)throws IOException{
+        return render(milliseconds,forceLoop,includeConditional,mode,triggeredAt,motionPercent,hitAt,selectedFrame,false);
+    }
+
+    public Rendered render(long milliseconds,boolean forceLoop,boolean includeConditional,ArmorMode mode,long triggeredAt,
+                           int motionPercent,long hitAt,int selectedFrame,boolean magnified)throws IOException{
         long poseTime=motionTime(milliseconds,motionPercent);
         if (selectedFrame>=0 && playbackTrack!=null) {
             var timeline=playbackTrack.timeline();
@@ -857,11 +1082,12 @@ public final class ScenePreview {
             var bodyPhases=phasedBodies.get(track);
             boolean phasedBody=bodyPhases!=null;
             ResourceScript.Frame frame = sampleTrack(track,index,localTime,trackLoop,pinned);
+
             String sourcePath = phasedBody ? bodyPhases.pose(index).path() : track.path();
             int sourceIndex = phasedBody ? bodyPhases.pose(index).sourceFrame() : index;
             if (phasedBody && track==playbackTrack) active.put("动作阶段时间轴",index);
             active.put(track.order() + ":" + sourcePath,sourceIndex);
-            addCombatLayer(combatLayers, frame, track.entity(), sourcePath, track.x(), track.y(), track.mirrored(), track.scroll());
+            addCombatLayer(combatLayers, frame, track.entity(), sourcePath, track.x(), track.y(), track.mirrored(), track.scroll(),track.source());
             try {
                 if(frame.image().isEmpty())continue;
                 var draw=trackDraw(track,frame,sourcePath,sourceIndex);
@@ -919,7 +1145,8 @@ public final class ScenePreview {
                 long age=Math.max(0,milliseconds-Math.round(scheduled*100.0/Math.max(1,motionPercent)));
                 long life=emitter.visual().script().life();
                 if(cast!=last && (life<=0 || age>=life))break;
-                drawEmitter(emitter.visual(),age,emitter.x(),emitter.y(),emitter.z(),false,emitter.entity(),emitter.seed()+cast,1,false,particles,"shot:"+shotIndex+":"+cast);
+                if(age<shot.from()||age>=shot.until())continue;
+                drawEmitter(emitter.visual(),age,emitter.x(),emitter.y(),emitter.z(),emitter.mirrored(),emitter.entity(),emitter.seed()+cast,1,false,particles,"shot:"+shotIndex+":"+cast,shot.from());
             }
         }
         for (int emitterIndex=0;emitterIndex<emitters.size();emitterIndex++) {
@@ -939,7 +1166,8 @@ public final class ScenePreview {
         }
         return new Rendered(List.copyOf(draws), List.copyOf(collisions), movable, bounds, milliseconds,
                 Map.copyOf(active), List.copyOf(warnings), tileCount, tracks.size(), List.copyOf(views),
-                (int) entities.stream().filter(entity -> entity.spawn().conditional()).count(), List.copyOf(objectCollisions), emitters.size()+(hitAge>=0 && hitParticles!=null?1:0), particles.count, cameraLimits, town, List.copyOf(combatLayers));
+                (int) entities.stream().filter(entity -> entity.spawn().conditional()).count(), List.copyOf(objectCollisions), emitters.size()+(hitAge>=0 && hitParticles!=null?1:0), particles.count, cameraLimits, town, List.copyOf(combatLayers),particles.sourceParticles,
+                magnified && sourceEmitter!=null && !particles.sourceParticles.isEmpty()?ParticleLight.prepare(draws):null);
     }
 
     // ACT frame change 0x981EEB and seek 0x98185C: child time is relative to the triggering body frame.
@@ -959,11 +1187,11 @@ public final class ScenePreview {
     }
 
     private void addCombatLayer(List<CombatDebug.Layer> layers, ResourceScript.Frame frame, int entity, String path,
-                                double x, double y, boolean mirrored, double scroll) {
+                                double x, double y, boolean mirrored, double scroll, SceneSource source) {
         if (frame.combat().attack().isEmpty() && frame.combat().hurt().isEmpty()) return;
         var kind = entity >= 0 && entities.get(entity).spawn().kind() == EntityScript.Kind.MONSTER
                 ? CombatDebug.Kind.ENEMY_HURT : CombatDebug.Kind.PLAYER_HURT;
-        layers.add(new CombatDebug.Layer(frame.combat(),kind,path,x,y,mirrored,scroll));
+        layers.add(new CombatDebug.Layer(frame.combat(),kind,path,x,y,mirrored,scroll,source));
     }
 
     private ResourceScript.Frame sampleTrack(Track track,int index,long time,boolean loop,boolean pinned) {
@@ -1015,6 +1243,8 @@ public final class ScenePreview {
     private final class ParticleRender {
         final List<CombatDebug.Layer> combatLayers;
         final List<Draw> draws; final Map<Integer, Rectangle2D> entityBounds; final Set<BufferedImage> images;
+        List<ParticleTimeline.Particle> sourceParticles=List.of();
+        boolean battle;
         long bytes; int count, order = tracks.size();
         ParticleRender(List<Draw> draws, Map<Integer, Rectangle2D> entityBounds, Set<BufferedImage> images, long bytes, List<CombatDebug.Layer> combatLayers) {
             this.combatLayers = combatLayers;
@@ -1023,8 +1253,13 @@ public final class ScenePreview {
     }
     private void drawEmitter(EmitterVisual emitter, long time, double x, double y, double z, boolean mirrored, int entity,
                              long seed, double opacity, boolean forceLoop, ParticleRender state,String instance) throws IOException {
+        drawEmitter(emitter,time,x,y,z,mirrored,entity,seed,opacity,forceLoop,state,instance,0);
+    }
+    private void drawEmitter(EmitterVisual emitter,long time,double x,double y,double z,boolean mirrored,int entity,
+                             long seed,double opacity,boolean forceLoop,ParticleRender state,String instance,long animationStart)throws IOException{
         if (state.count >= 8192) { warn("场景超过 8192 个活动粒子，后续未显示"); return; }
         var sampled = new ParticleTimeline(emitter.script(), seed, emitter.initial()).sample(time, x, y, z, mirrored);
+        if(emitter.script()==sourceEmitter)state.sourceParticles=sampled.particles();
         if (sampled.limited()) warn(emitter.path() + "：同时存活的粒子超过 1024 个，显示最近 1024 个");
         for (var particle : sampled.particles()) {
             NpkResources.checkInterrupted();
@@ -1035,7 +1270,7 @@ public final class ScenePreview {
             double screenY = SceneCoordinates.screenY(particle.y(), particle.z()), alpha = opacity * particle.alpha();
             for (int i = 0; i < visual.parts().size(); i++) {
                 var part=visual.parts().get(i);
-                long localTime=particle.age();
+                long localTime=Math.max(0,particle.age()-animationStart);
                 boolean trackLoop=forceLoop;
                 if(chapterTwo && part.startFrame()>=0){
                     int body=visual.bodyIndex();
@@ -1048,9 +1283,26 @@ public final class ScenePreview {
                 var timeline=visual.timelines().get(i);
                 int index=timeline.frameAt(localTime,trackLoop);
                 if(index<0)continue;
-                var frame=timeline.sample(localTime,trackLoop);
+                var pose=timeline.sample(localTime,trackLoop);
+                var frame=particle.orient(pose,mirrored);
+                // An expanding beam follows the line from its emitter. Oscillation displaces
+                // its centre but the derivative of that oscillation is not its heading.
+                if(!emitter.script().passive() && ParticleOrientation.expandingStrip(part.animation())
+                        && ParticleOrientation.of(emitter.script())==ParticleOrientation.TRAIL) {
+                    double dx=(particle.x()-x)*(mirrored?-1:1),dy=screenY-SceneCoordinates.screenY(y,z);
+                    double angle=dx==0&&dy==0?Math.PI:ParticleOrientation.TRAIL.angle(dx,dy);
+                    frame=pose.withRotation(pose.rotation()+(mirrored?-angle:angle));
+                }
                 double partX = particle.x() + (mirrored ? -part.x() : part.x()), partY = screenY + part.y() - part.z();
-                addCombatLayer(state.combatLayers,frame,entity,part.path(),partX,partY,mirrored,visual.scroll());
+                if(state.battle)partY-=SceneCoordinates.ORIGIN_Y;
+                if(state.battle && !frame.combat().attack().isEmpty()){
+                    double elevation=particle.z()+part.z();
+                    var boxes=frame.combat().attack().stream().map(b->new CombatFrame.Box(b.x(),b.y(),
+                            b.z()+elevation,b.width(),b.depth(),b.height())).toList();
+                    state.combatLayers.add(new CombatDebug.Layer(new CombatFrame(frame.combat().damageType(),List.of(),boxes),
+                            CombatDebug.Kind.ENEMY_HURT,part.path(),partX,particle.y()+part.y(),mirrored,visual.scroll()));
+                }else addCombatLayer(state.combatLayers,frame,entity,part.path(),partX,partY,mirrored,visual.scroll(),
+                        entity>=0?entities.get(entity).spawn().source():null);
                 if (frame.image().isEmpty() || alpha <= 0) continue;
                 try {
                     var prepared = prepare(frame);
@@ -1097,7 +1349,25 @@ public final class ScenePreview {
                            Rectangle2D bounds, long milliseconds, Map<String, Integer> activeFrames,
                            List<String> warnings, int tileCount, int trackCount, List<EntityView> entities, int conditionalCount,
                            List<ObjectCollision> objectCollisions, int emitterCount, int particleCount, SceneCamera.Limits cameraLimits, boolean town,
-                           List<CombatDebug.Layer> combatLayers) {
+                           List<CombatDebug.Layer> combatLayers,List<ParticleTimeline.Particle> sourceParticles,ParticleLight light) {
+        public Rendered(List<Draw> draws, List<Collision> collisions, List<Rectangle2D.Double> movable,
+                           Rectangle2D bounds, long milliseconds, Map<String, Integer> activeFrames,
+                           List<String> warnings, int tileCount, int trackCount, List<EntityView> entities, int conditionalCount,
+                           List<ObjectCollision> objectCollisions, int emitterCount, int particleCount, SceneCamera.Limits cameraLimits, boolean town,
+                           List<CombatDebug.Layer> combatLayers,List<ParticleTimeline.Particle> sourceParticles) {
+            this(draws,collisions,movable,bounds,milliseconds,activeFrames,warnings,tileCount,trackCount,entities,
+                    conditionalCount,objectCollisions,emitterCount,particleCount,cameraLimits,town,combatLayers,sourceParticles,null);
+        }
+        public Rendered {
+            sourceParticles=List.copyOf(sourceParticles);
+        }
+        public Rendered(List<Draw> draws,List<Collision> collisions,List<Rectangle2D.Double> movable,Rectangle2D bounds,
+                        long milliseconds,Map<String,Integer> activeFrames,List<String> warnings,int tileCount,int trackCount,
+                        List<EntityView> entities,int conditionalCount,List<ObjectCollision> objectCollisions,int emitterCount,
+                        int particleCount,SceneCamera.Limits cameraLimits,boolean town,List<CombatDebug.Layer> combatLayers) {
+            this(draws,collisions,movable,bounds,milliseconds,activeFrames,warnings,tileCount,trackCount,entities,
+                    conditionalCount,objectCollisions,emitterCount,particleCount,cameraLimits,town,combatLayers,List.of());
+        }
         public Rendered(List<Draw> draws,List<Collision> collisions,List<Rectangle2D.Double> movable,Rectangle2D bounds,
                         long milliseconds,Map<String,Integer> activeFrames,List<String> warnings,int tileCount,int trackCount,
                         List<EntityView> entities,int conditionalCount,List<ObjectCollision> objectCollisions,int emitterCount,
@@ -1111,9 +1381,15 @@ public final class ScenePreview {
             double cameraX = cameraLimits == null ? 0 : cameraLimits.maxX() / 2.0;
             for (Draw draw : draws) {
                 Rectangle2D b = draw.prepared().bounds(draw.mirrored());
+                if(draw.repeatPeriod()>0&&(draw.y()+b.getMinY()>bounds.getMaxY()||draw.y()+b.getMaxY()<bounds.getMinY()))continue;
                 double x = draw.x() + b.getX() - cameraX * (draw.scroll() - 1);
-                result = result.createUnion(new Rectangle2D.Double(draw.repeat() ? bounds.getX() : x,
-                        draw.y() + b.getY(), draw.repeat() ? bounds.getWidth() : b.getWidth(), b.getHeight()));
+                var extent=new Rectangle2D.Double(draw.repeat() ? bounds.getX() : x,
+                        draw.y() + b.getY(), draw.repeat() ? bounds.getWidth() : b.getWidth(), b.getHeight());
+                // Scripted spawns can wait far above the playfield (e.g. Z=10000).
+                // Keep them in the scene, but fit only the playfield and nearby scenery.
+                if(cameraLimits!=null&&!extent.intersects(bounds.getX()-320,bounds.getY()-240,
+                        bounds.getWidth()+640,bounds.getHeight()+480))continue;
+                result = result.createUnion(extent);
             }
             return result;
         }
@@ -1149,7 +1425,8 @@ public final class ScenePreview {
                 // A fitted overview still has a camera: use the centered native 640x480 viewport.
                 // Centering and drag must both participate in parallax (0x4C4F20 / 0x4C4F60).
                 double cameraX = cameraLimits == null ? 0 : cameraLimits.maxX() / 2.0;
-                for (Draw draw : draws) {
+                boolean batched=light!=null && light.paint(g,ox+panX,oy+panY,zoom);
+                if(!batched) for (Draw draw : draws) {
                     double x = ox + panX * draw.scroll() - cameraX * (draw.scroll() - 1) * zoom,
                             y = oy + panY;
                     if (!draw.repeat()) draw.prepared().paint(g, x + draw.x() * zoom, y + draw.y() * zoom, zoom, draw.mirrored(), draw.opacity());

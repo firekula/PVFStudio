@@ -114,11 +114,22 @@ final class PvfStudioFrame extends JFrame {
     private final DefaultListModel<String> searchResults = new DefaultListModel<>();
     private final JList<String> resultList = new JList<>(searchResults);
     private final JPanel navigation = new JPanel(new CardLayout());
+    private final StudioBar studioBar=new StudioBar();
+    private final StudioNavigator navigator;
+    private final StudioLanding landing;
+    private final JPanel desk=new JPanel(new CardLayout());
+    private final JLabel changes=new JLabel();
+    private String deskPage="";
+    private Set<String> draftPaths=Set.of();
+    private Path archivePath;
+    private final javax.swing.Timer historyRefresh=new javax.swing.Timer(120,e->updateActions());
+    private StudioReview review;
     private final EditorTabs tabs = new EditorTabs();
     private final Map<AnAction, CustomShortcutSet> tabShortcuts = new LinkedHashMap<>();
     private final Map<String,Document> retainedSceneDocuments=new LinkedHashMap<>();
     private final Set<String> hellMapSelections=new HashSet<>();
     private String previewSignature="";
+    private long workspaceChange;
     private final Map<String,String> roomOrigins = new HashMap<>();
     private final Deque<ClosedTab> closedTabs = new ArrayDeque<>();
     private final Path draftsRoot;
@@ -129,6 +140,7 @@ final class PvfStudioFrame extends JFrame {
         return false;
     };
     private final ResourcePreviewPanel preview = new ResourcePreviewPanel();
+    private final StudioThumbnails thumbnails=new StudioThumbnails(desk);
     private final NavigationGameTooltip navigationHover = new NavigationGameTooltip(this::hoverSource);
     private final GamePreviewPanel gamePreview = new GamePreviewPanel(preview::resources,preview::chooseResources,this::openEntry);
     private final JPanel previewDock = new JPanel(new BorderLayout());
@@ -161,15 +173,19 @@ final class PvfStudioFrame extends JFrame {
     PvfStudioFrame() { this(null, true); }
 
     PvfStudioFrame(Path draftsRoot, boolean exitOnClose) {
-        super("PVF Studio");
+        super(StudioBar.productTitle());
+        historyRefresh.setRepeats(false);
         preview.onViewChanged(this::scheduleEditorStateSave);
         preview.onOpenResource(this::openEntry);
         preview.onEditLayer(layer->openLayerFrame(layer,false));
         gamePreview.onEditLayer(layer->openLayerFrame(layer,true));
-        preview.onResourcesChanged(() -> { sessions.values().stream().filter(tab -> tab.mapPanel!=null).forEach(tab -> tab.mapPanel.browser().setThumbnailLoader((asset,result) -> preview.thumbnail(sceneSource(tab),asset,result))); for (Session session : sessions.values())
+        preview.onResourcesChanged(() -> {
+            thumbnails.mount(preview.resources());
+            sessions.values().stream().filter(tab -> tab.mapPanel!=null).forEach(tab -> tab.mapPanel.browser().setThumbnailLoader((asset,result) -> preview.thumbnail(sceneSource(tab),asset,result))); for (Session session : sessions.values())
                 if (session.resourcePanel instanceof ButtonSkinDesignPanel buttons) buttons.refreshSwatches();
+            refreshLibraryImages();
             if(gamePreview.isShowing())gamePreview.resourcesChanged(); navigationHover.refresh(); previewRefresh.restart(); });
-        com.intellij.ui.AppUIUtilKt.updateAppWindowIcon(this);
+        setIconImages(StudioArt.windowIcons());
         setGlassPane(new com.intellij.openapi.wm.impl.IdeGlassPaneImpl(getRootPane(), false));
         this.draftsRoot = draftsRoot; this.exitOnClose = exitOnClose;
         recentFile = (draftsRoot == null ? Path.of(System.getProperty("user.home"), ".pvf-studio") : draftsRoot)
@@ -182,10 +198,14 @@ final class PvfStudioFrame extends JFrame {
         setSize(1280, 820);
         setLocationRelativeTo(null);
         backupOnExport.setToolTipText("首次导出备份原包；更新已有导出文件前备份旧版本。备份位于导出目录的 backups/，保留所有版本。");
-        JPanel left = new JPanel(new BorderLayout(0, 6));
+        JPanel left = new JPanel(new BorderLayout(0, 6));left.setBackground(EditorStyle.rail());
+        left.setBorder(BorderFactory.createEmptyBorder(0,9,6,5));
         pathSearch.setToolTipText("按路径搜索；清空后显示目录树");
+        pathSearch.setPreferredSize(new Dimension(135,33));pathSearch.setName("studio-path-search");
         JPanel search = new JPanel(new BorderLayout(5, 0));
-        search.add(new JLabel("路径"), BorderLayout.WEST); search.add(pathSearch);
+        search.setOpaque(false);
+        var pathIcon=new JLabel(EditorStyle.symbol("search"));pathIcon.setForeground(EditorStyle.muted());
+        search.add(pathIcon, BorderLayout.WEST); search.add(pathSearch);
         left.add(search, BorderLayout.NORTH);
         configureNavigation();
         JScrollPane treeScroll = new JScrollPane(tree);
@@ -206,12 +226,32 @@ final class PvfStudioFrame extends JFrame {
             @Override public void windowLostFocus(WindowEvent event){navigationHover.dismiss();}
         });
         left.add(navigation);
+        navigator=new StudioNavigator(left,this::openFromLibrary,this::indexReady);
+        navigator.onChooseArt(preview::chooseResources);
+        gamePreview.onIdentity(navigator::showDocument);
+        navigator.onActiveUpdated(this::updateSceneIdentity);
+        navigator.installTooltips(navigationHover);
+        backupOnExport.addActionListener(e->closeReview());
+        landing=new StudioLanding(()->open.doClick(0),this::openArchive,navigator::browse);
+        navigator.onArtwork(landing::setArtwork);
+        tree.setBackground(EditorStyle.rail());treeScroll.getViewport().setBackground(EditorStyle.rail());treeScroll.setBorder(null);
+        resultList.setBackground(EditorStyle.rail());resultScroll.setBorder(null);
         previewDock.add(preview);
         editorSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, tabs, previewDock);
+        EditorStyle.divider(editorSplit);editorSplit.setMinimumSize(new Dimension(0,0));
         editorSplit.setResizeWeight(0.7); editorSplit.setDividerLocation(540);
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, editorSplit);
-        split.setDividerLocation(280); split.setResizeWeight(0.2);
-        JPanel footer = new JPanel(new BorderLayout()); footer.add(status, BorderLayout.NORTH); footer.add(taskProgress);
+        desk.add(landing,"home");desk.add(editorSplit,"edit");
+        desk.setMinimumSize(new Dimension(460,0));
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, navigator, desk);
+        EditorStyle.divider(split);split.setName("studio-workspace");
+        split.setDividerLocation(222); split.setResizeWeight(0);
+        JPanel footer = new JPanel(new BorderLayout(16,0));footer.setBackground(EditorStyle.chrome());
+        footer.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1,0,0,0,EditorStyle.border()),
+                BorderFactory.createEmptyBorder(5,13,5,14)));
+        changes.setForeground(EditorStyle.muted());changes.setIcon(EditorStyle.symbol("lock"));changes.setName("studio-changes");
+        status.setForeground(EditorStyle.muted());status.setHorizontalAlignment(SwingConstants.RIGHT);
+        status.addPropertyChangeListener("text",e->status.setToolTipText(status.getText()));
+        footer.add(changes,BorderLayout.WEST);footer.add(status);footer.add(taskProgress,BorderLayout.SOUTH);
         add(split); add(footer, BorderLayout.SOUTH);
         tree.setRootVisible(true);
         tree.addTreeWillExpandListener(new TreeWillExpandListener() {
@@ -271,14 +311,15 @@ final class PvfStudioFrame extends JFrame {
         tabs.addChangeListener(e -> {
             if(revertingTab)return;
             Session next=selectedSession();
-            if(activeEditTab!=null && activeEditTab!=next && activeEditTab.resourcePanel!=null
-                    && tabs.indexOfComponent(activeEditTab.component())>=0 && !activeEditTab.resourcePanel.finishEditing()){
+            if(activeEditTab!=null && activeEditTab!=next && tabs.indexOfComponent(activeEditTab.component())>=0
+                    && !finishInputs(activeEditTab)){
                 revertingTab=true;
                 try{tabs.setSelectedComponent(activeEditTab.component());}finally{revertingTab=false;}
                 status.setText("请先修正或取消当前输入："+activeEditTab.path);
                 return;
             }
             activeEditTab=next;
+            if(review!=null)closeReview();
             updateButtons(); updatePreview(); focusSelectedEditor(); restoreSelectedViewport(); scheduleEditorStateSave();
             if(next!=null)revealPendingLayerFrame(next);
             if(!busy)showSessionStatus(selectedSession());
@@ -334,7 +375,7 @@ final class PvfStudioFrame extends JFrame {
     }
 
     private void configureMenuBar() {
-        JMenuBar bar = new JMenuBar(); setJMenuBar(bar);
+        JMenuBar bar = studioBar; setJMenuBar(bar);
         fileMenu.setMnemonic(KeyEvent.VK_F); bar.add(fileMenu);
         bindWindowAction("open-archive", this::chooseArchive, key(KeyEvent.VK_O, InputEvent.CTRL_DOWN_MASK));
         bindWindowAction("open-recent", this::showRecentMenu, key(KeyEvent.VK_R, InputEvent.CTRL_DOWN_MASK));
@@ -382,9 +423,10 @@ final class PvfStudioFrame extends JFrame {
         var previewVisible = new JCheckBoxMenuItem("资源预览", true); viewMenu.add(previewVisible);
         previewVisible.addActionListener(e -> {
             showResourcePreview = previewVisible.isSelected();
-            if (!previewVisible.isSelected()) previewDivider = editorSplit.getDividerLocation();
-            previewDock.setVisible(previewVisible.isSelected()); editorSplit.setDividerSize(previewVisible.isSelected() ? UIManager.getInt("SplitPane.dividerSize") : 0);
-            if (previewVisible.isSelected()) editorSplit.setDividerLocation(previewDivider); editorSplit.revalidate();
+            if(!showResourcePreview&&previewDock.isVisible())previewDivider=editorSplit.getDividerLocation();
+            previewSignature="";
+            updatePreview();
+            editorSplit.revalidate();
         });
         viewMenu.addSeparator();
         var wrap = new JCheckBoxMenuItem("自动换行"); wrap.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_Z, InputEvent.ALT_DOWN_MASK)); viewMenu.add(wrap);
@@ -394,7 +436,7 @@ final class PvfStudioFrame extends JFrame {
         lines.addActionListener(e -> { showLineNumbers = lines.isSelected(); for (Session session : sessions.values()) session.editor.getSettings().setLineNumbersShown(showLineNumbers); });
 
         JMenu goMenu = menu(bar, "转到(G)", KeyEvent.VK_G);
-        bindWindowAction("quick-open", () -> { pathSearch.requestFocusInWindow(); pathSearch.selectAll(); }, key(KeyEvent.VK_P, InputEvent.CTRL_DOWN_MASK));
+        bindWindowAction("quick-open", () -> { navigator.showContent(false); pathSearch.requestFocusInWindow(); pathSearch.selectAll(); }, key(KeyEvent.VK_P, InputEvent.CTRL_DOWN_MASK));
         command(goMenu, "按路径打开配置…", "quick-open", () -> workspace != null, KeyStroke.getKeyStroke(KeyEvent.VK_P, InputEvent.CTRL_DOWN_MASK));
         goMenu.addSeparator();
         command(goMenu, "下一个编辑器", "next", () -> tabs.getTabCount() > 1, KeyStroke.getKeyStroke(KeyEvent.VK_PAGE_DOWN, InputEvent.CTRL_DOWN_MASK));
@@ -402,9 +444,15 @@ final class PvfStudioFrame extends JFrame {
         command(goMenu, "最近使用的编辑器", "recent", () -> tabs.getTabCount() > 1, KeyStroke.getKeyStroke(KeyEvent.VK_TAB, InputEvent.CTRL_DOWN_MASK));
 
         JMenu helpMenu = menu(bar, "帮助(H)", KeyEvent.VK_H);
-        menuItem(helpMenu, "关于 PVF Studio", () -> JOptionPane.showMessageDialog(this,
-                "PVF Studio " + com.intellij.openapi.application.ApplicationInfo.getInstance().getFullVersion()
-                        + "\nDNF ACT1 PVF 配置编辑与场景预览\nCtrl+S 保存草稿；导出新 PVF 生成修改包。", "关于 PVF Studio", JOptionPane.INFORMATION_MESSAGE), () -> true, null);
+        menuItem(helpMenu,"关于 PVF Studio",()->{
+            var folder=Path.of(System.getProperty("pvf.studio.home",".")).toAbsolutePath().normalize().getParent();
+            var path=new JTextField(String.valueOf(folder),46);path.setEditable(false);
+            path.setToolTipText(path.getText());path.setCaretPosition(path.getText().length());
+            JOptionPane.showMessageDialog(this,new Object[]{StudioBar.productTitle(),"当前程序目录",path,
+                    "Ctrl+S 保存草稿，核对并导出会另存新的 PVF。"},"关于 PVF Studio V2.10",
+                    JOptionPane.INFORMATION_MESSAGE,StudioArt.brand(42));
+        },()->true,null);
+        studioBar.install(open,save,export,this::undo,this::openReview);
         watchMenu(fileMenu); refreshRecentMenu();
     }
 
@@ -500,12 +548,18 @@ final class PvfStudioFrame extends JFrame {
         });
     }
     private boolean undoAvailable(boolean redo) {
-        Session selected = selectedSession(); if (selected == null) return false;
-        UndoManager manager = UndoManager.getGlobalInstance();
-        return redo ? manager.isRedoAvailable(selected.fileEditor) : manager.isUndoAvailable(selected.fileEditor);
+        Session selected = selectedSession(); if (selected == null||selected.editor.isDisposed()) return false;
+        if(selected.dungeonPanel!=null&&selected.dungeonPanel.roomEditor().available(redo))return true;
+        return com.intellij.openapi.application.ReadAction.compute(()->{
+            UndoManager manager = UndoManager.getGlobalInstance();
+            return redo ? manager.isRedoAvailable(selected.fileEditor) : manager.isUndoAvailable(selected.fileEditor);
+        });
     }
     private void undo(boolean redo) {
-        if (!undoAvailable(redo)) return;
+        var active=selectedSession();
+        if(!busy&&active!=null&&active.dungeonPanel!=null&&active.dungeonPanel.roomEditor().history(redo))return;
+        if (!undoAvailable(redo)||!finishInputs(active)) return;
+        closeReview();
         Session selected = selectedSession(); UndoManager manager = UndoManager.getGlobalInstance();
         if (redo) manager.redo(selected.fileEditor); else manager.undo(selected.fileEditor);
     }
@@ -540,6 +594,7 @@ final class PvfStudioFrame extends JFrame {
         });
     }
     private void refreshRecentMenu() {
+        landing.recent(recentArchives.paths());
         recentMenu.removeAll();
         JMenuItem reopen = new JMenuItem("重新打开已关闭的编辑器"); reopen.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_T, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK));
         reopen.setEnabled(!busy && !closedTabs.isEmpty()); reopen.addActionListener(e -> reopenClosedTab()); recentMenu.add(reopen); recentMenu.addSeparator();
@@ -561,7 +616,7 @@ final class PvfStudioFrame extends JFrame {
     private JPopupMenu tabMenu(Component target) {
         Session session = sessionFor(target); int index = tabs.indexOfComponent(target); JPopupMenu menu = new JPopupMenu();
         if (session == null) return menu;
-        tabMenuItem(menu, "保存草稿", "Ctrl+S", !busy && session.isUnsaved(), () -> saveSessions(List.of(session), null));
+        tabMenuItem(menu, "保存草稿", "Ctrl+S", !busy && linkedDrafts(session).stream().anyMatch(Session::isUnsaved), () -> saveSessions(linkedDrafts(session), null));
         menu.addSeparator();
         tabMenuItem(menu, "关闭", "Ctrl+W", !busy, () -> closeTabs(target, CloseScope.CURRENT));
         tabMenuItem(menu, "关闭其他标签页", "", !busy && tabs.getTabCount() > 1, () -> closeTabs(target, CloseScope.OTHERS));
@@ -710,7 +765,8 @@ final class PvfStudioFrame extends JFrame {
             } catch (Throwable failure) { loaded.close(); throw failure; }
         }, loaded -> {
             if (loaded.reopenSameWorkspace()) {
-                releaseEditors(); workspace = null; directories = Map.of();
+                releaseEditors(); workspace = null; directories = Map.of();draftPaths=Set.of();archivePath=null;
+                setTitle(StudioBar.productTitle());studioBar.archive(null);landing.update(null,Map.of());
                 tree.setModel(new DefaultTreeModel(new DefaultMutableTreeNode("重新加载 PVF…")));
                 updateButtons();
                 try { previous.close(); }
@@ -727,7 +783,9 @@ final class PvfStudioFrame extends JFrame {
             DefaultMutableTreeNode root = node(new Item(archive.getFileName().toString(), "", true));
             tree.setModel(new DefaultTreeModel(root)); loadChildren(root); tree.expandRow(0);
             pathSearch.setText("");
-            setTitle("PVF Studio — " + archive.toAbsolutePath());
+            archivePath=workspace.archive().sourcePath();
+            setTitle(StudioBar.productTitle()+"  —  " + archivePath);
+            studioBar.archive(archivePath);landing.update(archivePath,Map.of());refreshLibrary();
             tabs.runBatch(() -> {
                 for (RestoredTab restored : loaded.tabs()) {
                     EditorSessionState.Tab tab = restored.position();
@@ -741,7 +799,7 @@ final class PvfStudioFrame extends JFrame {
             resumeEditorState();
             rememberArchive(workspace.archive().sourcePath());
             status.setText(workspace.archive().format().description() + " | 已读取 " + workspace.archive().fileCount() + " 个文件；已保存草稿 "
-                    + workspace.dirtyPaths().size() + " 个；已恢复 " + tabs.getTabCount() + " 个标签。"
+                    + draftPaths.size() + " 个；已恢复 " + tabs.getTabCount() + " 个标签。"
                     + (loaded.warnings().isEmpty() ? "" : "恢复提示：" + String.join("；", loaded.warnings())));
             updateButtons();
         }, this::resumeEditorState);
@@ -963,6 +1021,7 @@ final class PvfStudioFrame extends JFrame {
         }, () -> {});
     }
     private void refreshFileTree(Map<String,List<Item>> updated, String selection) {
+        refreshLibrary();
         Set<String> expanded = new TreeSet<>(Comparator.comparingInt(String::length).thenComparing(String::compareTo));
         for (int row = 0; row < tree.getRowCount(); row++) {
             var path = tree.getPathForRow(row);
@@ -1011,6 +1070,7 @@ final class PvfStudioFrame extends JFrame {
     }
 
     void openEntry(String path) {
+        closeReview();
         openEntry(path, selectedCharset(), null);
     }
     private void openEntry(String path, Charset charset, ClosedTab restore) {
@@ -1106,6 +1166,9 @@ final class PvfStudioFrame extends JFrame {
     }
 
     private void createSession(String path, Charset charset, EntryText entry, ClosedTab restore, Boolean automaticEncoding) {
+        createSession(path,charset,entry,restore,automaticEncoding,true);
+    }
+    private void createSession(String path, Charset charset, EntryText entry, ClosedTab restore, Boolean automaticEncoding, boolean activate) {
         String raw = entry.raw();
         String normalized = normalizeNewlines(raw);
         // The global undo provider must subscribe before the first edit of an unbound document.
@@ -1132,7 +1195,7 @@ final class PvfStudioFrame extends JFrame {
         configureVisualSession(session);
         session.fileEditor = TextEditorProvider.getInstance().getTextEditor(editor);
         session.saveAction = new DumbAwareAction() {
-            @Override public void actionPerformed(AnActionEvent event) { if (!busy) saveSessions(List.of(session), null); }
+            @Override public void actionPerformed(AnActionEvent event) { if (!busy) saveSessions(linkedDrafts(session), null); }
         };
         session.saveAction.registerCustomShortcutSet(new CustomShortcutSet(
                 KeyStroke.getKeyStroke(KeyEvent.VK_S, InputEvent.CTRL_DOWN_MASK)), session.component());
@@ -1151,7 +1214,9 @@ final class PvfStudioFrame extends JFrame {
             private String beforeText;
             public void beforeDocumentChange(DocumentEvent event){beforeText=event.getDocument().getText();}
             public void documentChanged(DocumentEvent event) {
+                closeReview();
                 session.newlines.recordChange(beforeText,event.getDocument().getText(),event.getOffset(),event.getOldFragment().toString(),event.getNewFragment().toString(),event.getOldTimeStamp(),event.getDocument().getModificationStamp());
+                if(session.mapPanel!=null&&selectedSession()==session)unlinkRoomDraft(session);
                 updateSessionTitle(session); previewRefresh.restart(); scheduleEditorStateSave();
                 if (session.bridge != null) session.bridge.refresh();
             }
@@ -1175,9 +1240,10 @@ final class PvfStudioFrame extends JFrame {
         tabs.runBatch(() -> {
             int index = restore == null ? tabs.getTabCount() : Math.min(restore.index(), tabs.getTabCount());
             tabs.insertTab(shortName(path), null, session.component(), path + " [" + charset.name() + "]", index);
-            tabs.decorate(session.component(), PvfFileIcons.forEntry(path, false, false)); tabs.setSelectedComponent(session.component());
+            tabs.decorate(session.component(), PvfFileIcons.forEntry(path, false, false));
+            if(activate)tabs.setSelectedComponent(session.component());
         });
-        showSessionStatus(session);
+        if(activate)showSessionStatus(session);
         updateButtons();
     }
 
@@ -1187,8 +1253,9 @@ final class PvfStudioFrame extends JFrame {
         status.setText(session.path+" | "+format+" | Ctrl+S 保存草稿，导出生成新包");
     }
 
-    private static boolean isGameEntry(String path) { return path.endsWith(".equ") || path.endsWith(".skl") || path.endsWith(".stk"); }
-    private boolean isGamePreviewEntry(String path) { return workspace!=null && (path.endsWith(".chr") || path.endsWith(".skl") || isGameEntry(path) && workspace.archive().format()==studio.pvf.core.PvfFormat.ACT1); }
+    private boolean isGamePreviewEntry(String path) {
+        return workspace!=null&&GamePreviewPanel.supports(path,workspace.archive().format(),workspace.archive().isChapterTwo());
+    }
     private static final java.util.regex.Pattern PREVIEW_ASSET=java.util.regex.Pattern.compile(
             "\\.(?:img|ani(?:_new)?|ptl|til|map)\\b",java.util.regex.Pattern.CASE_INSENSITIVE);
     private String visualKind(Session session) {
@@ -1222,7 +1289,8 @@ final class PvfStudioFrame extends JFrame {
             case "character", "layers", "monster", "npc", "creature", "pet", "object", "ai-character" ->
                     new ActorDesignPanel(resourcePath, apply, session.binaryScript);
             case "skill-data", "ui-data" -> new ScalarDataDesignPanel(session.path, apply, session.binaryScript);
-            case "particle" -> new ParticleDesignPanel(apply, session.binaryScript);
+            case "particle" -> new ParticleDesignPanel(apply,session.binaryScript,session.path,
+                    ms->preview.seekEmitter(session.path,ms));
             case "independent-drop" -> IndependentDropDesignPanel.create(session.path,apply,session.binaryScript);
             case "camera", "effect-points" -> new TrackDesignPanel(kind,apply,session.binaryScript);
             case "lua", "squirrel" -> LanguageDesignPanel.create(session.path,apply);
@@ -1262,6 +1330,18 @@ final class PvfStudioFrame extends JFrame {
         if (isGamePreviewEntry(session.path) && !session.nativeView) {
             session.gameHost = new JPanel(new BorderLayout());
             visual = session.gameHost;
+        }else{
+            ResourceStyle.apply(panel);
+            var deck=new ResourceWorkspace(panel);
+            if(panel instanceof AnimationDesignPanel animation)animation.thumbnails(thumbnails);
+            if(panel instanceof QuestDesignPanel quest)quest.connect(thumbnails,this::openFromLibrary);
+            if(panel instanceof ActorDesignPanel actor&&actor.profile()!=null){
+                actor.profile().connect(thumbnails,(path,index)->{
+                    if(selectedSession()!=session)return;
+                    deck.revealPreview();preview.inspectReference(session.path,path,index);
+                },reference->openBoundAnimation(session,reference),line->openNpcLine(session,line));
+            }
+            visual=deck;
         }
         if (session.surface == null)
             session.surface = new VisualEditorSurface(session.editor.getComponent(), visual, () -> {
@@ -1271,14 +1351,33 @@ final class PvfStudioFrame extends JFrame {
         else session.surface.setVisual(visual);
         session.surface.beforeModeChange(panel::finishEditing);
         session.surface.designTitle(panel.designTitle());
+        sceneIdentity(session,"");
         if (session.path.endsWith(".wdm")) previewRefresh.restart();
         session.bridge = new SceneDocumentBridge<>(documentPort(session), panel::parse, sceneWorker,
                 SwingUtilities::invokeLater, state -> {
                     panel.install(state.model(),state.version(),state.writable(),state.error());
+                    if((panel instanceof ActorDesignPanel || panel instanceof QuestDesignPanel)
+                            && state.model()!=null && state.error().isEmpty())resolveResourceText(session);
                     if(session.pendingLayerFrame>=0)revealPendingLayerFrame(session);
                     if(CommerceLoader.supports(panel) && state.model()!=null && selectedSession()==session)previewRefresh.restart();
                 });
         session.bridge.refresh();
+        if(panel instanceof PropertySheetPanel sheet){
+            var current=workspace;var path=session.path;var charset=session.charset;
+            sceneWorker.execute(()->{
+                try{
+                    String raw=current.readOriginalText(path,charset);
+                    if(raw==null||raw.isBlank())return;
+                    var original=sheet.parse(normalizeNewlines(raw));
+                    SwingUtilities.invokeLater(()->{
+                        if(workspace==current&&!session.editor.isDisposed()&&session.resourcePanel==sheet&&path.equals(session.path)&&charset.equals(session.charset))
+                            sheet.original(original);
+                    });
+                }catch(Exception unavailable){
+                    // A missing, undecodable or structurally ambiguous baseline never enables a restore action.
+                }
+            });
+        }
         session.surface.setMode(VisualEditorSurface.Mode.DESIGN);
         String kind=visualKind(session);
         if(session.hasNativeSections && session.binaryAsset==null && !kind.equals("native-fields")
@@ -1324,9 +1423,15 @@ final class PvfStudioFrame extends JFrame {
         if(session.surface==null)session.surface = new VisualEditorSurface(session.editor.getComponent(), visual, () -> { scheduleEditorStateSave(); previewRefresh.restart(); });
         session.surface.designTitle("设计");
         if(scenePath.endsWith(".dgn")) {
+            session.surface.identify("",session.path,PvfFileIcons.forEntry(session.path,false,false));
+            session.surface.designTitle("副本编辑");
             session.dungeonPanel = new DungeonEditorPanel((stamp,edit) -> session.bridge.apply(stamp,edit),
                     map -> openRoomMap(session,map), () -> { scheduleEditorStateSave();if(selectedSession()==session)previewRefresh.restart(); }, range -> revealSource(session,range));
             session.dungeonPanel.onClone(request -> cloneRoomMap(session,request));
+            session.dungeonPanel.roomEditor().onOpen(this::openEntry);
+            session.dungeonPanel.roomEditor().onHistory(historyRefresh::restart);
+            session.dungeonPanel.roomEditor().onCommit((change,local)->applyRoomEdit(session,change,local));
+            session.surface.beforeModeChange(session.dungeonPanel::finishEditing);
             session.dungeonPanel.onHellTemplates(done -> {
                 var current=workspace;if(current==null)return;var snapshot=sceneSource(session);var paths=current.paths();var mapIds=session.catalog==null?Set.<Integer>of():session.catalog.maps().keySet();
                 sceneWorker.execute(() -> {var templates=new ArrayList<DungeonEditorPanel.HellTemplate>();
@@ -1342,6 +1447,9 @@ final class PvfStudioFrame extends JFrame {
             session.mapPanel=new MapEditorPanel(scenePath,(stamp,edit) -> session.bridge.apply(stamp,edit),
                     () -> session.editor.getDocument().getModificationStamp(),this::openEntry,range -> revealSource(session,range),() -> previewRefresh.restart());
             session.mapPanel.onStateChanged(this::scheduleEditorStateSave);
+            session.surface.identify("",session.path,PvfFileIcons.forEntry(session.path,false,false));
+            session.surface.designTitle("地图编辑");
+            session.surface.beforeModeChange(session.mapPanel::finishEditing);
             session.mapPanel.browser().setThumbnailLoader((asset,result) -> preview.thumbnail(sceneSource(session),asset,result));
             session.surface.setVisual(session.mapPanel);
         }
@@ -1351,14 +1459,30 @@ final class PvfStudioFrame extends JFrame {
             return scenePath.endsWith(".map") ? studio.pvf.sceneedit.MapDocument.parse(scenePath, text)
                     : studio.pvf.sceneedit.DungeonDocument.parse(scenePath, text);
         }, sceneWorker, SwingUtilities::invokeLater, state -> {
-            if(session.dungeonPanel!=null)session.dungeonPanel.install((studio.pvf.sceneedit.DungeonDocument)state.model(),state.version(),state.writable(),state.error());
-            else if(session.mapPanel!=null){session.mapPanel.install((studio.pvf.sceneedit.MapDocument)state.model(),state.version(),state.writable(),state.error());if(state.writable()&&hellMapSelections.remove(session.path))session.mapPanel.selectHellPillar();}
+            if(session.dungeonPanel!=null){
+                var dgn=(studio.pvf.sceneedit.DungeonDocument)state.model();
+                session.dungeonPanel.install(dgn,state.version(),state.writable(),state.error());
+                if(dgn!=null){
+                    String title=dgn.source().sections("name").stream().flatMap(s->s.values().stream()).findFirst().map(token->token.value()).orElse("");
+                    sceneIdentity(session,title);
+                }
+            }
+            else if(session.mapPanel!=null){
+                var map=(studio.pvf.sceneedit.MapDocument)state.model();
+                session.mapPanel.install(map,state.version(),state.writable(),state.error());
+                if(map!=null){
+                    String title=map.source().sections("name").stream().flatMap(s->s.values().stream()).findFirst().map(token->token.value()).orElse("");
+                    sceneIdentity(session,title);
+                }
+                if(state.writable()&&hellMapSelections.remove(session.path))session.mapPanel.selectHellPillar();
+            }
         });
         session.bridge.refresh();
         session.surface.setMode(VisualEditorSurface.Mode.DESIGN);
         decorateRoomOrigin(session);
         loadSceneCatalog(session);
         session.surface.action("原生区段","resource-native-fields",()->{
+            if(!finishInputs(session))return;
             session.nativeSceneState=visualState(session);
             session.bridge.close();
             session.nativeView=true;
@@ -1372,6 +1496,9 @@ final class PvfStudioFrame extends JFrame {
     }
 
     private SceneDocumentBridge.Port documentPort(Session session) {
+        return documentPort(session,null);
+    }
+    private SceneDocumentBridge.Port documentPort(Session session,Document linkedDungeon) {
         return new SceneDocumentBridge.Port() {
             public String text() { return session.editor.getDocument().getText(); }
             public long version() { return session.editor.getDocument().getModificationStamp(); }
@@ -1381,10 +1508,13 @@ final class PvfStudioFrame extends JFrame {
                     () -> ApplicationManager.getApplication().runWriteAction(() -> session.editor.getDocument().setText(value)), label, null);
             }
             public void writeEdit(studio.pvf.sceneedit.ScriptEdit edit,String value){
-                com.intellij.openapi.command.CommandProcessor.getInstance().executeCommand(session.editor.getProject(),() -> ApplicationManager.getApplication().runWriteAction(() -> {
+                var commands=com.intellij.openapi.command.CommandProcessor.getInstance();
+                commands.executeCommand(session.editor.getProject(),() -> ApplicationManager.getApplication().runWriteAction(() -> {
+                    // The same undo step is reachable from the room canvas and from the native MAP tab.
+                    if(linkedDungeon!=null)commands.addAffectedDocuments(null,linkedDungeon);
                     var changes=new ArrayList<>(edit.replacements());changes.sort(java.util.Comparator.comparingInt(studio.pvf.sceneedit.ScriptEdit.Replacement::start).reversed());
                     for(var change:changes)session.editor.getDocument().replaceString(change.start(),change.end(),change.value());
-                }),edit.label(),null);
+                }),edit.label(),null,com.intellij.openapi.command.UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION);
             }
         };
     }
@@ -1420,6 +1550,86 @@ final class PvfStudioFrame extends JFrame {
         updateSessionTitle(session);
         if(selectedSession()==session)showSessionStatus(session);
         if(session.bridge!=null)session.bridge.refresh();
+    }
+
+    private void resolveResourceText(Session session){
+        if(workspace==null)return;
+        var panel=session.resourcePanel;
+        var actor=panel instanceof ActorDesignPanel typed?typed:null;
+        var quest=panel instanceof QuestDesignPanel typed?typed:null;
+        var model=actor==null?null:actor.snapshot();
+        var task=quest==null?null:quest.model;
+        if(model==null && task==null)return;
+        var source=sceneSource(session);
+        var current=workspace;
+        long request=++session.textGeneration;
+        sceneWorker.execute(()->{
+            Runnable display;
+            try{
+                if(model!=null){
+                    var labels=ActorText.read(model,source.lookup()::read);
+                    var choices=ActorStrings.read(model,source.lookup()::read);
+                    Runnable labelsReady=()->{if(actor.snapshot()==model){actor.showText(labels);actor.strings=choices;actor.values().repaint();}};
+                    if(actor.profile()!=null){
+                        SwingUtilities.invokeLater(()->{
+                            if(workspace==current&&!session.editor.isDisposed()&&session.textGeneration==request&&session.resourcePanel==panel)
+                                labelsReady.run();
+                        });
+                        var links=NpcLinks.read(source.path(),source.text(),source.lookup()::read);
+                        display=()->{if(actor.snapshot()==model)actor.profile().relations.showLinks(links,this::openEntry);};
+                    }else display=labelsReady;
+                }else{
+                    var brief=QuestBrief.read(task,source.lookup()::read);
+                    display=()->{if(quest.model==task)quest.showBrief(brief);};
+                }
+            }catch(IOException|RuntimeException unavailable){return;}
+            SwingUtilities.invokeLater(()->{
+                if(workspace!=current||session.editor.isDisposed()||session.textGeneration!=request||session.resourcePanel!=panel)return;
+                display.run();
+                if(selectedSession()==session)updateSceneIdentity();
+            });
+        });
+    }
+    private void openBoundAnimation(Session session,String reference){
+        if(workspace==null||selectedSession()!=session)return;
+        for(String path:studio.pvf.preview.ResourceScript.animationCandidates(session.path,reference)){
+            if(workspace.paths().contains(path)){openEntry(path);return;}
+        }
+        status.setText("没有找到动画文件 "+reference);
+    }
+    private void openNpcLine(Session npc,ActorText.Line line){
+        if(workspace==null||selectedSession()!=npc)return;
+        if(line.dictionary().isEmpty()||!workspace.paths().contains(line.dictionary())){
+            revealSource(npc,line.range());return;
+        }
+        openEntry(line.dictionary(),selectedCharset(),null,target->{
+            if(target==null||selectedSession()!=target)return;
+            String text=target.editor.getDocument().getText();
+            var key=java.util.regex.Pattern.compile("(?m)^\\h*"+java.util.regex.Pattern.quote(line.key())+"\\h*>").matcher(text);
+            if(!key.find()){status.setText("词典中未找到 "+line.key());return;}
+            int offset=ActorText.bodyOffset(text,key.end());
+            if(target.surface!=null && target.surface.mode()!=VisualEditorSurface.Mode.CODE){
+                target.surface.setMode(VisualEditorSurface.Mode.CODE);
+                if(target.surface.mode()!=VisualEditorSurface.Mode.CODE)return;
+            }
+            // Editor coordinates are only valid once the newly opened code tab has its viewport.
+            var editor=target.editor;
+            long stamp=editor.getDocument().getModificationStamp();
+            ApplicationManager.getApplication().invokeLater(()->{
+                if(selectedSession()!=target || editor.isDisposed() || editor.getDocument().getModificationStamp()!=stamp)return;
+                updatePreview();
+                validate();
+                editor.getCaretModel().moveToOffset(offset);
+                int end=editor.getDocument().getLineEndOffset(editor.getDocument().getLineNumber(offset));
+                editor.getSelectionModel().setSelection(offset,end);
+                var viewport=editor.getScrollingModel();
+                viewport.disableAnimation();
+                try{viewport.scrollToCaret(com.intellij.openapi.editor.ScrollType.CENTER);}
+                finally{viewport.enableAnimation();}
+                editor.getContentComponent().requestFocusInWindow();
+                status.setText("已定位 "+line.key()+"，同一词条可能被多个文件引用");
+            });
+        });
     }
 
     private void revealSource(Session session, studio.pvf.sceneedit.SourceDocument.Range range) {
@@ -1518,9 +1728,17 @@ final class PvfStudioFrame extends JFrame {
                 var ids=new ArrayList<>(maze.layout().maps().getOrDefault(room,List.of()));ids.addAll(maze.layout().bossMaps().getOrDefault(room,List.of()));for(int id:ids){String path=catalog.maps().get(id);if(path!=null){String text=lookup.read(path);var check=studio.pvf.sceneedit.DungeonMapChecks.inspect(path,text,maze.layout().bosses().contains(room)||maze.layout().bossMaps().getOrDefault(room,List.of()).contains(id),maze.layout().mask(room));var before=checks.get(id);if(before!=null){var messages=new LinkedHashSet<>(before.messages());messages.addAll(check.messages());check=new studio.pvf.sceneedit.DungeonMapChecks.Check(path,check.info(),List.copyOf(messages));}checks.put(id,check);}}
             }}catch(Exception ignored){}
             var classified=bossContent;
+            var names=new HashMap<studio.pvf.sceneedit.EntryId,String>();
+            if(logical.endsWith(".map")&&baseline!=null)try{
+                var map=studio.pvf.sceneedit.MapDocument.parse(logical,baseline);
+                names.putAll(RoomMapEdit.Target.names(map,lookup::read));
+            }catch(Exception ignored){ /* The scene bridge supplies parse diagnostics. */ }
             SwingUtilities.invokeLater(() -> { if(session.editor.isDisposed()||workspace!=current||!key.equals(session.catalogSignature))return;
                 session.catalog=catalog; if(session.dungeonPanel!=null){session.dungeonPanel.setCatalog(catalog);session.dungeonPanel.setMapBossContent(classified);if(session.editor.getDocument().getText().equals(baseline))session.dungeonPanel.setMapChecks(checks);}
-                if(session.mapPanel!=null)session.mapPanel.setCatalog(catalog);
+                if(session.mapPanel!=null){
+                    session.mapPanel.setCatalog(catalog);
+                    if(session.editor.getDocument().getText().equals(baseline))session.mapPanel.setNames(baseline,Map.copyOf(names));
+                }
             });
             } catch(RuntimeException failure) {
                 SwingUtilities.invokeLater(() -> { if(!session.editor.isDisposed()&&workspace==current)status.setText("资源索引读取失败："+failure.getMessage()); });
@@ -1528,6 +1746,66 @@ final class PvfStudioFrame extends JFrame {
         });
     }
 
+    private void checkRoomEdit(Session origin,RoomMapEdit edit)throws IOException{
+        var target=edit.target();
+        if(busy||workspace==null||origin!=selectedSession()||origin.editor.isDisposed()||origin.bridge==null
+                ||origin.dungeonPanel==null||origin.surface.mode()==VisualEditorSurface.Mode.CODE
+                ||!origin.bridge.state().writable()||origin.bridge.state().version()!=edit.version()
+                ||origin.editor.getDocument().getModificationStamp()!=edit.version()
+                ||!origin.editor.getDocument().getText().equals(target.dungeonText()))
+            throw new IOException("副本文档已变化或不可编辑，请重新选择房间");
+        var preview=origin.dungeonPanel.preview();
+        if(preview.maze()!=target.maze()||!preview.position().equals(target.position())||!Objects.equals(preview.mapId(),target.id())
+                ||target.hell()!=(preview.hell()&&origin.dungeonPanel.activeHellAt(preview.position()))
+                ||origin.catalog==null||!target.path().equals(origin.catalog.maps().get(target.id())))
+            throw new IOException("房间、地图或索引已变化，请等待刷新");
+        if(!target.document().source().text().equals(edit.change().baseline()))throw new IOException("对象与地图来源不一致");
+    }
+
+    private void applyRoomEdit(Session origin,RoomMapEdit edit,boolean local)throws IOException{
+        checkRoomEdit(origin,edit);
+        var target=edit.target();String path=target.path();
+        if(local){
+            String stem=path.substring(0,path.length()-4)+"_room_"+(target.maze()+1)+"_"+target.position().x()+"_"+target.position().y();
+            String destination=stem+".map";
+            for(int i=2;workspace.contains(destination);i++)destination=stem+"_"+i+".map";
+            cloneRoomMap(origin.path,origin.dungeonPanel.preview(),destination,edit);
+            return;
+        }
+        var existing=sessions.get(path);
+        if(existing!=null){writeRoomMap(origin,existing,edit);return;}
+        var current=workspace;
+        var editor=origin.dungeonPanel.roomEditor();
+        var preferred=studio.pvf.workspace.PvfTextEncoding.defaultCharset(current.archive().format());
+        runTask("读取房间地图…",()->openText(current,path,preferred,true),opened->{
+            try {
+                if(workspace!=current)throw new IOException("工作区已切换");
+                checkRoomEdit(origin,edit);
+                edit.change().applyTo(normalizeNewlines(opened.entry().raw()));
+                if(!sessions.containsKey(path)){
+                    roomOrigins.put(path,origin.path);
+                    createSession(path,opened.charset(),opened.entry(),null,true,false);
+                }
+                writeRoomMap(origin,sessions.get(path),edit);
+            } catch(IOException failure){editor.failed(failure.getMessage());}
+        },()->editor.failed("读取地图失败，尚未写入修改"));
+    }
+    private void writeRoomMap(Session origin,Session map,RoomMapEdit edit)throws IOException{
+        checkRoomEdit(origin,edit);
+        if(map==null||map.editor.isDisposed()||map.mapPanel==null||map.bridge==null||map.bridge.closed()||!finishInputs(map))
+            throw new IOException("请先完成地图编辑，并恢复地图设计视图");
+        var port=documentPort(map,origin.editor.getDocument());
+        if(!port.writable())throw new IOException("地图文档只读，无法应用房间修改");
+        String result=edit.change().applyTo(port.text());
+        roomOrigins.put(map.path,origin.path);decorateRoomOrigin(map);
+        port.writeEdit(edit.change(),result);
+        origin.editedRoomMaps.add(map);
+        origin.dungeonPanel.roomEditor().applied(edit,edit.target().id(),map.path,false);
+        status.setText("已"+edit.change().label()+" · "+map.path+" · Ctrl+S 一起保存副本和关联地图草稿");
+        // Opening a background MAP tab may have queued a render of its pre-edit text.
+        // Replace that generation before it can select the first object or accept another edit.
+        updatePreview();
+    }
     private void cloneRoomMap(Session origin,DungeonEditorPanel.Preview selected) {
         if(busy||origin.catalog==null||selected.mapId()==null)return;
         String source=origin.catalog.maps().get(selected.mapId()); if(source==null)return;
@@ -1535,18 +1813,24 @@ final class PvfStudioFrame extends JFrame {
         if(destination!=null)cloneRoomMap(origin.path,selected,destination);
     }
     void cloneRoomMap(String dungeonPath,DungeonEditorPanel.Preview selected,String destination) {
+        cloneRoomMap(dungeonPath,selected,destination,null);
+    }
+    private void cloneRoomMap(String dungeonPath,DungeonEditorPanel.Preview selected,String destination,RoomMapEdit edit) {
         Session origin=sessions.get(dungeonPath);
         if(busy||workspace==null||origin==null||origin.catalog==null||selected.mapId()==null)return;
         String source=origin.catalog.maps().get(selected.mapId()); if(source==null)return;
         var current=workspace;
         boolean bindHell=selected.hell()&&origin.bridge.state().model() instanceof studio.pvf.sceneedit.DungeonDocument hellDocument&&Objects.equals(selected.position(),hellDocument.hell(selected.maze()).position());
-        boolean bindBoss=origin.bridge.state().model() instanceof studio.pvf.sceneedit.DungeonDocument dungeon
+        boolean bindBoss=edit!=null?edit.target().boss():origin.bridge.state().model() instanceof studio.pvf.sceneedit.DungeonDocument dungeon
                 && dungeon.mazes().get(selected.maze()).layout().bosses().contains(selected.position());
         List<Session> affected=sessions.values().stream().filter(s -> s.path.equals(source)||s.path.equals(dungeonPath)||s.path.equals("map/map.lst")).toList();
         Map<Session,Boolean> writable=new LinkedHashMap<>(); Map<Session,Long> stamps=new LinkedHashMap<>(); Map<String,String> raw=new HashMap<>(); Map<Session,String> beforePersisted=new HashMap<>();
         Map<String,Charset> charsets=new HashMap<>(); affected.forEach(s -> charsets.put(s.path,s.charset));
         for(Session s:affected) {
-            if(s.editor.isViewer()) { status.setText("涉及只读文档，无法克隆绑定"); return; }
+            if(s.editor.isViewer()||!s.editor.getDocument().isWritable()) {
+                status.setText("涉及只读文档，无法克隆绑定");
+                if(edit!=null)origin.dungeonPanel.roomEditor().failed(status.getText());return;
+            }
             var doc=s.editor.getDocument(); writable.put(s,doc.isWritable()); stamps.put(s,doc.getModificationStamp());
             raw.put(s.path,s.newlines.restore(doc.getText(),doc.getModificationStamp())); beforePersisted.put(s,s.persistedText);
         }
@@ -1554,21 +1838,26 @@ final class PvfStudioFrame extends JFrame {
         Runnable thaw=() -> writable.forEach((s,value) -> { if(!s.editor.isDisposed()) {
             s.editor.getDocument().setReadOnly(!value); if(s.bridge!=null)s.bridge.refresh();
         } });
+        Runnable abort=()->{thaw.run();if(edit!=null&&origin.dungeonPanel!=null)origin.dungeonPanel.roomEditor().failed("未创建独立地图，原地图已保留");};
         runTask("准备 MAP 克隆与注册…", () -> {
-            Charset sourceCharset=charsets.getOrDefault(source,origin.charset);
+            var preferred=studio.pvf.workspace.PvfTextEncoding.defaultCharset(current.archive().format());
+            byte[] sourceBytes=current.readBytes(source),listBytes=current.readBytes("map/map.lst");
+            Charset sourceCharset=charsets.containsKey(source)?charsets.get(source):current.entryCharset(source,sourceBytes,preferred,true);
+            Charset listCharset=charsets.containsKey("map/map.lst")?charsets.get("map/map.lst"):current.entryCharset("map/map.lst",listBytes,preferred,true);
             String sourceText=raw.containsKey(source)?raw.get(source):current.readText(source,sourceCharset);
-            String listText=raw.containsKey("map/map.lst")?raw.get("map/map.lst"):current.readText("map/map.lst",origin.charset);
-            var request=new studio.pvf.sceneedit.MapRegistration.Request(current.paths(),source,destination,current.readBytes(source),sourceText,listText,
+            String listText=raw.containsKey("map/map.lst")?raw.get("map/map.lst"):current.readText("map/map.lst",listCharset);
+            var request=new studio.pvf.sceneedit.MapRegistration.Request(current.paths(),source,destination,sourceBytes,sourceText,listText,
                     dungeonPath,raw.get(dungeonPath),selected.maze(),selected.position(),bindBoss,null,Integer.MAX_VALUE,bindHell);
-            var prepared=MapCloneCommand.prepare(request,origin.charset,current.readBytes("map/map.lst"),current.readBytes(dungeonPath));
+            var prepared=MapCloneCommand.prepare(request,origin.charset,listBytes,current.readBytes(dungeonPath),edit);
             List<PvfWorkspace.TextChange> changes=new ArrayList<>();
             for(var change:prepared.changes()) {
-                changes.add(new PvfWorkspace.TextChange(change.path(),change.text(),change.path().equals(prepared.registration().destinationPath())?sourceCharset:charsets.getOrDefault(change.path(),origin.charset),change.expectedBytes()));
+                Charset charset=change.path().equals(prepared.registration().destinationPath())?sourceCharset:change.path().equals("map/map.lst")?listCharset:origin.charset;
+                changes.add(new PvfWorkspace.TextChange(change.path(),change.text(),charset,change.expectedBytes()));
             }
             return new MapCloneCommand.Prepared(prepared.registration(),changes,prepared.documentTexts());
         }, prepared -> {
             if(workspace!=current||stamps.entrySet().stream().anyMatch(e -> e.getKey().editor.isDisposed()||e.getKey().editor.getDocument().getModificationStamp()!=e.getValue())) {
-                thaw.run(); status.setText("文档已变化，克隆未提交"); return;
+                abort.run(); status.setText("文档已变化，克隆未提交"); return;
             }
             runTask("原子提交 MAP、索引与房间绑定…", () -> {
                 synchronized(current){
@@ -1612,21 +1901,29 @@ final class PvfStudioFrame extends JFrame {
                                         if(live!=null){live.persistedText=after?afterTexts.get(path):persistedBefore.get(path);live.persistedStamp=-1;updateSessionTitle(live);}
                                     }));
                                     if(!after&&clone!=null){sessions.remove(clone.path);tabs.remove(clone.component());releaseSession(clone);}
-                                    refreshSceneStructure(prepared.registration().destinationPath());
+                                    var live=sessions.get(dungeonPath);
+                                    if(live!=null&&live.dungeonPanel!=null)
+                                        live.dungeonPanel.restoreCandidate(selected,prepared.registration().mapId(),after);
+                                    refreshSceneStructure(after?prepared.registration().destinationPath():source);
                                 } catch(IOException failure) { throw new com.intellij.openapi.command.undo.UnexpectedUndoException(failure.getMessage()); }
                             }
                         });
                     },"克隆、注册并绑定 MAP",null,com.intellij.openapi.command.UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION);
-                    refreshSceneStructure(prepared.registration().destinationPath()); status.setText("已克隆 MAP #"+prepared.registration().mapId()+"；Ctrl+Z 可整体撤销");
+                    if(origin.dungeonPanel!=null){
+                        origin.dungeonPanel.preferMap(prepared.registration().mapId());
+                        if(edit!=null)origin.dungeonPanel.roomEditor().applied(edit,prepared.registration().mapId(),prepared.registration().destinationPath(),true);
+                    }
+                    refreshSceneStructure(prepared.registration().destinationPath()); status.setText("已保存独立地图 #"+prepared.registration().mapId()+" 与房间绑定草稿 · Ctrl+Z 可整体撤销");
                 } catch(Throwable failure) {
                     try { current.restoreBatch(batch,false); } catch(IOException rollback) { failure.addSuppressed(rollback); }
                     ApplicationManager.getApplication().runWriteAction(() -> affected.forEach(s -> { if(prepared.documentTexts().containsKey(s.path)) {
                         setTransactionText(s.editor.getDocument(),normalizeNewlines(raw.get(s.path)),raw.get(s.path)); s.persistedText=beforePersisted.get(s); s.persistedStamp=-1;
                     } }));
+                    if(edit!=null&&origin.dungeonPanel!=null)origin.dungeonPanel.roomEditor().failed("独立地图写入失败，请查看诊断");
                     showError(failure);
                 }
-            },thaw);
-        },thaw);
+            },abort);
+        },abort);
     }
     private static void setTransactionText(Document document,String text,String raw){
         // The custom global action owns the entire batch; avoid separate Document actions with different lifetimes.
@@ -1645,11 +1942,25 @@ final class PvfStudioFrame extends JFrame {
         saveSessions(List.copyOf(sessions.values()), after);
     }
     private void saveCurrentDraft() {
-        Session session = selectedSession(); if (session != null) saveSessions(List.of(session), null);
+        Session session = selectedSession(); if (session != null) saveSessions(linkedDrafts(session), null);
+    }
+    private List<Session> linkedDrafts(Session origin) {
+        var result=new ArrayList<Session>();result.add(origin);
+        for(Session map:origin.editedRoomMaps)
+            if(sessions.get(map.path)==map&&!map.editor.isDisposed()&&map.isUnsaved())result.add(map);
+        return List.copyOf(result);
+    }
+    private void unlinkRoomDraft(Session map){
+        sessions.values().forEach(origin->origin.editedRoomMaps.remove(map));
+    }
+    private static boolean finishInputs(Session session){
+        return (session.dungeonPanel==null||session.dungeonPanel.finishEditing())
+                &&(session.mapPanel==null||session.mapPanel.finishEditing())
+                &&(session.resourcePanel==null||session.resourcePanel.finishEditing());
     }
     private boolean finishPanelEdits(Collection<Session> targets) {
         for (Session session : targets) {
-            if (session.resourcePanel != null && !session.resourcePanel.finishEditing()) {
+            if (!finishInputs(session)) {
                 tabs.setSelectedComponent(session.component());
                 status.setText("请先修正或取消当前输入：" + session.path);
                 return false;
@@ -1704,6 +2015,11 @@ final class PvfStudioFrame extends JFrame {
     }
 
     private void markSaved(List<Snapshot> saved) {
+        closeReview();
+        if(workspace!=null){
+            draftPaths=workspace.dirtyPaths();
+            if(!saved.isEmpty())refreshLibrary();
+        }
         for (Snapshot snapshot : saved) {
             snapshot.session.persistedText = snapshot.editorText;
             snapshot.session.persistedEndings = Newlines.endings(snapshot.encodedText);
@@ -1794,10 +2110,13 @@ final class PvfStudioFrame extends JFrame {
             @Override public ActionUpdateThread getActionUpdateThread() { return ActionUpdateThread.EDT; }
             @Override public void update(AnActionEvent event) {
                 UndoManager manager = UndoManager.getGlobalInstance();
-                event.getPresentation().setEnabled(!busy && (redo
-                        ? manager.isRedoAvailable(session.fileEditor) : manager.isUndoAvailable(session.fileEditor)));
+                event.getPresentation().setEnabled(!busy && (session.dungeonPanel!=null&&session.dungeonPanel.roomEditor().available(redo)|| (redo
+                        ? manager.isRedoAvailable(session.fileEditor) : manager.isUndoAvailable(session.fileEditor))));
             }
             @Override public void actionPerformed(AnActionEvent event) {
+                if(session.dungeonPanel!=null&&session.dungeonPanel.roomEditor().history(redo))return;
+                if(!finishInputs(session))return;
+                closeReview();
                 UndoManager manager = UndoManager.getGlobalInstance();
                 if (redo && manager.isRedoAvailable(session.fileEditor)) manager.redo(session.fileEditor);
                 else if (!redo && manager.isUndoAvailable(session.fileEditor)) manager.undo(session.fileEditor);
@@ -1908,6 +2227,25 @@ final class PvfStudioFrame extends JFrame {
 
     private void updatePreview() {
         previewRefresh.stop(); Session selected = selectedSession();
+        var deck=selected==null||selected.surface==null?null:selected.surface.resourceWorkspace();
+        boolean inline=deck!=null&&selected.surface.mode()!=VisualEditorSurface.Mode.CODE;
+        if(inline){
+            boolean media=selected.binaryAsset==null&&!studio.pvf.workspace.BinaryView.isView(selected.persistedText)
+                    &&(PREVIEW_ASSET.matcher(selected.path).find()||PREVIEW_ASSET.matcher(selected.editor.getDocument().getCharsSequence()).find());
+            deck.showPreview(showResourcePreview&&media);
+            boolean quest=selected.resourcePanel instanceof QuestDesignPanel;
+            if(selected.resourcePanel instanceof ActorDesignPanel || quest){
+                var dependencies=sessions.values().stream().filter(t->t.path.equals("string.lst")||t.path.endsWith(".str")
+                                ||selected.path.endsWith(".npc")&&(t.path.endsWith(".qst")||t.path.endsWith(".shp")||t.path.endsWith(".lst")||t.path.endsWith(".equ")||t.path.endsWith(".stk"))
+                                ||quest && (t.path.equals("npc/npc.lst") || t.path.endsWith(".npc")))
+                        .map(t->t.path+":"+t.editor.getDocument().getModificationStamp()).sorted().toList().toString();
+                if(!dependencies.equals(selected.textDependencies)){
+                    selected.textDependencies=dependencies;
+                    resolveResourceText(selected);
+                }
+            }
+        }
+        preview.bindWorkspace(inline?deck:null);
         if(previewOwner!=null&&previewOwner.mapPanel!=null)previewOwner.mapPanel.captureLayout();
         if(selected!=null && workspace!=null && selected.path.endsWith(".twn") && selected.resourcePanel instanceof RegionDesignPanel town){
             String revision=sessions.values().stream().map(s->s.path+":"+s.editor.getDocument().getModificationStamp()).sorted().toList().toString();
@@ -1958,8 +2296,7 @@ final class PvfStudioFrame extends JFrame {
         }
         gamePreview.deactivate();
         gamePreview.setResourceEditor(null);
-        if(selected.resourcePanel!=null && selected.surface.mode()==VisualEditorSurface.Mode.DESIGN
-                && !PREVIEW_ASSET.matcher(selected.path).find()
+        if(selected.resourcePanel!=null && !PREVIEW_ASSET.matcher(selected.path).find()
                 && !PREVIEW_ASSET.matcher(selected.editor.getDocument().getCharsSequence()).find()){
             previewDock.setVisible(false);
             editorSplit.setDividerSize(0);
@@ -1971,18 +2308,23 @@ final class PvfStudioFrame extends JFrame {
         var source=sceneSource(selected);
         boolean design=(selected.mapPanel!=null || selected.dungeonPanel!=null)
                 && selected.surface.mode()!=VisualEditorSurface.Mode.CODE;
-        JPanel host=design?(selected.dungeonPanel!=null?selected.dungeonPanel.previewHost():selected.mapPanel.previewHost()):previewDock;
+        JPanel host=inline?deck.host():design?(selected.dungeonPanel!=null?selected.dungeonPanel.previewHost():selected.mapPanel.previewHost()):previewDock;
         if(preview.getParent()!=host) { if(preview.getParent()!=null)preview.getParent().remove(preview); host.add(preview); host.revalidate(); }
-        previewDock.setVisible(!design&&showResourcePreview);
+        previewDock.setVisible(!inline&&!design&&showResourcePreview);
         editorSplit.setDividerSize(previewDock.isVisible()?UIManager.getInt("SplitPane.dividerSize"):0);
         if(previewDock.isVisible())editorSplit.setDividerLocation(previewDivider);
         Object parsed=selected.bridge==null?null:selected.bridge.state().model();String parsedText=parsed instanceof studio.pvf.sceneedit.MapDocument m?m.source().text():parsed instanceof studio.pvf.sceneedit.DungeonDocument d?d.source().text():"";
-        String signature=parsedText+"|"+selected.path+"|"+design+"|"+(selected.bridge==null||selected.bridge.state().model()==null)+"|"+(selected.dungeonPanel==null?"":selected.dungeonPanel.preview())+"|"+sessions.values().stream().map(s -> s.path+":"+s.editor.getDocument().getModificationStamp()).sorted().toList();
+        var stamps=new java.util.TreeMap<String,Long>();
+        sessions.forEach((path,session)->stamps.put(path,session.editor.getDocument().getModificationStamp()));
+        String signature=parsedText+"|"+selected.path+"|"+design+"|"+inline+"|"+(selected.bridge==null||selected.bridge.state().model()==null)
+                +"|"+(selected.dungeonPanel==null?"":workspaceChange+"|"+selected.dungeonPanel.preview())+"|"+stamps;
         if(previewOwner==selected&&signature.equals(previewSignature)&&selected.pendingLayerReturn==null)return;
         previewSignature=signature;
         if(design) {
             if(selected.bridge.state().model() instanceof studio.pvf.sceneedit.DungeonDocument document)
-                preview.setDungeonEditorSource(new ResourcePreviewPanel.Source(selected.path,document.source().text(),source.lookup(),source.chapterTwo()),selected.dungeonPanel.preview(),selected.dungeonPanel::resolvedChoices,selected.dungeonPanel);
+                preview.setDungeonEditorSource(new ResourcePreviewPanel.Source(selected.path,document.source().text(),source.lookup(),source.chapterTwo()),
+                        selected.dungeonPanel.preview(),selected.dungeonPanel::resolvedChoices,selected.dungeonPanel,
+                        busy?null:new ResourcePreviewPanel.RoomRevision(workspaceChange,stamps));
             else if(selected.bridge.state().model() instanceof studio.pvf.sceneedit.MapDocument document)
                 preview.setMapEditorSource(new ResourcePreviewPanel.Source(selected.path,document.source().text(),source.lookup(),source.chapterTwo()),selected.mapPanel);
             else preview.setSource(null);
@@ -1990,6 +2332,8 @@ final class PvfStudioFrame extends JFrame {
             var visit=selected.pendingLayerReturn;
             selected.pendingLayerReturn=null;
             preview.setSource(source,visit==null?null:visit.resource());
+            if(inline&&selected.resourcePanel instanceof AnimationDesignPanel animation&&animation.selectedFrame()>0)
+                preview.selectEditorFrame(selected.path,animation.selectedFrame());
         }
         previewOwner=selected;
     }
@@ -2045,6 +2389,98 @@ final class PvfStudioFrame extends JFrame {
         updateButtons();
     }
 
+    private void showPage(String page){
+        if(page.equals(deskPage))return;
+        deskPage=page;((CardLayout)desk.getLayout()).show(desk,page);
+        desk.revalidate();desk.repaint();
+    }
+    private void updateActions(){
+        var current=selectedSession();
+        var unsaved=new LinkedHashSet<String>();
+        for(Session s:sessions.values())if(!s.editor.isDisposed()&&s.isUnsaved())unsaved.add(s.path);
+        var all=new LinkedHashSet<>(draftPaths);all.addAll(unsaved);
+        changes.setText(workspace==null?"原包只读   ·   草稿独立保存":"未保存 "+unsaved.size()+" 项     ·     相对原包改动 "+all.size()+" 个文件");
+        changes.setForeground(unsaved.isEmpty()?EditorStyle.muted():EditorStyle.amber());
+        navigator.enabled(workspace!=null&&!busy);landing.enabled(!busy);
+        navigator.selected(current==null?"":current.path,Set.copyOf(unsaved),draftPaths);
+        if(current!=null&&current.surface!=null){
+            current.surface.state(navigator.item(current.path),unsaved.contains(current.path),draftPaths.contains(current.path));
+            if(current.surface.resourceWorkspace()!=null)updateSceneIdentity();
+        }
+        studioBar.state(!busy&&undoAvailable(false),!busy&&undoAvailable(true),all.size());
+        showPage(review!=null?"review":current==null?"home":"edit");
+    }
+    private void openFromLibrary(String path){
+        if(!busy&&workspace!=null&&(activeEditTab==null||finishInputs(activeEditTab)))openEntry(path);
+    }
+    private void indexReady(Map<StudioContents.Kind,Integer> counts){
+        landing.update(archivePath,counts);updateActions();
+    }
+    private void refreshLibraryImages(){
+        navigator.resourcesChanged(preview.resources());
+    }
+    private void sceneIdentity(Session session,String raw){
+        var item=navigator.item(session.path);
+        if(item!=null&&(raw.isBlank()||raw.stripLeading().startsWith("<")))raw=item.title();
+        Icon icon=navigator.image(session.path);
+        session.surface.identify(raw,session.path,icon==null?PvfFileIcons.forEntry(session.path,false,false):icon);
+    }
+    private void updateSceneIdentity(){
+        var session=selectedSession();
+        if(session==null||session.surface==null)return;
+        if(session.surface.resourceWorkspace()!=null){
+            String title="";
+            if(session.resourcePanel instanceof ActorDesignPanel actor&&actor.snapshot()!=null){
+                var names=actor.snapshot().source().sections("name");
+                if(!names.isEmpty()&&!names.getFirst().values().isEmpty())
+                    title=actor.displayValue(names.getFirst().values().getFirst().value());
+                if(StudioContents.korean(title))title="";
+            }
+            sceneIdentity(session,title);
+        }else if((session.dungeonPanel!=null||session.mapPanel!=null)&&!session.isUnsaved())sceneIdentity(session,"");
+    }
+    private void refreshLibrary(){
+        var current=workspace;if(current==null)return;
+        draftPaths=current.dirtyPaths();
+        var lookup=new WorkspacePreviewLookup(current,Map.of());
+        navigator.mount(current::paths,lookup::read,current.archive().isChapterTwo());
+        refreshLibraryImages();
+        updateActions();
+    }
+    private void openReview(){
+        var current=workspace;
+        if(current==null||busy||!finishPanelEdits(sessions.values()))return;
+        var snapshot=new LinkedHashMap<String,StudioReview.Input>();
+        var stamps=new HashMap<String,Long>();
+        for(var tab:sessions.values()){
+            stamps.put(tab.path,tab.editor.getDocument().getModificationStamp());
+            if(tab.isUnsaved()||draftPaths.contains(tab.path))
+                snapshot.put(tab.path,new StudioReview.Input(tab.editor.getDocument().getText(),tab.charset,tab.isUnsaved(),tab.binaryAsset!=null));
+        }
+        long revision=workspaceChange+1;
+        runTask("正在核对草稿与当前编辑…",()->StudioReview.describe(current,snapshot),rows->{
+            if(workspace!=current||revision!=workspaceChange||!finishPanelEdits(sessions.values()))return;
+            for(var entry:stamps.entrySet()){
+                var tab=sessions.get(entry.getKey());
+                if(tab==null||entry.getValue()!=tab.editor.getDocument().getModificationStamp()){
+                    status.setText("编辑内容已变化，请重新核对");return;
+                }
+            }
+            closeReview();
+            review=new StudioReview(rows,archivePath,backupOnExport.isSelected(),this::closeReview,this::openEntry,()->{
+                closeReview();export.doClick(0);
+            });
+            desk.add(review,"review");showPage("review");
+            status.setText("点击改动项返回对应文件   ·   Esc 返回编辑");
+        });
+    }
+    private void closeReview(){
+        if(review==null)return;
+        desk.remove(review);review=null;
+        showPage(selectedSession()==null?"home":"edit");
+        showSessionStatus(selectedSession());
+    }
+
     private boolean hasUnsavedEditors() { return sessions.values().stream().anyMatch(Session::isUnsaved); }
 
     private void handleUnsaved(Runnable after) {
@@ -2093,6 +2529,7 @@ final class PvfStudioFrame extends JFrame {
         io.shutdown(); sceneWorker.shutdownNow(); wdmWorker.shutdownNow(); dispose(); if (exitOnClose) ApplicationManager.getApplication().exit();
     }
     @Override public void dispose() {
+        thumbnails.close();navigator.close();historyRefresh.stop();
         navigationHover.close();
         gamePreview.close();
         taskProgress.clear();
@@ -2101,6 +2538,7 @@ final class PvfStudioFrame extends JFrame {
     }
 
     private void releaseEditors() {
+        closeReview();navigator.reset();
         wdmCatalog.clear();
         commerceCatalog.clear(wdmWorker);
         navigationHover.dismiss();
@@ -2115,6 +2553,8 @@ final class PvfStudioFrame extends JFrame {
     }
 
     private void releaseSession(Session session) {
+        unlinkRoomDraft(session);
+        session.editedRoomMaps.clear();
         for(var other:sessions.values())if(other.layerOrigin!=null && other.layerOrigin.origin()==session){
             other.layerOrigin=null;
             if(other.surface!=null)other.surface.removeAction("animation-return-composition");
@@ -2138,6 +2578,8 @@ final class PvfStudioFrame extends JFrame {
         encoding.setEnabled(!busy); pathSearch.setEnabled(!busy && workspace != null);
         recentMenu.setEnabled(!busy && recentLoaded);
         menuEnabled.forEach((item, enabled) -> item.setEnabled(!busy && enabled.getAsBoolean()));
+        updateActions();
+        historyRefresh.restart();
     }
 
     private <T> void runTask(String label, IoTask<T> task, Consumer<T> success) {
@@ -2149,6 +2591,8 @@ final class PvfStudioFrame extends JFrame {
     }
 
     private <T> void runTask(String label, ProgressTask<T> task, Consumer<T> success, Runnable onFailure) {
+        // Background workspace operations can replace closed MAPs or a list without any editor stamp changing.
+        workspaceChange++;
         busy = true; navigationHover.dismiss(); status.setText(label); updateButtons();
         TaskProgress.Ticket progress = taskProgress.start(label);
         io.execute(() -> {
@@ -2211,8 +2655,11 @@ final class PvfStudioFrame extends JFrame {
         Map<String,String> nativeSceneState=Map.of();
         BinaryAssetEditor binaryAsset;
         DungeonEditorPanel dungeonPanel;
+        final Set<Session> editedRoomMaps=new java.util.LinkedHashSet<>();
         MapEditorPanel mapPanel;
         JPanel gameHost;
+        long textGeneration;
+        String textDependencies="[]";
         studio.pvf.sceneedit.SceneCatalog catalog;
         String catalogSignature="";
         JComponent component() { return surface == null ? editor.getComponent() : surface; }

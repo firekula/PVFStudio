@@ -28,7 +28,7 @@ final class TileDesignPanel extends CatalogFieldsPanel<TileDesignPanel.Tile> {
         }
     }
     private final boolean binary;
-    private static final Color[] COLORS = {new Color(110,153,111),new Color(209,148,70),new Color(172,94,90)};
+    private static final Color[] COLORS = {new Color(33,85,74),new Color(110,78,36),new Color(102,52,57)};
     TileDesignPanel(Apply apply,boolean binary) {
         super("tile",apply);
         this.binary = binary;
@@ -37,14 +37,19 @@ final class TileDesignPanel extends CatalogFieldsPanel<TileDesignPanel.Tile> {
                 (r,c) -> model.passes().get(r*SceneScript.COLUMNS+c).raw(),
                 (r,c) -> input -> model.paint(r,c,NativeField.integer(input)));
         passes.setCellSelectionEnabled(true);
-        passes.setRowHeight(24);
+        passes.putClientProperty("studio.resourceStyle",true);
+        passes.setRowHeight(21);passes.setIntercellSpacing(new Dimension(1,1));
+        passes.setGridColor(EditorStyle.rail());passes.setBackground(EditorStyle.rail());
+        passes.setSelectionForeground(EditorStyle.ink());passes.setSelectionBackground(EditorStyle.selected());
+        passes.getTableHeader().setBackground(EditorStyle.rail());
         passes.setDefaultRenderer(Object.class,new DefaultTableCellRenderer() {
             @Override public Component getTableCellRendererComponent(JTable t,Object value,boolean selected,boolean focus,int row,int col) {
                 super.getTableCellRendererComponent(t,value,selected,focus,row,col);
                 setHorizontalAlignment(SwingConstants.CENTER);
                 int type = Integer.parseInt(value.toString());
                 setBackground(selected ? t.getSelectionBackground() : COLORS[type]);
-                setForeground(selected ? t.getSelectionForeground() : Color.BLACK);
+                setForeground(selected ? t.getSelectionForeground() : new Color(236,242,246));
+                setToolTipText(switch(type){case 0 -> "可通行";case 1 -> "仅浮空";default -> "禁行";});
                 return this;
             }
         });
@@ -53,7 +58,15 @@ final class TileDesignPanel extends CatalogFieldsPanel<TileDesignPanel.Tile> {
                 (r,c)-> c==1 ? v->model.field(r,v) : null);
         var split = new JSplitPane(JSplitPane.VERTICAL_SPLIT,new JScrollPane(passes),new JScrollPane(metadata));
         split.setResizeWeight(.7); add(split);
-        add(new JLabel("通行格     0 可通行     1 仅浮空     2 禁行"),BorderLayout.NORTH);
+        var legend=new JPanel(new FlowLayout(FlowLayout.LEFT,7,2));
+        legend.add(new JLabel("通行格"));
+        String[] labels={"0   可通行","1   仅浮空","2   禁行"};
+        for(int i=0;i<3;i++){
+            var badge=new JLabel(labels[i]);
+            badge.setForeground(Color.WHITE);badge.setOpaque(true);badge.setBackground(COLORS[i]);
+            badge.setBorder(BorderFactory.createEmptyBorder(3,9,3,9));legend.add(badge);
+        }
+        add(legend,BorderLayout.NORTH);
     }
     @Override String designTitle() { return "地块与通行"; }
     @Override Tile parse(String text) throws IOException {

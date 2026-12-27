@@ -170,22 +170,39 @@ public final class EntityScript {
         return new Definition(idle, layer, List.copyOf(equipment), List.copyOf(effects), width, depth, pass, action);
     }
 
-    record Projectile(String trajectory, int object, int frame, int x, int y, int z) {}
+    record Projectile(String trajectory, int object, int frame, int x, int y, int z,
+                      boolean global,boolean reverse,int repeats) {
+        Projectile(String trajectory,int object,int frame,int x,int y,int z){
+            this(trajectory,object,frame,x,y,z,false,false,1);
+        }
+        int firstFrame(boolean chapterTwo){return chapterTwo?frame:Math.addExact(frame,1);}
+    }
 
     static List<Projectile> projectiles(String text, int ordinal) throws IOException {
         List<Projectile> projectiles = new ArrayList<>();
         for (var section : ResourceScript.sections(text)) {
             if (!section.tag().equals("throw attack")) continue;
             var fields = subfields(section);
-            if (throwValue(fields, "attack index", -1) != ordinal || throwValue(fields, "object type", -1) != 1) continue;
+            if (throwValue(fields, "attack index", -1) != ordinal)continue;
+            int type=throwValue(fields,"object type",-1);
+            if(type!=0&&type!=1)continue;
+            if(throwValue(fields,"start kind",0)==1)throw new IOException("此攻击需要客户端锁定目标的位置");
             var files = fields.getOrDefault("passive object filename", List.of());
-            if (files.size() != 1 || throwValue(fields, "passive object number", 0) != 1
-                    || throwValue(fields, "attack number", 0) != 1) continue;
-            int object = throwValue(fields, "passive object index", -1), frame = throwValue(fields, "throw frame", -1);
-            if (object < 0 || frame < 0 || !files.get(0).toLowerCase(Locale.ROOT).endsWith(".ptl")) continue;
-            projectiles.add(new Projectile(files.get(0), object, frame,
-                    throwValue(fields,"passive object start x cood",0), throwValue(fields,"passive object start y cood",0),
-                    throwValue(fields,"passive object start z cood",0)));
+            int count=throwValue(fields,"passive object number",0);
+            if(count<1||count>64||files.size()!=count||projectiles.size()+count>128)continue;
+            int attacks=throwValue(fields,"attack number",1);
+            if(attacks<=0)continue;
+            for(int i=0;i<count;i++){
+                int object=shotValue(fields,"passive object index",i,count,-1);
+                int frame=shotValue(fields,"throw frame",i,count,-1);
+                if(object<=0||frame<0||frame==Integer.MAX_VALUE)continue;
+                if(!files.get(i).isEmpty()&&!files.get(i).toLowerCase(Locale.ROOT).endsWith(".ptl"))continue;
+                projectiles.add(new Projectile(files.get(i),object,frame,
+                        shotValue(fields,"passive object start x cood",i,count,0),
+                        shotValue(fields,"passive object start y cood",i,count,0),
+                        shotValue(fields,"passive object start z cood",i,count,0),type==0,
+                        shotValue(fields,"direction",i,count,0)!=0,attacks));
+            }
         }
         return List.copyOf(projectiles);
     }
@@ -216,6 +233,13 @@ public final class EntityScript {
             for(int i=0;i<count;i++)effects.add(new Motion(values.get(1+2*i),integer(values,2+2*i)));
         }
         return result;
+    }
+
+    private static int shotValue(Map<String,List<String>> fields,String key,int index,int count,int fallback)throws IOException{
+        var values=fields.get(key);
+        if(values==null||values.isEmpty())return fallback;
+        if(values.size()!=1&&values.size()!=count)throw new IOException("投射物参数数量不匹配 "+key);
+        return integer(values,values.size()==1?0:index);
     }
 
     private static int throwValue(Map<String,List<String>> fields, String name, int fallback) throws IOException {
@@ -260,8 +284,21 @@ public final class EntityScript {
         return new Factory(path, initial, integers.size() > 2 && integer(integers, 2) == 1);
     }
     /** ACT1 scrolling scenery (0x56DBC0 / 0x578AF0), plus the verified sea-train scroll object. */
+    // Moving panoramic backgrounds declare the horizontal stride and vertical cycle.
+    static int sceneryCycle(String text)throws IOException{
+        boolean backdrop=false;
+        for(var section:ResourceScript.sections(text)){
+            if(section.tag().equals("layer")&&!section.values().isEmpty())
+                backdrop=java.util.Set.of("distantback","middleback").contains(GameScript.flag(section.values().get(0)));
+            if(backdrop&&section.tag().equals("int data")&&section.values().size()==2){
+                int dx=GameScript.integer(section.values().get(0),0),dy=GameScript.integer(section.values().get(1),0);
+                if(dx>=64&&dx<=16384&&dy>=64&&dy<=16384)return dy;
+            }
+        }
+        return 0;
+    }
     public static int sceneryPeriod(String text, int id) throws IOException {
-        if ((id < 333 || id > 337) && id != 723) return 0;
+        if ((id < 333 || id > 337) && id != 723 && sceneryCycle(text)==0) return 0;
         for (var section : ResourceScript.sections(text)) if (section.tag().equals("int data")) {
             int period = integer(section.values(), 0);
             if (period < 0 || period > 1_000_000) throw new IOException("背景平铺间距超出范围");

@@ -39,6 +39,10 @@ final class LayerFramePicker extends JPanel {
                 return this;
             }
         });
+        if(prefix.equals("resource")){
+            setOpaque(false);label.setForeground(EditorStyle.muted());
+            edit.setText("编辑当前帧");EditorStyle.button(edit,EditorStyle.Tone.QUIET);
+        }
         edit.setName(prefix+"-edit-layer");
         edit.setToolTipText("打开来源 ANI，定位到此图层正在显示的原始帧");
         choices.addActionListener(e->{

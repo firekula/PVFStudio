@@ -559,7 +559,7 @@ final class GamePreviewWorkbenchSmoke {
             });
             await(()->current(game)!=null&&rendered(game)!=null&&!rendered(game).draws().isEmpty());
             String stackable=workspace.paths().stream().filter(p->p.startsWith("stackable/")&&p.endsWith(".stk")).sorted().findFirst().orElseThrow();
-            edt(()->{frame.openEntry(stackable);return null;});await(()->ready(frame)&&current(game)!=null&&current(game).info().type().equals("物品"));
+            edt(()->{frame.openEntry(stackable);return null;});await(()->ready(frame)&&current(game)==null&&((ItemStage)field(game,"drop")).isShowing());
             edt(()->{check(((VisualEditorSurface)tabs.getSelectedComponent()).mode()==VisualEditorSurface.Mode.DESIGN,"STK did not default to preview");frame.openEntry(title);frame.openEntry(weapon);frame.openEntry(avatar);return null;});await(()->loaded(game,"白色校服衬衫"));
             var oldResources=edt(preview::resources);edt(()->{preview.scan(Path.of(System.getProperty("pvf.preview.npk")));return null;});await(()->preview.resources()!=oldResources&&loaded(game,"白色校服衬衫"));
             edt(()->{check(workspace.dirtyPaths().isEmpty(),"Pure preview created script drafts");return null;});
@@ -654,7 +654,9 @@ final class GamePreviewWorkbenchSmoke {
         await(()->ready(frame)&&current(game)!=null&&current(game)!=previous&&current(game).usingSequence()&&renderedTime(game)>0);
         edt(()->{
             var info=named(game,"game-item-info",GameTooltipPanel.class);
-            check(info.getFont().getFamily(Locale.ENGLISH).equals("SimSun")&&info.getFont().getSize()==16,"ACT1 tooltip font or screenshot scale differs");
+            var compact=new GameTooltipPanel();
+            check(compact.getFont().getFamily(Locale.ENGLISH).equals("SimSun")&&compact.getFont().getSize()==16,"ACT1 hover tooltip font or screenshot scale differs");
+            check(info.getFont().getSize()>=15&&info.getScrollableTracksViewportWidth(),"Game description must wrap in the inspector");
             check(info.item().tooltip().heading().contains(" Lv"),"Skill level is missing from tooltip heading");
             game.seekMilliseconds(at);
             return null;

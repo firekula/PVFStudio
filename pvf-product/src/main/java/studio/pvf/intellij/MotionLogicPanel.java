@@ -49,7 +49,7 @@ final class MotionLogicPanel extends PropertySheetPanel {
             case "attack" -> {
                 attacks.setName("motion-attack-groups");
                 var scroll=new JScrollPane(attacks,JScrollPane.VERTICAL_SCROLLBAR_NEVER,JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
-                addOverview("攻击效果与状态",scroll,55);
+                addOverview("攻击效果与状态",scroll,39);
             }
             default -> {
                 timeline.setName(family.equals("action")?"action-sequence":"animation-layer-stack");
@@ -113,6 +113,7 @@ final class MotionLogicPanel extends PropertySheetPanel {
         for(int i=0;i<model.cells().size();i++)firstRows.putIfAbsent(model.cells().get(i).group(),i);
         firstRows.forEach((name,row)->{
             var button=new JButton(name);
+            EditorStyle.button(button,EditorStyle.Tone.NORMAL);
             button.addActionListener(e->select(row));
             attacks.add(button);
         });
@@ -120,10 +121,7 @@ final class MotionLogicPanel extends PropertySheetPanel {
     }
     private void select(int modelRow) {
         if(!finishEditing())return;
-        int row=values().convertRowIndexToView(modelRow);
-        if(row<0){report("该字段已由分组筛选器隐藏");return;}
-        values().setRowSelectionInterval(row,row);
-        values().scrollRectToVisible(values().getCellRect(row,2,true));
+        revealProperty(modelRow);
     }
     private void move(int direction) {
         if(!finishEditing() || snapshot==null)return;

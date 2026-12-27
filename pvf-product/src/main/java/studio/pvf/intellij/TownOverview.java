@@ -55,13 +55,14 @@ final class TownOverview {
         });
     }
     static BufferedImage thumbnail(ScenePreview.Rendered scene){
-        int width=240,height=132;
+        var bounds=scene.bounds();
+        double zoom=Math.min(720.0/Math.max(1,bounds.getWidth()),240.0/Math.max(1,bounds.getHeight()));
+        int width=Math.max(1,(int)Math.ceil(bounds.getWidth()*zoom));
+        int height=Math.max(1,(int)Math.ceil(bounds.getHeight()*zoom));
         var result=new BufferedImage(width,height,BufferedImage.TYPE_INT_RGB);
         var g=result.createGraphics();
         try{
-            double zoom=width/640.;
-            var camera=scene.cameraLimits();
-            scene.paintClient(g,new Rectangle(0,0,width,height),zoom,new Point(camera.maxX()/2,camera.maxY()/2),false,false);
+            scene.paint(g,new Rectangle(0,0,width,height),-bounds.getX()*zoom,-bounds.getY()*zoom,zoom,0,0,false,false);
         }finally{g.dispose();}
         return result;
     }

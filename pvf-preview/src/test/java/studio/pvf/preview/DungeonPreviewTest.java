@@ -11,6 +11,17 @@ import static org.junit.jupiter.api.Assertions.*;
 import static studio.pvf.preview.DungeonScript.*;
 
 class DungeonPreviewTest {
+    @Test void privateExplicitMapDoesNotBecomeAnAutomaticChoiceInOtherRooms() throws Exception {
+        var files = java.util.Map.of("dungeon/dungeon.lst", "7 `port.dgn`",
+                "map/map.lst", "8 `common.map` 9 `private.map`",
+                "map/common.map", "[dungeon] 7 [/dungeon] [type] `[normal]`",
+                "map/private.map", "[type] `[normal]`");
+        var dungeon = DungeonPreview.load("dungeon/port.dgn",
+                "[maze info] [size] 2 1 [greed] `BBEE` [map specification] 0 0 9 [/map specification]", files::get);
+        assertEquals(List.of(9), dungeon.candidates(0,new Position(0,0),false).stream().map(DungeonPreview.MapChoice::id).toList());
+        assertEquals(List.of(8), dungeon.candidates(0,new Position(1,0),false).stream().map(DungeonPreview.MapChoice::id).toList());
+    }
+
     @Test void hellRoomUsesSeparateMapWhileKeepingNormalBossAndMazeTopology() throws Exception {
         var files = java.util.Map.of("dungeon/dungeon.lst", "1 `a.dgn`", "map/map.lst", "1 `a.map` 2 `boss.map` 60067 `hell.map`",
                 "map/a.map", "[dungeon] 1 [/dungeon] [type] `[normal]` [greed] `BBBB`",

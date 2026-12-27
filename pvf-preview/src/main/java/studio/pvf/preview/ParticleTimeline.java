@@ -5,16 +5,34 @@ import java.util.*;
 /** Deterministic absolute sampling: seeking never changes random placement or replays an unbounded history. */
 public final class ParticleTimeline {
     public static final int LIMIT = 1024;
+    private static final double DEPTH_SCALE = .29;
     private final ParticleScript script;
+    private final ParticleOrientation orientation;
+    private final double nozzleOffset;
     private final long seed, initialTime;
     private final double firstEnd;
     private final long firstCount;
 
     public ParticleTimeline(ParticleScript script, long seed, long initialTime) {
+        this(script, seed, initialTime, Double.NaN);
+    }
+
+    ParticleTimeline(ParticleScript script, long seed, long initialTime, double nozzleOffset) {
+        this.nozzleOffset = nozzleOffset;
+        orientation = ParticleOrientation.of(script);
         this.script = script; this.seed = seed; this.initialTime = Math.max(0, initialTime);
         firstEnd = emissionEnd(this.initialTime); firstCount = count(firstEnd);
     }
-    public record Particle(long sequence, long age, double x, double y, double z, double alpha, int object) {}
+    public record Particle(long sequence, long age, double x, double y, double z, double alpha, int object,
+                           double trailTurn) {
+        public Particle(long sequence,long age,double x,double y,double z,double alpha,int object) {
+            this(sequence,age,x,y,z,alpha,object,0);
+        }
+        ResourceScript.Frame orient(ResourceScript.Frame frame, boolean mirrored) {
+            if (frame == null || trailTurn == 0) return frame;
+            return frame.withRotation(frame.rotation() + (mirrored ? -trailTurn : trailTurn));
+        }
+    }
     public record Sample(List<Particle> particles, boolean limited) {}
 
     public Sample sample(long milliseconds, double rootX, double rootY, double rootZ, boolean mirrored) {
@@ -27,12 +45,13 @@ public final class ParticleTimeline {
         long total = count(emissionEnd(clock));
         List<Particle> particles = new ArrayList<>();
         long start = Math.max(0, total - LIMIT);
+        double maxLife = script.life()==0 ? Double.POSITIVE_INFINITY : Math.max(1,script.life()*(1+script.random()/200.0));
         boolean limited = false;
         // Bound both work and output, including intentionally unlimited/immortal effects.
         for (long i = start; i < total; i++) {
             double age = script.frequency() == -1 ? time + initialTime : i < firstCount ? time + (firstCount == 0 ? 0 : i * firstEnd / firstCount)
                     : clock - i * 1000.0 / script.frequency();
-            if (age < 0) continue;
+            if (age < 0 || age >= maxLife) continue;
             SplittableRandom rng = new SplittableRandom(mix(castSeed ^ mix(i)));
             double[] area = {spread(rng, script.area().x()), spread(rng, script.area().y()), spread(rng, script.area().z())};
             area = rotate(area, script.areaAngles());
@@ -61,14 +80,14 @@ public final class ParticleTimeline {
             var direction = new ParticleScript.Vec(horizontal, vertical, roll);
             double[] movement = movement(axes, term, age, direction);
             double x = rootX + (mirrored ? -1 : 1) * (area[0] + movement[0]);
-            double y = rootY + .29 * (area[1] + movement[1]);
+            double y = rootY + DEPTH_SCALE * (area[1] + movement[1]);
             double z = rootZ + area[2] + movement[2] - script.gravity() * age * age / 2_000_000.0;
             double landing = script.landing().equals("pierce") ? -1 : landingTime(axes, term, age, direction, rootZ + area[2]);
             if (landing >= 0) {
                 if (script.landing().equals("vanish")) continue;
                 if (script.landing().equals("stop")) {
                     movement = movement(axes, term, landing, direction);
-                    x = rootX + (mirrored ? -1 : 1) * (area[0] + movement[0]); y = rootY + .29 * (area[1] + movement[1]);
+                    x = rootX + (mirrored ? -1 : 1) * (area[0] + movement[0]); y = rootY + DEPTH_SCALE * (area[1] + movement[1]);
                 }
                 z = script.landing().equals("slide") ? Math.max(0, z) : 0;
             }
@@ -76,17 +95,63 @@ public final class ParticleTimeline {
             double alpha = (script.alphaStart() + (life == 0 ? 0 : (script.alphaEnd() - script.alphaStart()) * alphaAge / life)) / 100;
             if (Double.isFinite(x) && Double.isFinite(y) && Double.isFinite(z) && Math.abs(x) < 10_000_000
                     && Math.abs(y) < 10_000_000 && Math.abs(z) < 10_000_000)
-                particles.add(new Particle(i, (long) age, x, y, z, Math.max(0, Math.min(1, alpha)), object));
+                particles.add(new Particle(i, (long) age, x, y, z, Math.max(0, Math.min(1, alpha)), object,
+                        Double.isFinite(nozzleOffset)
+                                ? orientation.angle(nozzleOffset + area[0] + movement[0], y - rootY - (z - rootZ))
+                                : turn(axes, term, alphaAge, direction, landing >= 0 && z == 0 && script.landing().equals("slide"))));
         }
         if (start > 0) {
-            double maxLife = script.life() * (1 + script.random() / 200);
             // Only report clipping if older particles could still be alive.
             double youngestOmitted = start - 1 < firstCount ? time + (start - 1) * firstEnd / firstCount
                     : clock - (start - 1) * 1000.0 / script.frequency();
-            limited = maxLife == 0 || youngestOmitted < maxLife;
+            limited = youngestOmitted < maxLife;
         }
         return new Sample(List.copyOf(particles), limited);
     }
+    // Project the tangent of the very same randomized movement used for position. The spawn
+    // offset and the owner's position are translations. Neither is part of this velocity.
+    private double turn(List<ParticleScript.Axis> axes, double term, double age, ParticleScript.Vec angles, boolean sliding) {
+        if (orientation == ParticleOrientation.FIXED) return 0;
+        double[] v = velocity(axes, term, age, angles, sliding);
+        if (term > 0 && Math.hypot(v[0],v[1]) < 1e-9) {
+            // Use the one-sided tangent when starting from rest or holding the endpoint.
+            double edge = script.changing().equals("keep last value") ? Math.min(age,term) : age;
+            double step = Math.min(1e-3, term * .001);
+            v = velocity(axes, term, edge == 0 ? step : Math.max(0,edge-step), angles, sliding);
+        }
+        return orientation.angle(v[0],v[1]);
+    }
+
+    private double[] velocity(List<ParticleScript.Axis> axes, double term, double age, ParticleScript.Vec angles, boolean sliding) {
+        double[] speed = new double[3];
+        for (int i = 0; i < speed.length; i++) {
+            var axis = axes.get(i);
+            speed[i] = switch (axis.type()) {
+                case "straight line" -> linearSpeed(axis, term, script.changing(), age);
+                case "sin", "cos" -> wave(axis, term, script.changing(), age, true);
+                default -> 0;
+            };
+        }
+        double[] v = rotate(speed, angles);
+        // A stopped fragment retains its impact angle (age has already been clamped).
+        double dz = sliding ? 0 : v[2] - script.gravity() * age / 1000;
+        v[1] = DEPTH_SCALE * v[1] - dz;
+        return v;
+    }
+
+    private static double linearSpeed(ParticleScript.Axis axis, double term, String changing, double age) {
+        if (term <= 0) return axis.start();
+        double fraction = age / term;
+        if (changing.equals("keep last value")) fraction = Math.min(1, fraction);
+        else if (changing.equals("ping pong")) fraction = 1 - Math.abs(fraction % 2 - 1);
+        return axis.start() + (axis.end() - axis.start()) * fraction;
+    }
+
+    // A continuously emitted spray can change between casts. Replaying the same cast is deterministic.
+    boolean variesByCast() {
+        return script.frequency() > 0 && script.maximum() == 0 && ParticleOrientation.hasSpread(script);
+    }
+
     private double emissionEnd(double time) {
         double end = script.createTime() == 0 ? time : Math.min(time, Math.max(0, script.createTime() - 1));
         if (script.maximum() > 0 && script.frequency() > 0)
@@ -165,12 +230,20 @@ public final class ParticleTimeline {
             }
             return (start + (end - start) * t / term + start) * .5 * t / 1000;
         }
-        double period = axis.periodStart(), finalPeriod = axis.periodEnd(), phase = 0, amplitude = start;
+        return wave(axis, term, changing, t, false);
+    }
+
+    // Position and its derivative share the same phase, even across reversed cycles.
+    private static double wave(ParticleScript.Axis axis, double term, String changing, double t, boolean velocity) {
+        double start = axis.start(), end = axis.end();
+        double period = axis.periodStart(), finalPeriod = axis.periodEnd(), phase, amplitude = start;
         if (period <= 0) return 0;
+        double phaseRate = 1 / period, amplitudeRate = 0;
         if (term <= 0) phase = t / period;
         else if (changing.equals("keep last value") && t >= term) {
             if (finalPeriod <= 0 || period + finalPeriod <= 0) return 0;
             phase = term / ((period + finalPeriod) * .5) + (t - term) / finalPeriod; amplitude = end;
+            phaseRate = 1 / finalPeriod;
         } else if (changing.equals("ping pong")) {
             double cycles = Math.floor(t / term), rest = t % term;
             boolean reverse = ((long) cycles & 1) != 0;
@@ -178,12 +251,23 @@ public final class ParticleTimeline {
             double mean = (p + (q - p) * rest / term + p) * .5;
             if (mean <= 0 || cycles > 0 && period + finalPeriod <= 0) return 0;
             phase = (cycles == 0 ? 0 : cycles * term / ((period + finalPeriod) * .5)) + rest / mean;
+            phaseRate = p / (mean * mean);
+            amplitudeRate = (reverse ? start - end : end - start) / term;
             amplitude = (reverse ? end : start) + (reverse ? start - end : end - start) * rest / term;
         } else {
             double mean = (period + (finalPeriod - period) * t / term + period) * .5;
-            if (mean <= 0) return 0; phase = t / mean; amplitude = start + (end - start) * t / term;
+            if (mean <= 0) return 0;
+            phase = t / mean;
+            amplitude = start + (end - start) * t / term;
+            phaseRate = period / (mean * mean);
+            amplitudeRate = (end - start) / term;
         }
-        return amplitude * (axis.type().equals("sin") ? Math.sin(phase * Math.PI * 2) : Math.cos(phase * Math.PI * 2));
+        boolean sine = axis.type().equals("sin");
+        double radians = phase * Math.PI * 2;
+        double value = sine ? Math.sin(radians) : Math.cos(radians);
+        if (!velocity) return amplitude * value;
+        double slope = sine ? Math.cos(radians) : -Math.sin(radians);
+        return 1000 * (amplitudeRate * value + amplitude * slope * phaseRate * 2 * Math.PI);
     }
     private static double[] rotate(double[] v, ParticleScript.Vec angles) {
         double x = v[0], y = v[1], z = v[2];

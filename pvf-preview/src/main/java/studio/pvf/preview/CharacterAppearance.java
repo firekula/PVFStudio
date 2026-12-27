@@ -52,8 +52,12 @@ public final class CharacterAppearance {
     public static Model load(String path,String text,GameScript.Lookup rawLookup,Set<String> paths,String requested,String action,Map<String,String> outfit) throws IOException {
         return load(path,text,rawLookup,paths,requested,action,outfit,false);
     }
-    static Model load(String path,String text,GameScript.Lookup rawLookup,Set<String> paths,String requested,String action,
+    public static Model load(String path,String text,GameScript.Lookup rawLookup,Set<String> paths,String requested,String action,
                       Map<String,String> outfit,boolean chapterTwo) throws IOException {
+        return load(path,text,rawLookup,paths,requested,action,outfit,chapterTwo,false);
+    }
+    static Model load(String path,String text,GameScript.Lookup rawLookup,Set<String> paths,String requested,String action,
+                      Map<String,String> outfit,boolean chapterTwo,boolean bodyOnly) throws IOException {
         GameScript.Lookup bounded=GameScript.boundedLookup(rawLookup,1024,16L*1024*1024);GameScript.Lookup lookup=p->p.equals(path)?text:bounded.read(p);String job=inferJob(path,text,requested,paths);
         String chr=path.endsWith(".chr")?path:characterFile(job,paths),body=lookup.read(chr);var warnings=new ArrayList<String>();
         if(body==null)return new Model(job,List.of(),Map.of(),Map.of(),List.of("找不到职业配置 "+chr),action,null);
@@ -61,7 +65,7 @@ public final class CharacterAppearance {
         if(!actions.containsKey(chosen)&&!actions.isEmpty())chosen=actions.keySet().iterator().next();
         String reference=actions.get(chosen),bodyAnimation=reference==null?null:resolvedPath(chr,reference,lookup);
         var wearing=new LinkedHashMap<String,String>();
-        if(!chapterTwo)for(String candidate:paths.stream().filter(p->p.startsWith("equipment/character/"+job+"/avatar/")&&p.endsWith("_default.equ")).sorted().toList()){
+        if(!bodyOnly&&!chapterTwo)for(String candidate:paths.stream().filter(p->p.startsWith("equipment/character/"+job+"/avatar/")&&p.endsWith("_default.equ")).sorted().toList()){
             try{String value=lookup.read(candidate);if(value!=null)wearing.putIfAbsent(slot(value),candidate);}catch(IOException failure){warnings.add(failure.getMessage());break;}
         }
         String ownSlot=path.endsWith(".equ")?slot(text):"";if(!ownSlot.isEmpty())wearing.put(ownSlot,path);wearing.putAll(outfit);

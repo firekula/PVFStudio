@@ -11,10 +11,26 @@ class SceneCanvas extends JPanel {
     interface Interaction {
         void press(Point2D point,boolean cycle); void drag(Point2D point); void release(Point2D point); void cancel();
         void paint(Graphics2D g);
+        default void escape(){cancel();}
     }
     String sceneSourcePath,sceneSourceText;
     boolean matchesSource(studio.pvf.sceneedit.MapDocument model){return scene==null||model.path().equals(sceneSourcePath)&&model.source().text().equals(sceneSourceText);}
     Interaction interaction;
+    final PlacementPreview placements=new PlacementPreview();
+    ScenePreview.Rendered displayedScene(){return placements.display(scene);}
+    Runnable cancelRoomEdit;
+    boolean roomMode, studioStage, inspectAlpha, blankFrame, stillImage;
+    String frameHint(){
+        if(!blankFrame || !studioStage || !error.isEmpty())return "";
+        var layers=scene!=null?scene.combatLayers():frameBoxes==null?java.util.List.<CombatDebug.Layer>of():java.util.List.of(frameBoxes);
+        boolean attacks=layers.stream().anyMatch(l->!l.frame().attack().isEmpty());
+        boolean hurt=layers.stream().anyMatch(l->!l.frame().hurt().isEmpty());
+        if(attackBoxes&&attacks || hurtBoxes&&hurt)return "";
+        if(attacks||hurt)return "当前帧无贴图，勾选「"+(attacks?"攻击框":"受击框")+"」查看范围";
+        return "当前帧无贴图";
+    }
+    java.util.function.Consumer<Graphics2D> roomOverlay;
+    boolean roomLoading(){return roomMode&&roomOverlay==null;}
     Runnable viewChanged=() -> {};
     java.util.function.Consumer<AnimationLayer> pickLayer;
     AnimationLayer highlightedLayer;
@@ -32,19 +48,25 @@ class SceneCanvas extends JPanel {
         getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ESCAPE"),"cancel-gesture");
         getActionMap().put("pan-start",new AbstractAction(){public void actionPerformed(ActionEvent e){spacePan=true;}});
         getActionMap().put("pan-stop",new AbstractAction(){public void actionPerformed(ActionEvent e){spacePan=false;}});
-        getActionMap().put("cancel-gesture",new AbstractAction(){public void actionPerformed(ActionEvent e){if(interaction!=null)interaction.cancel();editingGesture=false;repaint();}});
+        getActionMap().put("cancel-gesture",new AbstractAction(){public void actionPerformed(ActionEvent e){if(interaction!=null)interaction.escape();else if(cancelRoomEdit!=null)cancelRoomEdit.run();editingGesture=false;repaint();}});
         setPreferredSize(new Dimension(400, 360)); setToolTipText("拖动平移，滚轮缩放");
         MouseAdapter mouse = new MouseAdapter() {
             private Point selectionPress;
+            @Override public void mouseClicked(MouseEvent event) {
+                if(!roomMode && interaction==null && SwingUtilities.isLeftMouseButton(event) && event.getClickCount()==2){
+                    resetView(); repaint(); viewChanged.run();
+                }
+            }
             @Override public void mousePressed(MouseEvent event) {
                 selectionPress=null;
+                if(roomLoading())return;
                 requestFocusInWindow();
                 if(usingClient()&&!clientBounds(view().scale()).contains(event.getPoint()))return;
                 if(interaction!=null&&!spacePan&&SwingUtilities.isLeftMouseButton(event)) {
                     editingGesture=true; interaction.press(event.getPoint(),event.isAltDown()); return;
                 }
                 if (!SwingUtilities.isLeftMouseButton(event)&&!SwingUtilities.isMiddleMouseButton(event))return;
-                if(interaction==null && !spacePan && SwingUtilities.isLeftMouseButton(event) && pickLayer!=null)
+                if(!roomMode&&interaction==null && !spacePan && SwingUtilities.isLeftMouseButton(event) && pickLayer!=null)
                     selectionPress=event.getPoint();
                 drag = event.getPoint(); setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
             }
@@ -70,6 +92,7 @@ class SceneCanvas extends JPanel {
                 if (usingClient() && !clientBounds(view.scale()).contains(event.getPoint())) { setToolTipText("客户端视口外；在边框内拖动移动相机"); return; }
                 double x = (event.getX() - view.x() - (usingClient() ? 0 : panX)) / view.scale(),
                         y = (event.getY() - view.y() - (usingClient() ? 0 : panY)) / view.scale();
+                var scene=displayedScene();
                 String entity = scene == null ? "" : scene.entityAt(x, y);
                 String grid = scene != null && overlay ? scene.collisionAt(x, y) : "";
                 String tooltip = entity + (!entity.isEmpty() && !grid.isEmpty() ? "；" : "") + grid;
@@ -117,6 +140,7 @@ class SceneCanvas extends JPanel {
         int width = Math.max(1, (int) Math.round(SceneCamera.WIDTH * scale)), height = Math.max(1, (int) Math.round(SceneCamera.HEIGHT * scale));
         return new Rectangle((getWidth() - width) / 2, (getHeight() - height) / 2, width, height);
     }
+    boolean magnified(){return !usingClient() && view().scale()>=1;}
     private View view() {
         double scale = freeZoom > 0 ? freeZoom : new double[]{1, .25, .5, 1, 2, 4}[zoom];
         double ox = getWidth() / 2.0, oy = getHeight() * .72;
@@ -136,11 +160,29 @@ class SceneCanvas extends JPanel {
     @Override protected void paintComponent(Graphics graphics) {
         super.paintComponent(graphics); Graphics2D g = (Graphics2D) graphics.create();
         try {
-            for (int y = 0; y < getHeight(); y += 16) for (int x = 0; x < getWidth(); x += 16) {
+            if(roomMode){
+                g.setPaint(new GradientPaint(0,0,new Color(20,34,48),0,getHeight(),new Color(14,24,35)));
+                g.fillRect(0,0,getWidth(),getHeight());
+                if(roomLoading()){
+                    String message=error.isBlank()?"正在读取房间…":error;
+                    g.setColor(new Color(170,195,215));
+                    g.drawString(message,Math.max(12,(getWidth()-g.getFontMetrics().stringWidth(message))/2),getHeight()/2);
+                    return;
+                }
+            }else if(studioStage && !inspectAlpha && (stillImage || sceneSourcePath!=null
+                    && (sceneSourcePath.endsWith(".til")||sceneSourcePath.endsWith(".map")||sceneSourcePath.endsWith(".ui")||sceneSourcePath.endsWith(".ui.bk")))){
+                g.setColor(new Color(17,27,39));g.fillRect(0,0,getWidth(),getHeight());
+            }else if(studioStage && !inspectAlpha && !usingClient()){
+                View position=view();
+                boolean emitter=sceneSourcePath!=null && studio.pvf.preview.ParticleScript.isResourcePath(sceneSourcePath) && world!=null;
+                var origin=emitter?worldToView(world.getCenterX(),world.getCenterY(),1):worldToView(0,0,1);
+                GamePreviewPainter.paintStage(g,getWidth(),getHeight(),origin.getX(),origin.getY(),position.scale());
+            }else for (int y = 0; y < getHeight(); y += 16) for (int x = 0; x < getWidth(); x += 16) {
                 g.setColor(((x / 16 + y / 16) & 1) == 0 ? new Color(54, 57, 62) : new Color(63, 66, 72));
                 g.fillRect(x, y, 16, 16);
             }
             View view = view();
+            var scene=displayedScene();
             if (scene != null) {
                 if (usingClient()) {
                     Rectangle viewport = clientBounds(view.scale()); Point position = camera.position();
@@ -155,9 +197,11 @@ class SceneCanvas extends JPanel {
                 } else scene.paint(g, new Rectangle(0, 0, getWidth(), getHeight()), view.x(), view.y(), view.scale(), panX, panY, overlay, markers);
             }
             else {
-                g.setColor(new Color(140, 147, 158, 120));
-                g.drawLine(0, (int) (view.y() + panY), getWidth(), (int) (view.y() + panY));
-                g.drawLine((int) (view.x() + panX), 0, (int) (view.x() + panX), getHeight());
+                if(!studioStage || inspectAlpha){
+                    g.setColor(new Color(140, 147, 158, 120));
+                    g.drawLine(0, (int) (view.y() + panY), getWidth(), (int) (view.y() + panY));
+                    g.drawLine((int) (view.x() + panX), 0, (int) (view.x() + panX), getHeight());
+                }
                 if (prepared != null) prepared.paint(g, view.x() + panX, view.y() + panY, view.scale());
             }
             if (attackBoxes || hurtBoxes) {
@@ -178,8 +222,17 @@ class SceneCanvas extends JPanel {
                     break;
                 }
             }
+            if(roomOverlay!=null){
+                if(usingClient())g.clip(clientBounds(view.scale()));
+                roomOverlay.accept(g);
+            }
             if(interaction!=null)interaction.paint(g);
             if (!error.isEmpty()) { g.setColor(Color.LIGHT_GRAY); g.drawString(error, 16, 28); }
+            String hint=frameHint();
+            if(!hint.isBlank()){
+                g.setColor(new Color(196,212,228));
+                g.drawString(hint,Math.max(6,(getWidth()-g.getFontMetrics().stringWidth(hint))/2),Math.max(20,getHeight()/2-10));
+            }
         } finally { g.dispose(); }
     }
     private void paintBoxes(Graphics2D g, CombatDebug.Layer layer, double scale) {

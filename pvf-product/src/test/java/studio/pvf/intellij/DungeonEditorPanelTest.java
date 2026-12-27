@@ -33,6 +33,33 @@ class DungeonEditorPanelTest {
             } else find(panel,name,JTextField.class).setText(value);
         }
     }
+    @Test void pendingCandidateChangesMustBeAppliedOrDiscardedBeforeMovingRooms() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {try{
+            var h=new Harness();
+            h.value("dgn-room-maps","10,11");
+            h.panel.selectRoom(new Position(1,0));
+            assertEquals(new Position(0,0),h.panel.position());
+            assertEquals(List.of(10,11),find(h.panel,"dgn-room-maps",MultiSelectDropdown.class).selected());
+            find(h.panel,"dgn-editor-maze",JComboBox.class).setSelectedIndex(1);
+            assertEquals(0,h.panel.preview().maze());
+            h.click("dgn-discard-maps");
+            h.panel.selectRoom(new Position(1,0));
+            assertEquals(new Position(1,0),h.panel.position());
+            assertEquals(SOURCE,h.text);
+        }catch(Exception e){throw new RuntimeException(e);}});
+    }
+    @Test void opensAtAUsableStartingRoomAndKeepsDeliberatelySelectedEmptyCells() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {try{
+            var panel=new DungeonEditorPanel((stamp,edit)->{}, path->{}, ()->{}, range->{});
+            String src="[maze info] [size] 3 1 [greed] `AABBEE` [start map] 1 0 [/start map]";
+            var doc=DungeonDocument.parse("dungeon/entry.dgn",src);
+            panel.install(doc,1,true,"");
+            assertEquals(new Position(1,0),panel.position());
+            panel.selectRoom(new Position(0,0));
+            panel.install(doc,1,true,"");
+            assertEquals(new Position(0,0),panel.position());
+        }catch(Exception e){throw new RuntimeException(e);}});
+    }
     @Test void emptyClickCreatesRoomConnectsBothWaysAndNavigatesActualMap() throws Exception {
         SwingUtilities.invokeAndWait(() -> { try {
             var h = new Harness(); JComponent grid = find(h.panel,"dgn-editor-grid",JComponent.class);
@@ -95,6 +122,21 @@ class DungeonEditorPanelTest {
             assertTrue(h.panel.activeHellAt(new Position(0,0)));h.text=h.text.replace("[hell dungeon] 1","[hell dungeon] 0");h.install();assertFalse(h.panel.activeHellAt(new Position(0,0)));
         }catch(Exception e){throw new RuntimeException(e);}});
     }
+    @Test void firstLayoutReservesOnlyOneCompactObjectBarAndSwitchingBackKeepsTheSceneVisible()throws Exception{
+        SwingUtilities.invokeAndWait(()->{try{
+            var h=new Harness();
+            var split=(JSplitPane)((BorderLayout)h.panel.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+            for(int width:new int[]{980,750}){
+                h.panel.setSize(width,630);h.panel.doLayout();split.doLayout();
+                assertTrue(h.panel.previewHost().getHeight()>400,"Initial room area collapsed at "+width);
+                assertTrue(split.getRightComponent().getHeight()<=130);
+                h.click("dgn-binding-page");split.doLayout();
+                assertEquals(JSplitPane.HORIZONTAL_SPLIT,split.getOrientation());
+                h.click("dgn-room-page");split.doLayout();
+                assertTrue(h.panel.previewHost().getHeight()>400);
+            }
+        }catch(Exception e){throw new RuntimeException(e);}});
+    }
     @Test void oneFullHeightPreviewWithCompactRoomSelectionAndNoEmptyDiagnosticFooter()throws Exception{
         SwingUtilities.invokeAndWait(() -> {try{
             var h=new Harness();var split=(JSplitPane)((BorderLayout)h.panel.getLayout()).getLayoutComponent(BorderLayout.CENTER);
@@ -116,7 +158,7 @@ class DungeonEditorPanelTest {
             h.panel.setMapBossContent(Map.of(10,MapBossContent.NONE,20,MapBossContent.BOSS));var dungeon=studio.pvf.preview.DungeonPreview.load("dungeon/x.dgn",h.text,files::get);var choice=DungeonEditorPreview.resolve(dungeon,h.panel.preview());String unchanged=h.text;h.panel.resolvedChoices(choice);
             assertEquals(List.of(10),find(h.panel,"dgn-room-maps",MultiSelectDropdown.class).selected());assertEquals(List.of(20),find(h.panel,"dgn-room-boss-maps",MultiSelectDropdown.class).selected());assertEquals(unchanged,h.text);
             h.value("dgn-room-maps","99");h.panel.resolvedChoices(choice);assertEquals(List.of(99),find(h.panel,"dgn-room-maps",MultiSelectDropdown.class).selected(),"An async pool resolution must not overwrite choices");
-            h.panel.selectRoom(new Position(0,0));h.panel.resolvedChoices(choice);h.value("dgn-room-boss-maps","20");h.click("dgn-apply-maps");
+            h.click("dgn-discard-maps");h.panel.resolvedChoices(choice);h.value("dgn-room-boss-maps","20");h.click("dgn-apply-maps");
             assertFalse(h.document().mazes().getFirst().layout().maps().containsKey(new Position(0,0)),"Displaying an automatic pool must not silently pin it");assertEquals(List.of(20),h.document().mazes().getFirst().layout().bossMaps().get(new Position(0,0)));
         }catch(Exception e){throw new RuntimeException(e);}});
     }

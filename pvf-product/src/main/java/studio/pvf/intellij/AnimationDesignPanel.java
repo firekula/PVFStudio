@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.function.IntConsumer;
 
 final class AnimationDesignPanel extends ResourceDesignPanel<AnimationDesignPanel.Animation> {
-    private static final List<String> COLUMNS = List.of("帧", "IMG 路径", "图像帧号", "时长 (ms)", "X", "Y");
+    private static final List<String> COLUMNS = List.of("帧", "图像文件", "图号", "毫秒", "X", "Y");
     private static final List<String> TAGS = List.of("", "image", "image", "delay", "image pos", "image pos");
     private static final int[] POSITIONS = {0, 0, 1, 0, 0, 1};
 
@@ -145,10 +145,25 @@ final class AnimationDesignPanel extends ResourceDesignPanel<AnimationDesignPane
     private final IntConsumer previewFrame;
     private Animation model;
     private final JTable timeline,properties;
-    private final JLabel status=new JLabel();
+    private final JLabel status=new JLabel(),summary=new JLabel();
+    private final JToggleButton listView=new JToggleButton("帧列表"),detailView=new JToggleButton("当前帧属性");
+    private AbstractButton previousMode=listView;
+    private final JPanel pages=new JPanel(new CardLayout());
+    private StudioThumbnails images;
+    private int playhead=-1;
+    private long duration;
     private final JCheckBox globals=new JCheckBox("全局参数");
     private final DefaultListModel<String> stripNames=new DefaultListModel<>();
-    private final JList<String> strip=new JList<>(stripNames);
+    private int[] variants={0,0};
+    private boolean clickedSelected=true;
+    private final JList<String> strip=new JList<>(stripNames){
+        @Override protected void processMouseEvent(java.awt.event.MouseEvent e){
+            if(e.getID()==java.awt.event.MouseEvent.MOUSE_PRESSED)
+                clickedSelected=locationToIndex(e.getPoint())==getSelectedIndex();
+            super.processMouseEvent(e);
+            if(e.getID()==java.awt.event.MouseEvent.MOUSE_CLICKED)clickedSelected=true;
+        }
+    };
     private List<Parameter> parameters=List.of();
     private boolean writable,committing,adjusting;
     private long stamp;
@@ -157,29 +172,59 @@ final class AnimationDesignPanel extends ResourceDesignPanel<AnimationDesignPane
 
     AnimationDesignPanel(Apply apply, boolean escaped, IntConsumer previewFrame) {
         this.apply=apply;this.escaped=escaped;this.previewFrame=previewFrame;
-        setLayout(new BorderLayout(6,6));
-        setBorder(BorderFactory.createEmptyBorder(8,8,8,8));
-        strip.setLayoutOrientation(JList.HORIZONTAL_WRAP);
-        strip.setVisibleRowCount(1);strip.setFixedCellWidth(116);strip.setFixedCellHeight(32);
+        setLayout(new BorderLayout(6,8));
+        setBackground(EditorStyle.surface());setBorder(BorderFactory.createEmptyBorder(11,12,6,11));
+        strip.setName("animation-filmstrip");strip.setLayoutOrientation(JList.HORIZONTAL_WRAP);
+        strip.setVisibleRowCount(1);strip.setFixedCellWidth(105);strip.setFixedCellHeight(113);
         strip.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        var ruler=new JScrollPane(strip);ruler.setBorder(BorderFactory.createTitledBorder("帧时间轴"));
-        ruler.setPreferredSize(new Dimension(300,76));
-        var track=new JPanel(new BorderLayout());
-        var actions=new JPanel(new FlowLayout(FlowLayout.LEADING,4,0));
+        strip.setCellRenderer(new FrameTile());strip.setBackground(EditorStyle.surface());
+        var ruler=new JScrollPane(strip,ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER,ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        ruler.setBorder(null);ruler.setPreferredSize(new Dimension(260,132));
+        ruler.getHorizontalScrollBar().setUnitIncrement(52);
+        var track=new JPanel(new BorderLayout(0,6));
+        var top=new JPanel(new BorderLayout());
+        var heading=new JLabel("帧序列",EditorStyle.symbol("film"),SwingConstants.LEFT);
+        heading.setForeground(EditorStyle.jade());heading.setFont(heading.getFont().deriveFont(Font.BOLD,14f));
+        summary.setForeground(EditorStyle.muted());summary.setName("animation-summary");
+        top.add(heading,BorderLayout.WEST);top.add(summary,BorderLayout.EAST);track.add(top,BorderLayout.NORTH);
+        var actions=new JPanel(new GridLayout(1,4,6,0));
+        String[] labels={"前移","后移","复制帧","删除帧"};
+        String[] icons={"back","forward","copy","delete"};
         for(var operation:Operation.values()){
-            var button=new JButton(operation.label);
+            var button=new JButton(labels[operation.ordinal()],EditorStyle.symbol(icons[operation.ordinal()]));
+            EditorStyle.button(button,operation==Operation.REMOVE?EditorStyle.Tone.DELETE:EditorStyle.Tone.NORMAL);
             button.setName("animation-"+operation.name().toLowerCase(java.util.Locale.ROOT));
+            button.setToolTipText(operation.label);
+            button.setBorder(BorderFactory.createEmptyBorder(6,3,6,3));
             button.setEnabled(false);button.addActionListener(e->arrangeSelection(operation));
             actions.add(button);frameActions.put(operation,button);
         }
-        track.add(ruler,BorderLayout.CENTER);track.add(actions,BorderLayout.SOUTH);add(track,BorderLayout.NORTH);
-        timeline=table(false); properties=table(true);
-        var lower=new JPanel(new BorderLayout());
-        lower.add(globals,BorderLayout.NORTH);lower.add(new JScrollPane(properties),BorderLayout.CENTER);
+        track.add(ruler);track.add(actions,BorderLayout.SOUTH);add(track,BorderLayout.NORTH);
+        timeline=table(false);properties=table(true);
+        var lower=new JPanel(new BorderLayout(0,5));
+        var modes=new JPanel(new FlowLayout(FlowLayout.LEADING,3,0));
+        var group=new ButtonGroup();
+        timeline.setRowHeight(40);properties.setRowHeight(38);
+        listView.setName("animation-list-view");detailView.setName("animation-frame-view");
         globals.setName("animation-global-fields");
-        globals.setToolTipText("修改 FRAME MAX 会从末尾移除帧，或复制末帧以补足新的帧数。");
-        var split=new JSplitPane(JSplitPane.VERTICAL_SPLIT,new JScrollPane(timeline),lower);
-        split.setResizeWeight(.45);add(split,BorderLayout.CENTER);add(status,BorderLayout.SOUTH);
+        globals.setToolTipText("修改帧数会从末尾移除帧，或复制末帧补足帧数。");
+        pages.add(new JScrollPane(timeline),"list");pages.add(new JScrollPane(properties),"properties");
+        listView.setSelected(true);
+        for(AbstractButton button:List.of(listView,detailView,globals)){
+            EditorStyle.button(button,EditorStyle.Tone.QUIET);
+            group.add(button);modes.add(button);
+            button.addActionListener(e->{
+                if(!finishEditing()){
+                    previousMode.setSelected(true);return;
+                }
+                previousMode=button;
+                ((CardLayout)pages.getLayout()).show(pages,button==listView?"list":"properties");
+                refreshParameters();
+            });
+        }
+        lower.add(modes,BorderLayout.NORTH);lower.add(pages);add(lower);add(status,BorderLayout.SOUTH);
+        status.setForeground(EditorStyle.muted());
+        EditorStyle.surfacePanels(this);
         timeline.getSelectionModel().addListSelectionListener(e->{
             if(!adjusting&&!e.getValueIsAdjusting()&&timeline.getSelectedRow()>=0){
                 int row=timeline.getSelectedRow();
@@ -188,7 +233,12 @@ final class AnimationDesignPanel extends ResourceDesignPanel<AnimationDesignPane
             }
         });
         strip.addListSelectionListener(e->{
-            if(!adjusting&&!e.getValueIsAdjusting()&&strip.getSelectedIndex()>=0 && finishEditing()){
+            if(!adjusting&&!e.getValueIsAdjusting()&&strip.getSelectedIndex()>=0){
+                if(!finishEditing()){
+                    adjusting=true;
+                    try{strip.setSelectedIndex(timeline.getSelectedRow());}finally{adjusting=false;}
+                    return;
+                }
                 int row=strip.getSelectedIndex();
                 if(timeline.getSelectedRow()!=row){
                     timeline.setRowSelectionInterval(row,row);
@@ -196,13 +246,119 @@ final class AnimationDesignPanel extends ResourceDesignPanel<AnimationDesignPane
                 }
             }
         });
-        globals.addActionListener(e->refreshParameters());
+        strip.addMouseListener(new java.awt.event.MouseAdapter(){
+            @Override public void mouseClicked(java.awt.event.MouseEvent event){
+                if(!SwingUtilities.isLeftMouseButton(event))return;
+                int index=strip.locationToIndex(event.getPoint());
+                if(index<0||!strip.getCellBounds(index,index).contains(event.getPoint())||!finishEditing())return;
+                if(clickedSelected && event.getClickCount()==1 && index==timeline.getSelectedRow())previewFrame.accept(index);
+                if(event.getClickCount()==2)detailView.doClick(0);
+            }
+        });
+    }
+    void thumbnails(StudioThumbnails thumbnails){images=thumbnails;strip.repaint();}
+    void setVariants(int[] values){
+        if(java.util.Arrays.equals(variants,values))return;
+        variants=values.clone();
+        strip.repaint();
+    }
+    int selectedFrame(){return timeline.getSelectedRow();}
+    void onPlayback(int index,boolean playing){
+        if(model==null||index<0||index>=model.frames().size())return;
+        playhead=index;strip.repaint();
+        if(playing||timeline.isEditing()||properties.isEditing()||adjusting||index==timeline.getSelectedRow())return;
+        adjusting=true;
+        try{
+            strip.setSelectedIndex(index);strip.ensureIndexIsVisible(index);
+            timeline.setRowSelectionInterval(index,index);
+            timeline.scrollRectToVisible(timeline.getCellRect(index,0,true));
+            refreshParameters();
+        }finally{adjusting=false;}
+    }
+
+    private void updateSummary(){
+        if(model==null){summary.setText("");return;}
+        summary.setText("第 "+(timeline.getSelectedRow()+1)+" / "+model.frames().size()+" 帧    ·    "
+                +(duration<0?"部分时长缺失":duration+" ms"));
+    }
+    private static String parameter(Parameter p,int column,String raw){
+        String tag=p.section().tag();
+        if(column==2)return raw;
+        if(column==1){
+            if(p.section().values().size()==1)return "—";
+            String[] names=switch(tag){
+                case "image" -> new String[]{"文件","图号"};
+                case "image pos","image rate" -> new String[]{"X","Y"};
+                case "rgba" -> new String[]{"红","绿","蓝","透明度"};
+                case "attack box","damage box" -> new String[]{"X","Y","Z","宽","深","高"};
+                default -> new String[0];
+            };
+            return p.index()<names.length?names[p.index()]:raw;
+        }
+        return switch(tag){
+            case "frame max" -> "总帧数";
+            case "loop" -> "循环";
+            case "shadow" -> "阴影";
+            case "image" -> "贴图";
+            case "image pos" -> "位置";
+            case "image rate" -> "缩放";
+            case "image rotate" -> "旋转（弧度）";
+            case "rgba" -> "颜色";
+            case "delay" -> "时长（毫秒）";
+            case "interpolation" -> "插值";
+            case "damage type" -> "受击类型";
+            case "attack box" -> "攻击框";
+            case "damage box" -> "受击框";
+            case "graphic effect" -> "混合效果";
+            case "play sound" -> "音效";
+            default -> raw;
+        };
+    }
+    private final class FrameTile extends JPanel implements ListCellRenderer<String>{
+        private int index;
+        private boolean selected;
+        private String delay;
+        FrameTile(){setOpaque(false);}
+        @Override public Component getListCellRendererComponent(JList<? extends String> list,String value,int row,boolean active,boolean focus){
+            index=row;selected=active;delay=value;
+            if(model!=null&&row>=0&&row<model.frames().size()){
+                var frame=model.frames().get(row);
+                setToolTipText(frame.label()+"   ·   "+display(frame.cell(1),escaped)+"   #"+display(frame.cell(2),escaped));
+            }
+            return this;
+        }
+        @Override protected void paintComponent(Graphics graphics){
+            if(model==null||index<0||index>=model.frames().size())return;
+            Graphics2D g=(Graphics2D)graphics.create();
+            try{
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+                int w=getWidth()-7,h=getHeight()-3;
+                g.setColor(selected?EditorStyle.selected():EditorStyle.rail());g.fillRoundRect(1,1,w,h,11,11);
+                g.setColor(selected?EditorStyle.jade():EditorStyle.border());g.drawRoundRect(1,1,w,h,11,11);
+                g.setFont(strip.getFont().deriveFont(Font.BOLD,11.5f));
+                g.setColor(selected?EditorStyle.jade():EditorStyle.muted());g.drawString("#"+(index+1),9,17);
+                if(index==playhead){g.setColor(EditorStyle.jade());g.fillOval(w-15,9,7,7);}
+                var frame=model.frames().get(index);
+                String file=display(frame.cell(1),escaped);
+                int id=studio.pvf.preview.GameScript.integer(display(frame.cell(2),escaped),-1);
+                var result=images==null?null:images.image(file,id,62,variants);
+                if(result!=null&&result.icon()!=null){
+                    var icon=result.icon();icon.paintIcon(this,g,(w-icon.getIconWidth())/2,21);
+                }else{
+                    String text=result==null?"未载入贴图":result.note();
+                    g.setColor(EditorStyle.muted());g.setFont(strip.getFont().deriveFont(11f));
+                    g.drawString(text,Math.max(4,(w-g.getFontMetrics().stringWidth(text))/2),56);
+                }
+                g.setColor(selected?EditorStyle.jade():EditorStyle.ink());g.setFont(strip.getFont().deriveFont(12f));
+                g.drawString(delay,Math.max(4,(w-g.getFontMetrics().stringWidth(delay))/2),h-8);
+            }finally{g.dispose();}
+        }
     }
     boolean selectSourceFrame(int index) {
         if(model==null || index<0 || index>=model.frames().size() || !finishEditing())return false;
         adjusting=true;
         try {
-            globals.setSelected(false);
+            listView.setSelected(true);previousMode=listView;((CardLayout)pages.getLayout()).show(pages,"list");
             strip.setSelectedIndex(index);
             strip.ensureIndexIsVisible(index);
             timeline.setRowSelectionInterval(index,index);
@@ -228,6 +384,7 @@ final class AnimationDesignPanel extends ResourceDesignPanel<AnimationDesignPane
     private void refreshParameters() {
         refreshFrameActions();
         int row=timeline.getSelectedRow();
+        updateSummary();
         List<Section> sections=model==null?List.of():globals.isSelected()?model.global():
                 row>=0&&row<model.frames().size()?model.frames().get(row).sections():List.of();
         var listed=new ArrayList<Parameter>();
@@ -239,7 +396,7 @@ final class AnimationDesignPanel extends ResourceDesignPanel<AnimationDesignPane
         var tm=new AbstractTableModel(){
             public int getRowCount(){return model==null?0:detail?parameters.size():model.frames().size();}
             public int getColumnCount(){return detail?3:COLUMNS.size();}
-            public String getColumnName(int c){return detail?List.of("原生字段","参数序号","值").get(c):COLUMNS.get(c);}
+            public String getColumnName(int c){return detail?List.of("属性","分量","当前值").get(c):COLUMNS.get(c);}
             public Object getValueAt(int r,int c){
                 if(detail){
                     Parameter p=parameters.get(r);
@@ -257,8 +414,17 @@ final class AnimationDesignPanel extends ResourceDesignPanel<AnimationDesignPane
         JTable table=new JTable(tm);
         table.setName(detail?"animation-frame-fields":"resource-values");table.setRowHeight(25);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);table.getTableHeader().setReorderingAllowed(false);
-        if(!detail)table.getColumnModel().getColumn(1).setPreferredWidth(200);
+        int[] widths=detail?new int[]{152,74,245}:new int[]{55,163,61,77,63,63};
+        for(int col=0;col<widths.length;col++)table.getColumnModel().getColumn(col).setPreferredWidth(widths[col]);
+        ResourceStyle.values(table,(row,col)->{
+            String value=String.valueOf(table.getValueAt(row,col));
+            if(detail)return parameter(parameters.get(row),col,value);
+            if(col==0)return "#"+(row+1);
+            if(col==1)return value.substring(Math.max(value.lastIndexOf('/'),value.lastIndexOf('\\'))+1);
+            return value;
+        });
         table.setDefaultEditor(Object.class,new DefaultCellEditor(new JTextField()){
+            {setClickCountToStart(1);}
             Animation original;
             Token token;
             String before;
@@ -293,19 +459,27 @@ final class AnimationDesignPanel extends ResourceDesignPanel<AnimationDesignPane
             int selected=nextSelection>=0?nextSelection:timeline.getSelectedRow();
             nextSelection=-1;model=next;adjusting=true;
             try {
-                stripNames.clear();
-                if(model!=null)for(Frame f:model.frames())
-                    stripNames.addElement(f.label()+" · "+display(f.cell(3),false)+" ms");
+                stripNames.clear();duration=0;playhead=-1;
+                if(model!=null){
+                    var names=new ArrayList<String>(model.frames().size());
+                    for(Frame f:model.frames()){
+                        String delay=display(f.cell(3),false);
+                        names.add(delay+" ms");
+                        if(duration>=0)try{int n=integer(delay);duration=n<0?-1:duration+n;}catch(IOException invalid){duration=-1;}
+                    }
+                    stripNames.addAll(names);
+                }
                 ((AbstractTableModel)timeline.getModel()).fireTableDataChanged();
                 if(!stripNames.isEmpty()){
                     int row=Math.clamp(selected,0,stripNames.size()-1);
-                    strip.setSelectedIndex(row);timeline.setRowSelectionInterval(row,row);
+                    strip.setSelectedIndex(row);timeline.setRowSelectionInterval(row,row);strip.ensureIndexIsVisible(row);
                 }
                 refreshParameters();
             }finally{adjusting=false;}
         }
         refreshFrameActions();
-        status.setText(error==null||error.isBlank()?"选择帧以检查属性；可在资源预览中播放。":error);
+        status.setText(error==null||error.isBlank()?"单击定位画面   ·   双击查看帧属性   ·   回车应用":error);
+        status.setToolTipText(status.getText());
     }
     @Override boolean finishEditing(){
         for(JTable t:List.of(timeline,properties))if(t.isEditing()&&!t.getCellEditor().stopCellEditing())return false;

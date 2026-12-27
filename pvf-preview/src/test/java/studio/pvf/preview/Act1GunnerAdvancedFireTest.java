@@ -29,13 +29,22 @@ class Act1GunnerAdvancedFireTest {
         assertNotNull(Act1GunnerAdvancedFire.find("skill/gunner/steyrheavyrifle.skl","",f::get,actions(),1,Act1GunnerAdvancedFire.MISS,null));
     }
     @Test void foreignSkillChoiceAndMissingObjectFailClosed()throws Exception{var f=data();assertNull(Act1GunnerAdvancedFire.find("skill/gunner/randomshoot.skl","",f::get,actions(),1,Act1GunnerAdvancedFire.MISS,null));f.put("passiveobject/passiveobject.lst","22203 `character/gunner/foreign.obj`");assertNull(Act1GunnerAdvancedFire.find("skill/gunner/steyrheavyrifle.skl","",f::get,actions(),1,Act1GunnerAdvancedFire.MISS,null));}
-    @Test void nativeNapalmPitchAppliesOnlyToItsFlightTailAndGroundIsSingleObject()throws Exception{var p=ParticleScript.parse("[life time] 800 [object type] `[animation]`");assertEquals(-30,Act1GunnerAdvancedFire.particleScript("passiveobject/character/gunner/particle/napalmbombfire.ptl",p).angles().y());assertEquals(1,Act1GunnerAdvancedFire.particleScript("passiveobject/character/gunner/particle/napalmbombareafirelight.ptl",p).maximum());assertSame(p,Act1GunnerAdvancedFire.particleScript("passiveobject/other.ptl",p));}
+    @Test void flightPitchAndGroundLimitBelongToTheAttachmentAndLeaveThePtlUnchanged()throws Exception{
+        var p=ParticleScript.parse("[life time] 800 [object type] `[animation]` [rotation angle] 15 0 10");
+        var a=new SkillParticleEmitter("custom.ptl","trail",0,1,0,0,0);
+        var moving=a.withScript(p.withPitch(-30));
+        assertEquals(new ParticleScript.Vec(15,-30,10),moving.script(path->null).angles());
+        assertEquals(-47,a.withScript(p.withPitch(-47)).script(path->null).angles().y());
+        assertEquals(1,a.withScript(p.singleObject()).script(path->null).maximum());
+        assertEquals(0,p.maximum());
+        assertEquals(0,p.angles().y());
+    }
     @Test void napalmShowsOriginalFlamePixelsWithAuthoredOpacityAndBlend() {
         String path="passiveobject/character/gunner/animation/napalmbombfirelight1.ani";
         var stock=new ResourceScript.Frame("fire.img",0,0,0,1,1,0,0,100,200,170,100,1,"LINEARDODGE");
         var changed=new ResourceScript.Frame("fire.img",0,0,0,1,1,0,80,120,160,170,100,1,"LINEARDODGE");
         var animation=new ResourceScript.Animation(false,List.of(stock,changed),List.of());
-        var result=Act1GunnerAdvancedFire.particleVisual(path,animation);
+        var result=Act1GunnerAdvancedFire.particleTint(path,animation);
         var frame=result.frames().get(0);
         assertEquals(List.of(255,255,255,170),List.of(frame.r(),frame.g(),frame.b(),frame.a()));
         assertEquals("LINEARDODGE",frame.effect());

@@ -10,9 +10,7 @@ final class Act1GunnerCast {
     private static final String GUNNER = "character/gunner/";
     private static final String EFFECT = GUNNER + "effect/animation/";
     static final String ORDINARY_FLAME = GUNNER + "effect/particle/flamethrower.ptl";
-    private static final String ORDINARY_JET = EFFECT + "flamethrower1.ani";
     private static final String FOCUSED_FLAME = GUNNER + "effect/particle/flamethrowerboost.ptl";
-    private static final String FOCUSED_JET = EFFECT + "flamethrowerboost1.ani";
 
     record Clip(String path,String label,List<Integer> variations,int layer,long start,long end,double x,double y,
                 int holdDelay,double clipX,GaebolgMotion movement,double scale) {
@@ -142,24 +140,6 @@ final class Act1GunnerCast {
         if(path==null)return List.of();
         return List.of(new Act1SkillSequence.Visual(path,focused?"聚焦喷火器 · 攻击判定":"喷火器 · 攻击判定",
                 3000,start,stop,141,-88));
-    }
-
-    /** Keep the thin jet around the muzzle axis. PTL still controls each particle's trajectory. */
-    static ResourceScript.Animation particleVisual(String emitter,String path,ResourceScript.Animation animation) {
-        boolean ordinary=emitter.equals(ORDINARY_FLAME)&&path.equals(ORDINARY_JET);
-        boolean focused=emitter.equals(FOCUSED_FLAME)&&path.equals(FOCUSED_JET);
-        if((!ordinary&&!focused)||animation.frames().size()!=2)return animation;
-        var first=animation.frames().get(0);
-        var last=animation.frames().get(1);
-        if(!first.interpolation())return animation;
-        double turn=2*Math.PI;
-        double change=last.rotation()-first.rotation();
-        double rotation;
-        if(ordinary&&Math.abs(change-1.5)<.01)rotation=first.rotation();
-        else if(focused&&Math.abs(Math.abs(change)-turn)<=.01)rotation=last.rotation()-Math.copySign(turn,change);
-        else return animation;
-        var aligned=last.withRotation(rotation);
-        return new ResourceScript.Animation(animation.loop(),List.of(first,aligned),animation.warnings());
     }
 
     private static Cast gaebolg(GameScript.Lookup lookup,Map<String,String> actions,
