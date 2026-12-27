@@ -2,7 +2,7 @@
 
 ## 从主工作区继续
 
-后续开发用主目录 PVFStudio 的 codex/pvf-core 分支。V2.10 源码提交 86c3da9 来自 codex/editor-v2-01527，基于 0.15.27 的 f40836a。主目录原有的维护文档提交 3d21804 已保留。原先 57 项未提交删除已在本机 stash 和本地标签 backup/pvf-core-pre-v210-deletions 留档。不要在新版上直接应用这份删除记录。
+后续开发用主目录 PVFStudio 的 codex/pvf-core 分支。V2.10 源码提交 86c3da9 和 93b2a73 来自 codex/editor-v2-01527，基于 0.15.27 的 f40836a。主目录原有的维护文档提交 3d21804 已保留。原先 57 项未提交删除已在本机 stash 和本地标签 backup/pvf-core-pre-v210-deletions 留档。不要在新版上直接应用这份删除记录。
 
 本次合入内容导航、地图与副本房间编辑、角色和物品预览、NPC 与任务关联、粒子及怪物自动对练。操作和构建命令见[房间编辑和动画预览](room-and-animation-editing.md)。已有 Windows 成品仍在同级 PVFStudio-v2-editor 的 pvf-product/build/product/PVFStudio-0.15.27-EditorV2.10 下。Git 只交付源码与验证工具。主目录构建需配置本地 SDK 和 JBR。不要将游戏资源、运行时、用户草稿或本地分析文件加入版本库。
 

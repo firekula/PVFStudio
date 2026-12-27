@@ -56,6 +56,18 @@ final class MapRecords {
                 }
             } catch (IOException failure) { diagnostics.add("[" + section.tag() + "]：" + failure.getMessage()); }
         }
+        var gates=sections.stream().filter(s->s.tag().equals("pathgate pos")).toList();
+        if(!gates.isEmpty())try{
+            var values=gates.get(0).values();
+            if(gates.size()!=1||values.size()!=8)throw new IOException("需要唯一一组左、右、上、下四对门坐标");
+            for(var t:values)EditSupport.integer(t.value());
+            for(int i=0;i<4;i++){
+                var pair=values.subList(i*2,i*2+2);
+                if(EditSupport.integer(pair.get(0).value())<0||EditSupport.integer(pair.get(1).value())<0)continue;
+                entries.add(make(new EntryId("pathgate pos",0,i),MapEntry.Type.GATE,pair,fields("x","y"),
+                        new SourceDocument.Range(pair.get(0).range().start(),pair.get(1).range().end())));
+            }
+        }catch(IOException e){diagnostics.add("[pathgate pos]："+e.getMessage());}
     }
 
     private void placements(SourceDocument.Section section) throws IOException {
